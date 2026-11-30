@@ -1,6 +1,6 @@
 {
 	"name": "@colibri-social/migrate",
-	"version": "1.0.80",
+	"version": "1.0.81",
 	"description": "One-shot migration of DID-repo communities onto spaces.",
 	"type": "module",
 	"private": true,

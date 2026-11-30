@@ -1,5 +1,13 @@
 # @colibri-social/notifications
 
+## 1.13.3
+
+### Patch Changes
+
+- Updated dependencies [f309abb]
+  - @colibri-social/space@0.13.1
+  - @colibri-social/projections@1.18.3
+
 ## 1.13.2
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @colibri-social/community
 
+## 2.21.3
+
+### Patch Changes
+
+- Updated dependencies [f309abb]
+  - @colibri-social/identity@0.6.1
+  - @colibri-social/space@0.13.1
+  - @colibri-social/projections@1.18.3
+
 ## 2.21.2
 
 ### Patch Changes

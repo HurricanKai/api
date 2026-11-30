@@ -818,6 +818,42 @@ describe("ChannelViews.messages", () => {
 		expect(requested.flat()).toEqual([tenor, tenor]);
 	});
 
+	it("attaches resolved link previews to a forwarded body", async () => {
+		const post = "https://witchsky.app/profile/did:plc:abc/post/3n3esuzfkh22f";
+		const requested: string[][] = [];
+		ctx.linkEmbeds = {
+			peek: () => undefined,
+			resolve: async (uris) => {
+				requested.push([...uris]);
+				return new Map([[post, { uri: post, siteName: "Witchsky" }]]);
+			},
+			settle: async () => {},
+		};
+		await putMessage(nextTid(), {
+			text: "",
+			forward: {
+				source: { space: SPACE, did: AUTHOR_B, rkey: nextTid() },
+				createdAt: "2026-11-30T13:49:00.000Z",
+				text: post,
+				facets: [
+					{
+						index: { byteStart: 0, byteEnd: post.length },
+						features: [{ $type: "social.colibri.beta.richtext.facet#link", uri: post }],
+					},
+				],
+			},
+		});
+
+		const page = await views.messages(SPACE, null, { limit: 10 });
+		const view = page.messages[0];
+
+		expect(view?.forward?.embeds).toEqual([
+			expect.objectContaining({ uri: post, siteName: "Witchsky" }),
+		]);
+		expect(view?.embeds).toBeUndefined();
+		expect(requested.flat()).toEqual([post]);
+	});
+
 	it("skips links the author suppressed", async () => {
 		const uri = "https://example.test/";
 		const requested: string[][] = [];
@@ -881,6 +917,46 @@ describe("ChannelViews late previews", () => {
 
 		expect(page.messages).toHaveLength(2);
 		expect(waits).toEqual([0]);
+		expect(late).toEqual([
+			{
+				target: { space: SPACE, readingSpace: SPACE, author: AUTHOR_A, rkey },
+				unresolved: [uri],
+			},
+		]);
+	});
+});
+
+describe("ChannelViews late forward previews", () => {
+	it("names a message whose forwarded link preview is still loading", async () => {
+		const uri = "https://example.test/forwarded";
+		ctx.linkEmbeds = {
+			peek: () => undefined,
+			resolve: async () => new Map(),
+			settle: async () => {},
+		};
+		const rkey = nextTid();
+		await putMessage(rkey, {
+			text: "",
+			forward: {
+				source: { space: SPACE, did: AUTHOR_B, rkey: nextTid() },
+				text: uri,
+				facets: [
+					{
+						index: { byteStart: 0, byteEnd: uri.length },
+						features: [{ $type: "social.colibri.beta.richtext.facet#link", uri }],
+					},
+				],
+			},
+		});
+		const late: unknown[] = [];
+
+		await views.messages(
+			SPACE,
+			null,
+			{ limit: 10 },
+			{ embedWaitMs: 0, onLatePreviews: (target, unresolved) => late.push({ target, unresolved }) },
+		);
+
 		expect(late).toEqual([
 			{
 				target: { space: SPACE, readingSpace: SPACE, author: AUTHOR_A, rkey },

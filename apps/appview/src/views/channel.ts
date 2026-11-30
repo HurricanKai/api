@@ -759,20 +759,27 @@ export class ChannelViews {
 		const linksByRow = new Map(
 			page.map((row) => [row, linkUrisOf(row.facets, row.suppressedEmbeds)] as const),
 		);
+
+		const forwardLinksByRow = new Map(
+			page.map(
+				(row) => [row, linkUrisOf((row.forward as RawForward | null)?.facets, undefined)] as const,
+			),
+		);
+
 		const [profiles, labels, reactionsByTarget, sourceNames, previews] = await Promise.all([
 			this.actors.hydrate(authors),
 			messageLabels(this.ctx.database, space, sources, subjects),
 			this.fetchReactionsByTargets(space, subjects),
 			this.spaceNames(forwardSpaces),
 			this.ctx.linkEmbeds.resolve(
-				[...linksByRow.values()].flat(),
+				[...linksByRow.values(), ...forwardLinksByRow.values()].flat(),
 				options.embedWaitMs ?? DEFAULT_EMBED_WAIT_MS,
 			),
 		]);
 		const communityRow = policy.community;
-		const embedsFor = (row: MessageRow): LinkEmbedView[] | undefined => {
+		const embedsOf = (uris: readonly string[] | undefined): LinkEmbedView[] | undefined => {
 			const embeds: LinkEmbedView[] = [];
-			for (const uri of linksByRow.get(row) ?? []) {
+			for (const uri of uris ?? []) {
 				const preview = previews.get(uri);
 				if (preview) embeds.push(toLinkEmbedView(this.ctx, preview, uri));
 			}
@@ -781,7 +788,8 @@ export class ChannelViews {
 		const hidden = hiddenFrom(labels);
 		if (options.onLatePreviews) {
 			for (const [row, uris] of linksByRow) {
-				const unresolved = uris.filter((uri) => !previews.get(uri));
+				const pending = [...new Set([...uris, ...(forwardLinksByRow.get(row) ?? [])])];
+				const unresolved = pending.filter((uri) => !previews.get(uri));
 				if (unresolved.length === 0) continue;
 				options.onLatePreviews(
 					{ space, readingSpace, author: row.author, rkey: row.rkey },
@@ -833,6 +841,7 @@ export class ChannelViews {
 					raw.attachments ?? null,
 					viewer,
 				),
+				embeds: embedsOf(forwardLinksByRow.get(row)),
 			} as ForwardView;
 		};
 
@@ -870,7 +879,7 @@ export class ChannelViews {
 				parent,
 				forward: buildForward(row),
 				attachments: this.attachments(readingSpace, row, viewer),
-				embeds: includeParent ? embedsFor(row) : undefined,
+				embeds: includeParent ? embedsOf(linksByRow.get(row)) : undefined,
 				reactions: this.aggregateReactions(
 					reactionsByTarget.get(messageRefKey(row.author, row.rkey)) ?? [],
 					viewer,

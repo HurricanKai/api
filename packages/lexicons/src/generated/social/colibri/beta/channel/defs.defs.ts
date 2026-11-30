@@ -142,12 +142,17 @@ type ForwardView = { $type?: "social.colibri.beta.channel.defs#forwardView";
   /**
    * The copied files, served from the forwarding author's own repo.
    */
-  "attachments":(AttachmentView)[] };
+  "attachments":(AttachmentView)[];
+
+  /**
+   * Resolved link previews for the links in the copied body.
+   */
+  "embeds"?:(EmbedDefs.LinkEmbed)[] };
 
 export type { ForwardView };
 
 /** The frozen copy a forwarded message carries, with its source resolved as far as this AppView can. Never itself nested, so a forward of a forward reports the message it was forwarded from rather than a chain. */
-const forwardView = /*#__PURE__*/ l.typedObject<ForwardView>($nsid, "forwardView", /*#__PURE__*/ l.object({"source":/*#__PURE__*/ l.ref<BetaDefs.SpaceRecordRef>((() => BetaDefs.spaceRecordRef) as any),"sourceName":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string()),"sourceCommunity":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"did"})),"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"text":/*#__PURE__*/ l.string(),"facets":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<RichtextFacet.Main>((() => RichtextFacet.main) as any), )),"attachments":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<AttachmentView>((() => attachmentView) as any), )}));
+const forwardView = /*#__PURE__*/ l.typedObject<ForwardView>($nsid, "forwardView", /*#__PURE__*/ l.object({"source":/*#__PURE__*/ l.ref<BetaDefs.SpaceRecordRef>((() => BetaDefs.spaceRecordRef) as any),"sourceName":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string()),"sourceCommunity":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"did"})),"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"text":/*#__PURE__*/ l.string(),"facets":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<RichtextFacet.Main>((() => RichtextFacet.main) as any), )),"attachments":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<AttachmentView>((() => attachmentView) as any), ),"embeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<EmbedDefs.LinkEmbed>((() => EmbedDefs.linkEmbed) as any), ))}));
 
 export { forwardView };
 

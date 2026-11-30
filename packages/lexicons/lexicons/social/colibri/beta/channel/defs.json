@@ -161,6 +161,14 @@
 						"description": "A copied file."
 					},
 					"description": "The copied files, served from the forwarding author's own repo."
+				},
+				"embeds": {
+					"type": "array",
+					"items": {
+						"type": "ref",
+						"ref": "social.colibri.beta.embed.defs#linkEmbed"
+					},
+					"description": "Resolved link previews for the links in the copied body."
 				}
 			}
 		},

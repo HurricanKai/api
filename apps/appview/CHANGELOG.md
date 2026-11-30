@@ -1,5 +1,11 @@
 # @colibri-social/appview
 
+## 2.47.8
+
+### Patch Changes
+
+- 68ecb96: `colibri-admin rollout now` takes over a rollout that's already running. The node being drained gets the new grace, counted from now, and so does every node after it. The order also clears a pause, so the rollout continues after the current node.
+
 ## 2.47.7
 
 ### Patch Changes

@@ -333,6 +333,59 @@ describe("createRollout", () => {
 		});
 	});
 
+	it("shortens the current drain and the ones after it when hurried", async () => {
+		const { deps, runs, send } = setup([
+			row("hel-1", { roles: ["main", "api"] }),
+			row("eu-2"),
+			row("eu-3"),
+		]);
+		let release: (done: boolean) => void = () => {};
+		let draining: () => void = () => {};
+
+		const started = new Promise<void>((resolve) => {
+			draining = resolve;
+		});
+
+		deps.drained = vi.fn((id: string) => {
+			if (id !== "eu-2") return Promise.resolve(true);
+
+			draining();
+
+			return new Promise<boolean>((resolve) => {
+				release = resolve;
+			});
+		});
+
+		const rollout = createRollout(deps);
+		const outcome = rollout.tick();
+
+		await started;
+		rollout.hurry(2);
+		release(true);
+
+		expect(await outcome).toBe("restarting");
+		expect(send).toHaveBeenNthCalledWith(1, "eu-2", { t: "drain", mode: "update" });
+		expect(send).toHaveBeenNthCalledWith(2, "eu-2", {
+			t: "drain",
+			mode: "update",
+			graceMinutes: 2,
+		});
+		expect(send).toHaveBeenNthCalledWith(3, "eu-3", {
+			t: "drain",
+			mode: "update",
+			graceMinutes: 2,
+		});
+		expect(runs.at(-1)?.vars).toMatchObject({ stop_timeout: 120 });
+	});
+
+	it("ignores a hurry while no rollout runs", () => {
+		const { deps, send } = setup([row("hel-1")]);
+
+		createRollout(deps).hurry(2);
+
+		expect(send).not.toHaveBeenCalled();
+	});
+
 	it("keeps retrying a node that quorum holds back when forced, then gives up", async () => {
 		const { deps, runs, paused } = setup([row("hel-1", { version: "2.0.0" }), row("eu-2")]);
 		let refusals = 2;

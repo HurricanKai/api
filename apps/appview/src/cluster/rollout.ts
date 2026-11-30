@@ -60,6 +60,7 @@ export type RolloutDeps = {
 export type Rollout = {
 	readonly running: boolean;
 	tick: (options?: TickOptions) => Promise<RolloutOutcome>;
+	hurry: (graceMinutes: number) => void;
 };
 
 type WaitKind = "quorum" | "link";
@@ -100,6 +101,12 @@ export const createRollout = (deps: RolloutDeps): Rollout => {
 	let running = false;
 	let restarting = false;
 	let handedOver = false;
+	let hurriedGrace: number | undefined;
+	let drainingNode: string | null = null;
+
+	const hurried = (options: TickOptions): TickOptions => {
+		return hurriedGrace === undefined ? options : { ...options, graceMinutes: hurriedGrace };
+	};
 
 	const fresh = (node: NodeRow, since: number): boolean => {
 		return node.heartbeatAt !== null && new Date(node.heartbeatAt).getTime() > since;
@@ -187,11 +194,13 @@ export const createRollout = (deps: RolloutDeps): Rollout => {
 		}
 
 		deps.log.info({ node: node.id, version: target.version }, "rollout.draining");
+		drainingNode = node.id;
 
-		const drained = await deps.drained(
-			node.id,
-			(options.graceMinutes ?? deps.drainMinutes) * 60_000 + DRAIN_SLACK_MS,
-		);
+		const drained = await deps
+			.drained(node.id, (options.graceMinutes ?? deps.drainMinutes) * 60_000 + DRAIN_SLACK_MS)
+			.finally(() => {
+				drainingNode = null;
+			});
 
 		if (!drained) {
 			return { ok: false, reason: "the node did not finish draining" };
@@ -391,7 +400,7 @@ export const createRollout = (deps: RolloutDeps): Rollout => {
 				return "busy";
 			}
 
-			const result = await step(node, target, options);
+			const result = await step(node, target, hurried(options));
 
 			if (result.ok && restarting) {
 				break;
@@ -436,7 +445,21 @@ export const createRollout = (deps: RolloutDeps): Rollout => {
 				return await run(options);
 			} finally {
 				running = false;
+				hurriedGrace = undefined;
 			}
+		},
+		hurry: (graceMinutes) => {
+			if (!running) {
+				return;
+			}
+
+			hurriedGrace = graceMinutes;
+
+			if (drainingNode) {
+				deps.send(drainingNode, { t: "drain", mode: "update", graceMinutes });
+			}
+
+			deps.log.info({ graceMinutes, node: drainingNode }, "rollout.hurried");
 		},
 	};
 };

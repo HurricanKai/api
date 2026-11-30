@@ -427,16 +427,23 @@ const main = async (): Promise<void> => {
 		return events.connectionCount + voice.connectionCount;
 	};
 
-	const drain = async (graceMinutes = config.DRAIN_GRACE_MINUTES): Promise<void> => {
-		const peers = await hasPeers(ctx.database, ctx.nodeId).catch((error: unknown) => {
+	let drainCutoff: Date | null = null;
+
+	const peersAvailable = () => {
+		return hasPeers(ctx.database, ctx.nodeId).catch((error: unknown) => {
 			ctx.log.warn({ err: error }, "drain.peerCheckFailed");
 
 			return false;
 		});
+	};
+
+	const drain = async (graceMinutes = config.DRAIN_GRACE_MINUTES): Promise<void> => {
+		const peers = await peersAvailable();
 		const graceMs = drainGraceMs(graceMinutes, peers);
 		const deadline = new Date(Date.now() + graceMs);
 		const wasParked = ctx.drain.parked;
 
+		drainCutoff = deadline;
 		ctx.drain.begin(deadline);
 
 		await step("main-lock", () => mainRole.pause());
@@ -459,11 +466,39 @@ const main = async (): Promise<void> => {
 
 		const outcome = await waitForConnections({
 			count: connectionCount,
-			deadline,
+			deadline: () => drainCutoff ?? deadline,
 			skip: drainSkipped,
 		});
 
 		ctx.log.info({ outcome, connections: connectionCount() }, "drain.finished");
+	};
+
+	const hurryDrain = async (graceMinutes: number): Promise<void> => {
+		const current = drainCutoff;
+
+		if (!current) {
+			return;
+		}
+
+		const peers = await peersAvailable();
+		const deadline = new Date(Date.now() + drainGraceMs(graceMinutes, peers));
+
+		if (deadline >= current || drainCutoff !== current) {
+			return;
+		}
+
+		drainCutoff = deadline;
+		ctx.drain.shorten(deadline);
+		events.announceDrain(deadline);
+
+		await cluster
+			?.setState("draining", deadline)
+			.catch((error: unknown) => ctx.log.warn({ err: error }, "cluster.stateFailed"));
+
+		ctx.log.info(
+			{ graceMinutes, deadline: deadline.toISOString(), connections: connectionCount() },
+			"drain.shortened",
+		);
 	};
 
 	const shutdown = async (signal: string, exitCode = 0) => {
@@ -582,7 +617,13 @@ const main = async (): Promise<void> => {
 	let parking = false;
 
 	onDrainOrder = (mode, graceMinutes) => {
-		if (parking || shuttingDown) {
+		if (shuttingDown) {
+			return;
+		}
+
+		if (parking) {
+			if (graceMinutes !== undefined) void hurryDrain(graceMinutes);
+
 			return;
 		}
 

@@ -36,6 +36,20 @@ describe("createDrainState", () => {
 		expect(state.draining).toBe(true);
 		expect(state.deadline).toEqual(first);
 	});
+
+	it("moves the deadline earlier, never later", () => {
+		const state = createDrainState();
+		const first = new Date("2026-11-07T12:00:00Z");
+		const earlier = new Date("2026-11-07T11:30:00Z");
+
+		expect(state.shorten(earlier)).toBe(false);
+
+		state.begin(first);
+
+		expect(state.shorten(new Date("2026-11-07T13:00:00Z"))).toBe(false);
+		expect(state.shorten(earlier)).toBe(true);
+		expect(state.deadline).toEqual(earlier);
+	});
 });
 
 describe("drainGraceMs", () => {
@@ -86,6 +100,26 @@ describe("waitForConnections", () => {
 		});
 
 		await vi.advanceTimersByTimeAsync(5_000);
+
+		expect(await result).toBe("deadline");
+	});
+
+	it("follows a deadline that moves earlier", async () => {
+		vi.useFakeTimers();
+
+		let deadline = new Date(Date.now() + 60 * 60_000);
+
+		const result = waitForConnections({
+			count: () => 1,
+			deadline: () => deadline,
+			skip: never,
+		});
+
+		await vi.advanceTimersByTimeAsync(1_000);
+
+		deadline = new Date(Date.now() + 2_000);
+
+		await vi.advanceTimersByTimeAsync(3_000);
 
 		expect(await result).toBe("deadline");
 	});

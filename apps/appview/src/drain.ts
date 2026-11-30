@@ -12,6 +12,7 @@ export type DrainState = {
 	readonly deadline: Date | null;
 	readonly parked: boolean;
 	begin: (deadline: Date) => void;
+	shorten: (deadline: Date) => boolean;
 	park: () => void;
 };
 
@@ -19,7 +20,7 @@ export type DrainOutcome = "empty" | "deadline" | "skipped";
 
 export type WaitForConnectionsOptions = {
 	count: () => number;
-	deadline: Date;
+	deadline: Date | (() => Date);
 	skip: Promise<void>;
 	pollMs?: number;
 	now?: () => number;
@@ -41,6 +42,15 @@ export const createDrainState = (): DrainState => {
 		},
 		begin: (at) => {
 			deadline ??= at;
+		},
+		shorten: (at) => {
+			if (deadline === null || at >= deadline) {
+				return false;
+			}
+
+			deadline = at;
+
+			return true;
 		},
 		park: () => {
 			parked = true;
@@ -75,6 +85,10 @@ export const waitForConnections = ({
 	pollMs = 1_000,
 	now = Date.now,
 }: WaitForConnectionsOptions): Promise<DrainOutcome> => {
+	const deadlineAt = () => {
+		return typeof deadline === "function" ? deadline() : deadline;
+	};
+
 	return new Promise((resolve) => {
 		let timer: NodeJS.Timeout | null = null;
 		let settled = false;
@@ -100,7 +114,7 @@ export const waitForConnections = ({
 				return;
 			}
 
-			const remaining = deadline.getTime() - now();
+			const remaining = deadlineAt().getTime() - now();
 
 			if (remaining <= 0) {
 				settle("deadline");

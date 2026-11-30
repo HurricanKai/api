@@ -81,6 +81,7 @@ export type OrderDeps = {
 	rollout?: {
 		running: () => boolean;
 		now: (graceMinutes: number) => Promise<unknown>;
+		hurry: (graceMinutes: number) => void;
 	};
 	backup?: {
 		vars: () => Record<string, unknown>;
@@ -543,11 +544,16 @@ const rolloutNow = async (
 		);
 	}
 
-	if (rollout.running()) {
-		return refused(order, "a rollout is running already. Wait for it to finish, or pause it first");
-	}
-
 	await deps.registry.resumeRollout();
+
+	if (rollout.running()) {
+		rollout.hurry(order.graceMinutes);
+
+		return done(
+			order,
+			`a rollout is running already. The node it's updating now and every node after it get ${order.graceMinutes} minutes to drain. Follow it with docker compose logs -f appview | grep rollout`,
+		);
+	}
 
 	const work = rollout.now(order.graceMinutes);
 

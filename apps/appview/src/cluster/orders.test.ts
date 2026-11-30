@@ -517,7 +517,7 @@ describe("rollout orders", () => {
 		const now = vi.fn(async () => "updated");
 
 		await deps.registry.pauseRollout();
-		deps = { ...deps, rollout: { running: () => false, now } };
+		deps = { ...deps, rollout: { running: () => false, now, hurry: vi.fn() } };
 
 		const result = await handleOrder(deps, { kind: "rolloutNow", id: "r1", graceMinutes: 2 });
 
@@ -526,14 +526,26 @@ describe("rollout orders", () => {
 		expect(await deps.registry.rolloutPaused()).toBe(false);
 	});
 
-	it("refuses while a rollout is running or without a rollout", async () => {
-		const busy = await handleOrder(
-			{ ...deps, rollout: { running: () => true, now: vi.fn() } },
+	it("hurries a running rollout instead of starting another one", async () => {
+		const now = vi.fn();
+		const hurry = vi.fn();
+
+		await deps.registry.pauseRollout();
+
+		const result = await handleOrder(
+			{ ...deps, rollout: { running: () => true, now, hurry } },
 			{ kind: "rolloutNow", id: "r2", graceMinutes: 2 },
 		);
+
+		expect(result.ok).toBe(true);
+		expect(hurry).toHaveBeenCalledWith(2);
+		expect(now).not.toHaveBeenCalled();
+		expect(await deps.registry.rolloutPaused()).toBe(false);
+	});
+
+	it("refuses without a rollout", async () => {
 		const missing = await handleOrder(deps, { kind: "rolloutNow", id: "r3", graceMinutes: 2 });
 
-		expect(busy.ok).toBe(false);
 		expect(missing.ok).toBe(false);
 	});
 });

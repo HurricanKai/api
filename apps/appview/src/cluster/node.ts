@@ -603,6 +603,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 			? {
 					rollout: {
 						running: () => rollout.running,
+						hurry: (graceMinutes: number) => rollout.hurry(graceMinutes),
 						now: (graceMinutes: number) =>
 							rollout
 								.tick({ graceMinutes })

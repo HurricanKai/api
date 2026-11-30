@@ -1,5 +1,11 @@
 # @colibri-social/lexicons
 
+## 2.47.0
+
+### Minor Changes
+
+- 6b0ddca: Adds `embeds` to `social.colibri.beta.channel.defs#forwardView`. The AppView resolves link previews for the links in a forwarded message's copied body, and republishes the message once a slow preview loads, the same way it does for the message's own links.
+
 ## 2.46.1
 
 ### Patch Changes

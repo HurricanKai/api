@@ -193,8 +193,11 @@ export class IdentityResolver {
 					publicKeyMultibase: method.publicKeyMultibase,
 				})
 			: undefined;
-		if (!key) throw new MissingKemKeyError(did);
-		return key;
+
+		if (key) return key;
+		if (!forceRefresh) return this.kemKeyFor(did, true);
+
+		throw new MissingKemKeyError(did);
 	};
 
 	serviceEndpointFor = async (

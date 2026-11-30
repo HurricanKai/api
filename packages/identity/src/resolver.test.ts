@@ -299,6 +299,41 @@ describe("signingKeyFor", () => {
 		await expect(resolve.serviceEndpointFor(did, "atproto_pds")).resolves.toBeUndefined();
 	});
 
+	it("fetches the document again when the cached one has no KEM key yet", async () => {
+		const kem = (await P256Keypair.create()).did();
+		let served = 0;
+
+		const did = await serveDocument((id) => {
+			served += 1;
+
+			const signing = {
+				id: `${id}#atproto`,
+				type: "Multikey",
+				controller: id,
+				publicKeyMultibase: KEY.replace("did:key:", ""),
+			};
+
+			const kemKey = {
+				id: `${id}#atproto_kem`,
+				type: "Multikey",
+				controller: id,
+				publicKeyMultibase: kem.replace("did:key:", ""),
+			};
+
+			return {
+				id,
+				verificationMethod: served === 1 ? [signing] : [signing, kemKey],
+			};
+		});
+
+		const resolve = resolver(store([]).store);
+
+		await resolve.signingKeyFor(did, false);
+
+		await expect(resolve.kemKeyFor(did)).resolves.toBe(kem);
+		expect(served).toBe(2);
+	});
+
 	it("reports an account without a published KEM key", async () => {
 		const did = await serveDocument((id) => ({
 			id,

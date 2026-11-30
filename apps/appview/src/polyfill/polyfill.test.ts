@@ -357,6 +357,33 @@ describe("applyWrites", () => {
 		expect(record.value.text).toBe("hello");
 		expect(list.records.map((entry) => entry.cid)).toEqual([record.cid]);
 	});
+
+	it("keeps the Spaces a hosted user joined in their preferences", async () => {
+		await adoptMember();
+
+		await write(
+			[
+				{
+					kind: "create",
+					collection: COLLECTIONS.remoteSpace,
+					rkey: COMMUNITY,
+					value: {
+						$type: COLLECTIONS.remoteSpace,
+						managingApp: "did:web:appview.test",
+						joinedAt: now,
+					},
+				},
+			],
+			preferencesSpace(MEMBER),
+		);
+
+		const list = await listPolyfillRecords(deps(), MEMBER, {
+			space: preferencesSpace(MEMBER),
+			collection: COLLECTIONS.remoteSpace,
+		});
+
+		expect(list.records.map((entry) => entry.value.managingApp)).toEqual(["did:web:appview.test"]);
+	});
 });
 
 describe("migration", () => {

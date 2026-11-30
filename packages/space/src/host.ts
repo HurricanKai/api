@@ -5,6 +5,7 @@ export const PDS_SERVICE_ID = "#atproto_pds";
 
 export type SpaceHostResolver = {
 	hostFor(authority: string): Promise<string>;
+	refresh?(authority: string): Promise<string>;
 };
 
 type DidService = { id: string; type: string; serviceEndpoint: string | Record<string, unknown> };

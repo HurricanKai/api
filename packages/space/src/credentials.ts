@@ -150,21 +150,31 @@ export class SpaceCredentials {
 		const { authority } = parseSpaceRef(space);
 		const host = await this.options.hosts.hostFor(authority);
 		const key = await SpaceKey.generate();
-		const client = new XrpcClient({ service: host, fetch: this.options.fetch });
 		const clientAttestation = await this.options.clientAttestation?.(space);
 		const notify = await this.options.notify?.(space);
 
-		const response = await client
-			.procedure<{ credential: string; spaceRev?: string }>(AUTHORIZE_SPACE_SYNC, {
-				space,
-				credentialKey: key.did,
-				delegationToken: token,
-				...(clientAttestation ? { clientAttestation } : {}),
-				...(notify ? { notify } : {}),
-			})
-			.catch((cause: unknown) => {
-				throw toCredentialError(space, cause);
-			});
+		const authorizeAt = (service: string) => {
+			const client = new XrpcClient({ service, fetch: this.options.fetch });
+
+			return client
+				.procedure<{ credential: string; spaceRev?: string }>(AUTHORIZE_SPACE_SYNC, {
+					space,
+					credentialKey: key.did,
+					delegationToken: token,
+					...(clientAttestation ? { clientAttestation } : {}),
+					...(notify ? { notify } : {}),
+				})
+				.catch((cause: unknown) => {
+					throw toCredentialError(space, cause);
+				});
+		};
+
+		const response = await authorizeAt(host).catch(async (error: unknown) => {
+			const moved = await this.movedHost(authority, host);
+			if (!moved) throw error;
+
+			return authorizeAt(moved);
+		});
 
 		const expiresAt = expiryOf(space, response.credential);
 		await this.storage.save(space, {
@@ -180,6 +190,14 @@ export class SpaceCredentials {
 			expiresAt,
 			spaceRev: response.spaceRev ?? null,
 		};
+	}
+
+	private async movedHost(authority: string, tried: string): Promise<string | null> {
+		if (!this.options.hosts.refresh) return null;
+
+		const current = await this.options.hosts.refresh(authority).catch(() => null);
+
+		return current && current !== tried ? current : null;
 	}
 }
 

@@ -78,6 +78,10 @@ const WRITABLE: ReadonlyMap<string, Writable> = new Map<string, Writable>([
 		COLLECTIONS.emojiFollow,
 		{ schema: social.colibri.beta.emoji.follow, spaceTypes: PERSONAL_SPACES },
 	],
+	[
+		COLLECTIONS.remoteSpace,
+		{ schema: social.colibri.beta.actor.remoteSpace, spaceTypes: PERSONAL_SPACES },
+	],
 ]);
 
 const COMMIT_ATTEMPTS = 3;

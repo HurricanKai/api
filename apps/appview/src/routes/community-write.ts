@@ -44,6 +44,7 @@ import { ActorViews } from "../views/actor.js";
 import type { CommunityView } from "../views/community.js";
 import { CommunityViews } from "../views/community.js";
 import { countMembers } from "./community.js";
+import { awaitCommunityProjection } from "./community-projection.js";
 import { credentialsUnavailable, membershipErrorToXrpc } from "./failures.js";
 import { handleMigrateCommunity } from "./legacy.js";
 import { seedReadCursorsOnJoin } from "./read-cursors.js";
@@ -816,10 +817,18 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 
 	route(server, social.colibri.beta.community.create, {
 		auth: auth.required,
-		handler: async ({ input, auth: caller }) => ({
-			encoding: "application/json" as const,
-			body: await handleCreateCommunity(ctx, communities, caller.credentials.did, input.body),
-		}),
+		handler: async ({ input, auth: caller }) => {
+			const body = await handleCreateCommunity(
+				ctx,
+				communities,
+				caller.credentials.did,
+				input.body,
+			);
+
+			await awaitCommunityProjection(ctx, body.community.did, caller.credentials.did);
+
+			return { encoding: "application/json" as const, body };
+		},
 	});
 
 	route(server, social.colibri.beta.community.update, {
@@ -950,10 +959,13 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 
 	route(server, social.colibri.beta.community.adopt, {
 		auth: auth.required,
-		handler: async ({ input, auth: caller }) => ({
-			encoding: "application/json" as const,
-			body: await handleAdoptCommunity(ctx, communities, caller.credentials.did, input.body),
-		}),
+		handler: async ({ input, auth: caller }) => {
+			const body = await handleAdoptCommunity(ctx, communities, caller.credentials.did, input.body);
+
+			await awaitCommunityProjection(ctx, body.community.did, caller.credentials.did);
+
+			return { encoding: "application/json" as const, body };
+		},
 	});
 
 	route(server, social.colibri.beta.community.registerCredentials, {

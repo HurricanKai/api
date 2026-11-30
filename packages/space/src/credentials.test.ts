@@ -315,4 +315,57 @@ describe("space credentials", () => {
 		});
 		await expect(credentials.acquire(SPACE)).rejects.toBeInstanceOf(SpaceCredentialError);
 	});
+
+	describe("an authority that moved to another host", () => {
+		const OLD_HOST = "https://old-pds.test";
+
+		const movedCredentials = (host: ReturnType<typeof fakeSpaceHost>, refreshed: string) => {
+			const asked: string[] = [];
+
+			const fetchImpl: typeof globalThis.fetch = async (input, init) => {
+				const url = String(input);
+
+				asked.push(new URL(url).origin);
+
+				if (url.startsWith(OLD_HOST)) {
+					return new Response(JSON.stringify({ error: "AccountDeactivated" }), {
+						status: 401,
+						headers: { "content-type": "application/json" },
+					});
+				}
+
+				return host.fetchImpl(input, init);
+			};
+
+			const credentials = new SpaceCredentials({
+				hosts: {
+					hostFor: async () => OLD_HOST,
+					refresh: async () => refreshed,
+				},
+				delegation: async () => "delegation-token",
+				storage: inMemoryCredentialStorage(),
+				fetch: fetchImpl,
+			});
+
+			return { credentials, asked };
+		};
+
+		it("asks the authority's current host when the cached one refuses", async () => {
+			const host = fakeSpaceHost(authorityKey);
+			const { credentials, asked } = movedCredentials(host, HOST);
+
+			await credentials.acquire(SPACE);
+
+			expect(asked).toEqual([OLD_HOST, HOST]);
+			expect(host.calls).toHaveLength(1);
+		});
+
+		it("keeps the original failure when the host hasn't changed", async () => {
+			const host = fakeSpaceHost(authorityKey);
+			const { credentials, asked } = movedCredentials(host, OLD_HOST);
+
+			await expect(credentials.acquire(SPACE)).rejects.toBeInstanceOf(SpaceCredentialError);
+			expect(asked).toEqual([OLD_HOST]);
+		});
+	});
 });

@@ -11,24 +11,29 @@ const PEER = "did:web:home.example";
 const USER = "did:plc:userxxxxxxxxxxxxxxxxxxxxxx";
 const REQUEST = { token: "jwt", lxm: "social.colibri.beta.channel.listMessages", actingFor: USER };
 
-const deps = (overrides: Partial<InboundDeps> = {}): InboundDeps => ({
-	enabled: true,
-	verify: vi.fn(async () => ({ did: PEER })),
-	isBlocked: vi.fn(async () => false),
-	allows: vi.fn(async () => true),
-	limiter: { take: () => true },
-	...overrides,
-});
+const deps = (overrides: Partial<InboundDeps> = {}): InboundDeps => {
+	return {
+		enabled: true,
+		verify: vi.fn(async () => ({ did: PEER })),
+		isBlocked: vi.fn(async () => false),
+		allows: vi.fn(async () => true),
+		limiter: { take: () => true },
+		...overrides,
+	};
+};
 
 describe("admitPeer", () => {
 	it("lets a known peer through and refuses one that is off, blocked or over its limit", async () => {
 		await expect(admitPeer(deps(), PEER)).resolves.toBeUndefined();
+
 		await expect(admitPeer(deps({ enabled: false }), PEER)).rejects.toMatchObject({
 			customErrorName: "FederationDisabled",
 		});
+
 		await expect(
 			admitPeer(deps({ isBlocked: vi.fn(async () => true) }), PEER),
 		).rejects.toMatchObject({ customErrorName: "PeerBlocked" });
+
 		await expect(admitPeer(deps({ limiter: { take: () => false } }), PEER)).rejects.toMatchObject({
 			customErrorName: "RateLimitExceeded",
 		});
@@ -44,6 +49,7 @@ describe("verifyForwarded", () => {
 			lxm: REQUEST.lxm,
 			peer: PEER,
 		});
+
 		expect(inbound.verify).toHaveBeenCalledWith("jwt", REQUEST.lxm);
 		expect(inbound.allows).toHaveBeenCalledWith(USER, PEER);
 	});
@@ -54,6 +60,7 @@ describe("verifyForwarded", () => {
 		await expect(verifyForwarded(inbound, REQUEST)).rejects.toMatchObject({
 			customErrorName: "FederationDisabled",
 		});
+
 		expect(inbound.verify).not.toHaveBeenCalled();
 	});
 
@@ -82,6 +89,7 @@ describe("verifyForwarded", () => {
 		await expect(verifyForwarded(inbound, REQUEST)).rejects.toMatchObject({
 			customErrorName: "PeerBlocked",
 		});
+
 		expect(inbound.allows).not.toHaveBeenCalled();
 	});
 

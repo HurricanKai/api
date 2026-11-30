@@ -64,6 +64,7 @@ describe("discordToColibriMarkdown", () => {
 		);
 
 		expect(text).toBe("bold under gone secret");
+
 		expect(facets.map((facet) => facet.features[0]?.$type.split("#")[1])).toEqual([
 			"bold",
 			"underline",
@@ -103,6 +104,7 @@ describe("colibriToDiscordMarkdown", () => {
 		expect(colibriToDiscordMarkdown("see [https://a.test/x](https://a.test/x)")).toBe(
 			"see https://a.test/x",
 		);
+
 		expect(colibriToDiscordMarkdown("[docs](https://a.test/x)")).toBe("[docs](https://a.test/x)");
 	});
 });
@@ -125,13 +127,15 @@ describe("loneGifUrl", () => {
 });
 
 describe("inlineGifs", () => {
-	const gifv = (media: { thumbnail?: string; image?: string; video?: string }) => ({
-		data: { type: "gifv" },
-		url: PAGE,
-		thumbnail: media.thumbnail ? { url: media.thumbnail } : null,
-		image: media.image ? { url: media.image } : null,
-		video: media.video ? { url: media.video } : null,
-	});
+	const gifv = (media: { thumbnail?: string; image?: string; video?: string }) => {
+		return {
+			data: { type: "gifv" },
+			url: PAGE,
+			thumbnail: media.thumbnail ? { url: media.thumbnail } : null,
+			image: media.image ? { url: media.image } : null,
+			video: media.video ? { url: media.video } : null,
+		};
+	};
 
 	it("swaps a GIF page link for its media as a lone link", () => {
 		const content = inlineGifs(PAGE, [gifv({ thumbnail: GIF, video: "https://a.test/x.mp4" })]);
@@ -197,6 +201,7 @@ describe("forwardBlock", () => {
 		expect(forwardBlock("one\ntwo", "https://example.test/1")).toBe(
 			"-# Forwarded from https://example.test/1\n> one\n> two",
 		);
+
 		expect(forwardBlock("")).toBe("-# Forwarded");
 	});
 });

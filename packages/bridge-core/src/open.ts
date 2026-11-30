@@ -32,6 +32,7 @@ export class BoundedSet {
 
 		for (const oldest of this.entries) {
 			if (this.entries.size <= this.capacity) break;
+
 			this.entries.delete(oldest);
 		}
 	}
@@ -74,6 +75,7 @@ export class ExpiringCache<V> {
 
 		for (const oldest of this.entries.keys()) {
 			if (this.entries.size <= this.capacity) break;
+
 			this.entries.delete(oldest);
 		}
 	}

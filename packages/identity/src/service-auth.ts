@@ -17,7 +17,9 @@ export type ServiceAuthOptions = {
 
 const decodeClaims = (token: string): Record<string, unknown> => {
 	const segment = token.split(".")[1];
+
 	if (!segment) throw new ServiceAuthError("malformed", "token is not a JWT");
+
 	try {
 		return JSON.parse(Buffer.from(segment, "base64url").toString("utf8"));
 	} catch (cause) {
@@ -27,13 +29,21 @@ const decodeClaims = (token: string): Record<string, unknown> => {
 
 const failureFor = (error: unknown): ServiceAuthError => {
 	const message = error instanceof Error ? error.message : String(error);
+
 	if (/expired/i.test(message)) return new ServiceAuthError("expired", message, { cause: error });
-	if (/audience/i.test(message))
+
+	if (/audience/i.test(message)) {
 		return new ServiceAuthError("wrongAudience", message, { cause: error });
-	if (/lxm|method/i.test(message))
+	}
+
+	if (/lxm|method/i.test(message)) {
 		return new ServiceAuthError("wrongMethod", message, { cause: error });
-	if (/resolve|did/i.test(message))
+	}
+
+	if (/resolve|did/i.test(message)) {
 		return new ServiceAuthError("unresolvableIssuer", message, { cause: error });
+	}
+
 	return new ServiceAuthError("badSignature", message, { cause: error });
 };
 
@@ -47,7 +57,9 @@ export class ServiceAuth {
 	async verify(token: string, lxm: string | null): Promise<VerifiedCaller> {
 		const claims = decodeClaims(token);
 		const exp = claims.exp;
+
 		if (typeof exp !== "number") throw new ServiceAuthError("malformed", "token has no expiry");
+
 		if (exp > this.now() + this.options.maxLifetimeSeconds) {
 			throw new ServiceAuthError(
 				"lifetimeTooLong",
@@ -56,6 +68,7 @@ export class ServiceAuth {
 		}
 
 		const audience = claims.aud;
+
 		if (typeof audience !== "string" || !this.accepts(audience)) {
 			throw new ServiceAuthError(
 				"wrongAudience",
@@ -81,12 +94,14 @@ export class ServiceAuth {
 
 	private accepted(): readonly string[] {
 		const { audience } = this.options;
+
 		return typeof audience === "string" ? [audience] : audience;
 	}
 }
 
-export const importSigningKey = (hex: string): Promise<Secp256k1Keypair> =>
-	Secp256k1Keypair.import(hex, { exportable: true });
+export const importSigningKey = (hex: string): Promise<Secp256k1Keypair> => {
+	return Secp256k1Keypair.import(hex, { exportable: true });
+};
 
 export type MintOptions = {
 	issuer: string;
@@ -102,11 +117,12 @@ export const mintServiceAuth = ({
 	lxm,
 	keypair,
 	lifetimeSeconds = 60,
-}: MintOptions): Promise<string> =>
-	createServiceJwt({
+}: MintOptions): Promise<string> => {
+	return createServiceJwt({
 		iss: issuer,
 		aud: audience,
 		lxm,
 		keypair,
 		exp: Math.floor(Date.now() / 1000) + lifetimeSeconds,
 	});
+};

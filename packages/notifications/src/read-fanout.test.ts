@@ -12,6 +12,7 @@ let fanout: ReadFanout;
 beforeEach(() => {
 	vi.useFakeTimers();
 	delivered = [];
+
 	fanout = createReadFanout({
 		deliver: async (did, target) => {
 			delivered.push({ did, target });
@@ -36,6 +37,7 @@ describe("read fan-out", () => {
 		expect(delivered).toEqual([]);
 
 		await vi.advanceTimersByTimeAsync(1);
+
 		expect(delivered).toEqual([
 			{ did: "did:plc:a", target: { channel: CHANNEL, through: "3lkmsg4" } },
 		]);
@@ -74,12 +76,14 @@ describe("read fan-out", () => {
 
 	it("reports a failed delivery and keeps going", async () => {
 		const errors: unknown[] = [];
+
 		const failing = createReadFanout({
 			deliver: async () => {
 				throw new Error("provider down");
 			},
 			onError: (error) => errors.push(error),
 		});
+
 		failing.schedule("did:plc:a", { channel: CHANNEL, through: "3lkmsg1" });
 		await failing.flush();
 

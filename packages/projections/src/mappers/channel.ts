@@ -14,18 +14,21 @@ import { communityOf, type Projector } from "../projector.js";
 
 type Attribution = social.colibri.beta.bridge.defs.Attribution;
 
-const honouredAttribution = (ref: RecordRef, bridged: Attribution | undefined) =>
-	bridged && ref.author === ref.space.authority ? toJsonForm({ ...bridged }) : null;
+const honouredAttribution = (ref: RecordRef, bridged: Attribution | undefined) => {
+	return bridged && ref.author === ref.space.authority ? toJsonForm({ ...bridged }) : null;
+};
 
 const jsonForward = (forward: NonNullable<social.colibri.beta.message.Main["forward"]>) => {
 	const json = toJsonForm({ ...forward });
+
 	return json.attachments
 		? { ...json, attachments: [...json.attachments].map(withJsonBlobRef) }
 		: json;
 };
 
-export const bridgedFromKey = (attribution: { registration: string; remoteId: string } | null) =>
-	attribution ? `${attribution.registration} ${attribution.remoteId}` : "";
+export const bridgedFromKey = (attribution: { registration: string; remoteId: string } | null) => {
+	return attribution ? `${attribution.registration} ${attribution.remoteId}` : "";
+};
 
 export const MESSAGE_FUTURE_SLACK_MS = 15 * 60 * 1000;
 const STALE_CREATE_MS = 24 * 60 * 60 * 1000;
@@ -37,8 +40,9 @@ export type MessageTimeRef = Pick<RecordRef, "author" | "rkey" | "rev"> & {
 
 export type MessageTimeValue = { createdAt: string; bridged?: { imported?: boolean } };
 
-const isBridgeImport = (ref: MessageTimeRef, value: MessageTimeValue) =>
-	value.bridged?.imported === true && ref.author === ref.space.authority;
+const isBridgeImport = (ref: MessageTimeRef, value: MessageTimeValue) => {
+	return value.bridged?.imported === true && ref.author === ref.space.authority;
+};
 
 export const messageFutureRefusal = (
 	now: string,
@@ -47,8 +51,10 @@ export const messageFutureRefusal = (
 ): string | null => {
 	const keyTime = tidTime(rkey);
 	const latest = Date.parse(now) + MESSAGE_FUTURE_SLACK_MS;
+
 	if (keyTime !== null && keyTime > latest) return "message record key is dated in the future";
 	if (Date.parse(createdAt) > latest) return "message createdAt is in the future";
+
 	return null;
 };
 
@@ -58,12 +64,18 @@ export const messageTimeRefusal = (
 	value: MessageTimeValue,
 ): string | null => {
 	const keyTime = tidTime(ref.rkey);
+
 	if (keyTime === null) return "message record key is not a TID";
+
 	const futureRefusal = messageFutureRefusal(deps.now(), ref.rkey, value.createdAt);
+
 	if (futureRefusal) return futureRefusal;
 	if (!ref.rev || isBridgeImport(ref, value)) return null;
+
 	const revTime = tidTime(ref.rev);
+
 	if (revTime !== null && keyTime < revTime - STALE_CREATE_MS) return STALE_CREATE_REFUSAL;
+
 	return null;
 };
 
@@ -89,16 +101,18 @@ export const messageRefusal = async (
 	value: MessageTimeValue,
 ): Promise<string | null> => {
 	const refusal = messageTimeRefusal(deps, ref, value);
+
 	if (refusal !== STALE_CREATE_REFUSAL) return refusal;
 
 	return (await holdsMessage(deps, ref)) ? null : refusal;
 };
 
-const earlierOf = (first: string, second: string) =>
-	Date.parse(first) <= Date.parse(second) ? first : second;
+const earlierOf = (first: string, second: string) => {
+	return Date.parse(first) <= Date.parse(second) ? first : second;
+};
 
-const canonical = (value: unknown): string =>
-	JSON.stringify(value ?? null, (_key, entry: unknown) =>
+const canonical = (value: unknown): string => {
+	return JSON.stringify(value ?? null, (_key, entry: unknown) =>
 		entry && typeof entry === "object" && !Array.isArray(entry)
 			? Object.fromEntries(
 					Object.entries(entry as Record<string, unknown>).sort(([a], [b]) =>
@@ -107,6 +121,7 @@ const canonical = (value: unknown): string =>
 				)
 			: entry,
 	);
+};
 
 type EditableContent = {
 	text: string;
@@ -116,15 +131,19 @@ type EditableContent = {
 	suppressedEmbeds: unknown;
 };
 
-const sameContent = (stored: EditableContent, next: EditableContent): boolean =>
-	stored.text === next.text &&
-	canonical(stored.facets) === canonical(next.facets) &&
-	canonical(stored.attachments) === canonical(next.attachments) &&
-	canonical(stored.forward) === canonical(next.forward) &&
-	canonical(stored.suppressedEmbeds) === canonical(next.suppressedEmbeds);
+const sameContent = (stored: EditableContent, next: EditableContent): boolean => {
+	return (
+		stored.text === next.text &&
+		canonical(stored.facets) === canonical(next.facets) &&
+		canonical(stored.attachments) === canonical(next.attachments) &&
+		canonical(stored.forward) === canonical(next.forward) &&
+		canonical(stored.suppressedEmbeds) === canonical(next.suppressedEmbeds)
+	);
+};
 
 const commitTime = (rev: string | undefined, now: string): string => {
 	const time = rev ? tidTime(rev) : null;
+
 	return time === null ? now : earlierOf(new Date(time).toISOString(), now);
 };
 
@@ -147,6 +166,7 @@ const storedMessage = async (deps: ProjectionDeps, ref: RecordRef) => {
 			),
 		)
 		.limit(1);
+
 	return row ?? null;
 };
 
@@ -159,6 +179,7 @@ export const message: Projector<social.colibri.beta.message.Main> = {
 	refuse: messageRefusal,
 	put: async (deps, ref, value) => {
 		const now = deps.now();
+
 		const content = {
 			text: value.text,
 			facets: value.facets ? [...value.facets] : null,
@@ -168,7 +189,9 @@ export const message: Projector<social.colibri.beta.message.Main> = {
 			forward: value.forward ? jsonForward(value.forward) : null,
 			suppressedEmbeds: value.suppressedEmbeds ? [...value.suppressedEmbeds] : null,
 		};
+
 		const stored = value.updatedAt ? null : await storedMessage(deps, ref);
+
 		const updatedAt =
 			value.updatedAt ??
 			(stored
@@ -176,12 +199,14 @@ export const message: Projector<social.colibri.beta.message.Main> = {
 					? stored.updatedAt
 					: commitTime(ref.rev, now)
 				: null);
+
 		const parent = sameSpaceRecordPointer(
 			ref.space.uri,
 			COLLECTIONS.message,
 			value.parentUri,
 			value.parent,
 		);
+
 		const row = {
 			space: ref.space.uri,
 			author: ref.author,
@@ -196,6 +221,7 @@ export const message: Projector<social.colibri.beta.message.Main> = {
 			fromLegacyRepo: false,
 			indexedAt: now,
 		};
+
 		await deps.db
 			.insert(deps.tables.messages)
 			.values(row)
@@ -209,7 +235,9 @@ export const message: Projector<social.colibri.beta.message.Main> = {
 			});
 
 		if (ref.space.spaceType !== SPACE_TYPES.channelThread) return;
+
 		const activity = earlierOf(value.createdAt, now);
+
 		await deps.db
 			.update(deps.tables.threads)
 			.set({ lastActivityAt: activity })
@@ -235,12 +263,14 @@ export const message: Projector<social.colibri.beta.message.Main> = {
 
 const reactionRow = (ref: RecordRef, value: social.colibri.beta.reaction.Main) => {
 	const bridged = honouredAttribution(ref, value.bridged);
+
 	const target = sameSpaceRecordPointer(
 		ref.space.uri,
 		COLLECTIONS.message,
 		value.uri,
 		value.target,
 	) ?? { did: value.target.did, rkey: value.target.rkey };
+
 	return {
 		space: ref.space.uri,
 		author: ref.author,
@@ -265,14 +295,18 @@ type ReactionSlot = {
 	bridgedFrom: string;
 };
 
-const sameReactionSlot = (a: ReactionSlot, b: ReactionSlot) =>
-	a.targetAuthor === b.targetAuthor &&
-	a.targetRkey === b.targetRkey &&
-	a.emoji === b.emoji &&
-	a.bridgedFrom === b.bridgedFrom;
+const sameReactionSlot = (a: ReactionSlot, b: ReactionSlot) => {
+	return (
+		a.targetAuthor === b.targetAuthor &&
+		a.targetRkey === b.targetRkey &&
+		a.emoji === b.emoji &&
+		a.bridgedFrom === b.bridgedFrom
+	);
+};
 
 const upsertReaction = async (deps: ProjectionDeps, row: ReactionRow) => {
 	const { reactions } = deps.tables;
+
 	await deps.db
 		.delete(reactions)
 		.where(
@@ -286,6 +320,7 @@ const upsertReaction = async (deps: ProjectionDeps, row: ReactionRow) => {
 				ne(reactions.rkey, row.rkey),
 			),
 		);
+
 	await deps.db
 		.insert(reactions)
 		.values(row)
@@ -297,6 +332,7 @@ const upsertReaction = async (deps: ProjectionDeps, row: ReactionRow) => {
 
 const parsedReaction = (value: unknown): social.colibri.beta.reaction.Main | null => {
 	const result = social.colibri.beta.reaction.$safeParse(canonicalSpaceUris(toLexForm(value)));
+
 	return result.success ? result.value : null;
 };
 
@@ -306,6 +342,7 @@ const siblingReaction = async (
 	removed: ReactionSlot,
 ): Promise<ReactionRow | null> => {
 	const { records } = deps.tables;
+
 	const candidates = await deps.db
 		.select({ rkey: records.rkey, value: records.value })
 		.from(records)
@@ -317,13 +354,19 @@ const siblingReaction = async (
 				ne(records.rkey, ref.rkey),
 			),
 		);
+
 	const rows = candidates.flatMap((candidate) => {
 		const value = parsedReaction(candidate.value);
+
 		if (!value) return [];
+
 		const row = reactionRow({ ...ref, rkey: candidate.rkey }, value);
+
 		return sameReactionSlot(row, removed) ? [row] : [];
 	});
+
 	rows.sort((a, b) => (a.rkey < b.rkey ? 1 : a.rkey > b.rkey ? -1 : 0));
+
 	return rows[0] ?? null;
 };
 
@@ -336,6 +379,7 @@ export const reaction: Projector<social.colibri.beta.reaction.Main> = {
 	put: async (deps, ref, value) => {
 		const { reactions } = deps.tables;
 		const row = reactionRow(ref, value);
+
 		const [previous] = await deps.db
 			.select()
 			.from(reactions)
@@ -347,13 +391,18 @@ export const reaction: Projector<social.colibri.beta.reaction.Main> = {
 				),
 			)
 			.limit(1);
+
 		await upsertReaction(deps, row);
+
 		if (!previous || sameReactionSlot(previous, row)) return;
+
 		const sibling = await siblingReaction(deps, ref, previous);
+
 		if (sibling) await upsertReaction(deps, sibling);
 	},
 	remove: async (deps, ref) => {
 		const { reactions } = deps.tables;
+
 		const removed = await deps.db
 			.delete(reactions)
 			.where(
@@ -364,9 +413,13 @@ export const reaction: Projector<social.colibri.beta.reaction.Main> = {
 				),
 			)
 			.returning();
+
 		const [row] = removed;
+
 		if (!row) return;
+
 		const sibling = await siblingReaction(deps, ref, row);
+
 		if (sibling) await upsertReaction(deps, sibling);
 	},
 };
@@ -391,6 +444,7 @@ export const label: Projector<social.colibri.beta.label.Main> = {
 			batch: value.batch ?? null,
 			createdAt: value.createdAt,
 		};
+
 		await deps.db
 			.insert(deps.tables.labels)
 			.values(row)

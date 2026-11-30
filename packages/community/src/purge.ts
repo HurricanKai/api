@@ -26,6 +26,7 @@ export const communitySpaceUris = async (deps: PurgeDeps, community: string): Pr
 		.where(eq(tables.threads.community, community));
 
 	const uris = new Set<string>(Object.values(communitySpaces(community)));
+
 	for (const { uri } of registered) uris.add(uri);
 	for (const { uri } of projected) uris.add(uri);
 	for (const { uri } of threads) uris.add(uri);

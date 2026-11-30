@@ -60,6 +60,7 @@ export const verifyRepoCommit = (commit: SpaceCommit, params: MacParams): boolea
 		return true;
 	} catch (cause) {
 		if (isVerificationFailure(cause)) return false;
+
 		throw cause;
 	}
 };
@@ -68,13 +69,16 @@ export const readVerifiedRepoStar = async (
 	star: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
 	params: MacParams,
 ): Promise<VerifiedRepo> => {
-	const unverified = (cause: unknown) =>
-		isVerificationFailure(cause)
+	const unverified = (cause: unknown) => {
+		return isVerificationFailure(cause)
 			? new RepoUnverifiedError(params.space, params.author, { cause })
 			: cause;
+	};
+
 	const verified = await verifyRepoStar(star, verifyParams(params)).catch((cause: unknown) => {
 		throw unverified(cause);
 	});
+
 	return {
 		commit: verified.commit,
 		records: (async function* () {
@@ -96,13 +100,17 @@ export const readVerifiedRepoStar = async (
 	};
 };
 
-export const emptySetHash = (): LtHash => new LtHash();
+export const emptySetHash = (): LtHash => {
+	return new LtHash();
+};
 
-export const setHashFromBase64 = (state: string | null): LtHash =>
-	new LtHash(state ? Buffer.from(state, "base64") : null);
+export const setHashFromBase64 = (state: string | null): LtHash => {
+	return new LtHash(state ? Buffer.from(state, "base64") : null);
+};
 
-export const setHashToBase64 = (hash: LtHash): string =>
-	Buffer.from(hash.state()).toString("base64");
+export const setHashToBase64 = (hash: LtHash): string => {
+	return Buffer.from(hash.state()).toString("base64");
+};
 
 export const applyRecordToSetHash = (
 	hash: LtHash,
@@ -110,8 +118,10 @@ export const applyRecordToSetHash = (
 	direction: "add" | "remove",
 ): LtHash => {
 	const element = `${recordPath(op.collection, op.rkey)}/${op.cid}`;
+
 	return direction === "add" ? hash.add(element) : hash.remove(element);
 };
 
-export const setHashMatchesCommit = (hash: LtHash, commit: SpaceCommit): boolean =>
-	RepoCommit.fromState(hash.state()).matches(commit);
+export const setHashMatchesCommit = (hash: LtHash, commit: SpaceCommit): boolean => {
+	return RepoCommit.fromState(hash.state()).matches(commit);
+};

@@ -44,49 +44,59 @@ const VOICE_PERMISSIONS = [
 const membersRole = (
 	permissions: string[] = VOICE_PERMISSIONS,
 	channelOverrides: RoleState["channelOverrides"] = [],
-): RoleState => ({
-	rkey: "members",
-	name: "Members",
-	permissions,
-	position: 0,
-	hoisted: false,
-	mentionable: false,
-	protected: false,
-	isDefault: true,
-	channelOverrides,
-});
+): RoleState => {
+	return {
+		rkey: "members",
+		name: "Members",
+		permissions,
+		position: 0,
+		hoisted: false,
+		mentionable: false,
+		protected: false,
+		isDefault: true,
+		channelOverrides,
+	};
+};
 
-const memberAuthz = (did: string, role: RoleState = membersRole()): ActorAuthz => ({
-	actor: did,
-	community: COMMUNITY,
-	isOwner: false,
-	isBanned: false,
-	member: { did, roles: [role.rkey], joinedAt: "2026-01-01T00:00:00.000Z", nickname: null },
-	roles: [role],
-	baseline: BASELINE_PERMISSIONS,
-});
+const memberAuthz = (did: string, role: RoleState = membersRole()): ActorAuthz => {
+	return {
+		actor: did,
+		community: COMMUNITY,
+		isOwner: false,
+		isBanned: false,
+		member: { did, roles: [role.rkey], joinedAt: "2026-01-01T00:00:00.000Z", nickname: null },
+		roles: [role],
+		baseline: BASELINE_PERMISSIONS,
+	};
+};
 
-const openChannel = (space: string, skey: string, voice = true): ChannelState => ({
-	space,
-	skey,
-	voice,
-	ownerOnly: false,
-	allowedRoles: [],
-	allowedMembers: [],
-	visibleToRoles: [],
-	visibleToMembers: [],
-});
+const openChannel = (space: string, skey: string, voice = true): ChannelState => {
+	return {
+		space,
+		skey,
+		voice,
+		ownerOnly: false,
+		allowedRoles: [],
+		allowedMembers: [],
+		visibleToRoles: [],
+		visibleToMembers: [],
+	};
+};
 
 const fakeRouters: ReturnType<typeof createFakeRouter>[] = [];
 
-const fakeWorkerPool = (): WorkerPoolLike => ({
-	createRouter: async () => {
-		const router = createFakeRouter();
-		fakeRouters.push(router);
-		return { router: asRouter(router) };
-	},
-	close: async () => {},
-});
+const fakeWorkerPool = (): WorkerPoolLike => {
+	return {
+		createRouter: async () => {
+			const router = createFakeRouter();
+
+			fakeRouters.push(router);
+
+			return { router: asRouter(router) };
+		},
+		close: async () => {},
+	};
+};
 
 type Harness = {
 	ctx: AppContext;
@@ -101,15 +111,18 @@ const buildCtx = (voice: VoiceSfu | null, database?: TestDatabase): Harness => {
 		[OTHER_VOICE_CHANNEL, openChannel(OTHER_VOICE_CHANNEL, "lounge")],
 		[TEXT_CHANNEL, openChannel(TEXT_CHANNEL, "chat", false)],
 	]);
+
 	const authz = new Map<string, ActorAuthz>([
 		[ALICE, memberAuthz(ALICE)],
 		[BOB, memberAuthz(BOB)],
 	]);
+
 	const tokens = new Map<string, string>([
 		["alice-token", ALICE],
 		["bob-token", BOB],
 		["mallory-token", MALLORY],
 	]);
+
 	const authzChanges = createAuthzChanges();
 
 	const ctx = {
@@ -126,7 +139,9 @@ const buildCtx = (voice: VoiceSfu | null, database?: TestDatabase): Harness => {
 		serviceAuth: {
 			verify: async (token: string, lxm: string | null) => {
 				const did = tokens.get(token);
+
 				if (!did) throw new Error("invalid token");
+
 				return { did, lxm };
 			},
 		},
@@ -142,16 +157,18 @@ const buildCtx = (voice: VoiceSfu | null, database?: TestDatabase): Harness => {
 	return { ctx, authzChanges, channels, authz };
 };
 
-const listen = (http: Server): Promise<number> =>
-	new Promise((resolve) => {
+const listen = (http: Server): Promise<number> => {
+	return new Promise((resolve) => {
 		http.listen(0, () => resolve((http.address() as AddressInfo).port));
 	});
+};
 
-const waitForOpen = (ws: WebSocket): Promise<void> =>
-	new Promise((resolve, reject) => {
+const waitForOpen = (ws: WebSocket): Promise<void> => {
+	return new Promise((resolve, reject) => {
 		ws.once("open", () => resolve());
 		ws.once("error", reject);
 	});
+};
 
 type Frame = Record<string, unknown>;
 
@@ -159,28 +176,38 @@ const inboxes = new WeakMap<WebSocket, { held: Frame[]; waiting: ((frame: Frame)
 
 const watch = (ws: WebSocket): WebSocket => {
 	const inbox = { held: [] as Frame[], waiting: [] as ((frame: Frame) => void)[] };
+
 	inboxes.set(ws, inbox);
+
 	ws.on("message", (raw) => {
 		const frame = JSON.parse(raw.toString()) as Frame;
 		const waiting = inbox.waiting.shift();
+
 		if (waiting) waiting(frame);
 		else inbox.held.push(frame);
 	});
+
 	return ws;
 };
 
 const nextFrame = (ws: WebSocket): Promise<Frame> => {
 	const inbox = inboxes.get(ws);
+
 	if (!inbox) throw new Error("this socket is not being watched");
+
 	const held = inbox.held.shift();
+
 	if (held) return Promise.resolve(held);
+
 	return new Promise((resolve) => inbox.waiting.push(resolve));
 };
 
 const nextFrameOfType = async (ws: WebSocket, suffix: string): Promise<Frame> => {
 	const wanted = `social.colibri.beta.voice.defs#${suffix}`;
+
 	for (;;) {
 		const frame = await nextFrame(ws);
+
 		if (frame.$type === wanted) return frame;
 	}
 };
@@ -203,12 +230,14 @@ describe("VoiceServer", () => {
 		sfu = await VoiceSfu.create({ roomGraceMs: 1_000 }, { workerPool: fakeWorkerPool() });
 		announced = [];
 		harness = buildCtx(sfu, database);
+
 		harness.ctx.announce = {
 			...silentAnnouncer,
 			toCommunity: (community, frame) => {
 				announced.push({ community, frame });
 			},
 		};
+
 		voiceServer = new VoiceServer(harness.ctx);
 		http = createServer();
 		voiceServer.attach(http);
@@ -222,33 +251,40 @@ describe("VoiceServer", () => {
 		await database.destroy();
 	});
 
-	const connect = (token: string): WebSocket =>
-		watch(
+	const connect = (token: string): WebSocket => {
+		return watch(
 			new WebSocket(`ws://127.0.0.1:${port}${VOICE_PATH}`, {
 				headers: { authorization: `Bearer ${token}` },
 			}),
 		);
+	};
 
 	it("rejects an upgrade without a valid service auth token", async () => {
 		const ws = new WebSocket(`ws://127.0.0.1:${port}${VOICE_PATH}`);
+
 		const status = await new Promise<number | undefined>((resolve) => {
 			ws.once("unexpected-response", (_request, response) => resolve(response.statusCode));
 		});
+
 		expect(status).toBe(401);
 	});
 
 	it("refuses the upgrade when voice is disabled", async () => {
 		const disabledServer = new VoiceServer(buildCtx(null).ctx);
 		const disabledHttp = createServer();
+
 		disabledServer.attach(disabledHttp);
+
 		const disabledPort = await listen(disabledHttp);
 
 		const ws = new WebSocket(`ws://127.0.0.1:${disabledPort}${VOICE_PATH}`, {
 			headers: { authorization: "Bearer alice-token" },
 		});
+
 		const status = await new Promise<number | undefined>((resolve) => {
 			ws.once("unexpected-response", (_request, response) => resolve(response.statusCode));
 		});
+
 		expect(status).toBe(503);
 
 		await disabledServer.close();
@@ -257,43 +293,52 @@ describe("VoiceServer", () => {
 
 	it("rejects a frame sent before joining", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#getRtpCapabilities" });
+
 		const frame = await nextFrame(ws);
 
 		expect(frame).toMatchObject({
 			$type: "social.colibri.beta.voice.defs#error",
 			error: "NotJoined",
 		});
+
 		ws.close();
 	});
 
 	it("rejects joining a channel that is not a voice channel", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: TEXT_CHANNEL });
+
 		const frame = await nextFrame(ws);
 
 		expect(frame).toMatchObject({
 			$type: "social.colibri.beta.voice.defs#error",
 			error: "NotVoiceChannel",
 		});
+
 		ws.close();
 	});
 
 	it("rejects joining a voice channel the caller cannot read", async () => {
 		const ws = connect("mallory-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
+
 		const frame = await nextFrame(ws);
 
 		expect(frame).toMatchObject({
 			$type: "social.colibri.beta.voice.defs#error",
 			error: "Forbidden",
 		});
+
 		ws.close();
 	});
 
@@ -304,6 +349,7 @@ describe("VoiceServer", () => {
 		});
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -312,15 +358,19 @@ describe("VoiceServer", () => {
 			$type: "social.colibri.beta.voice.defs#error",
 			error: "Forbidden",
 		});
+
 		ws.close();
 	});
 
 	it("joins a voice channel, creates a transport, and produces", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
+
 		const joined = await nextFrame(ws);
+
 		expect(joined).toEqual({
 			$type: "social.colibri.beta.voice.defs#joined",
 			channel: VOICE_CHANNEL,
@@ -330,7 +380,9 @@ describe("VoiceServer", () => {
 		});
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#createTransport", direction: "send" });
+
 		const transport = await nextFrame(ws);
+
 		expect(transport.$type).toBe("social.colibri.beta.voice.defs#transportOptions");
 		expect(transport.direction).toBe("send");
 
@@ -339,6 +391,7 @@ describe("VoiceServer", () => {
 			transportId: transport.id,
 			dtlsParameters: {},
 		});
+
 		expect(await nextFrame(ws)).toEqual({ $type: "social.colibri.beta.voice.defs#ack" });
 
 		send(ws, {
@@ -348,6 +401,7 @@ describe("VoiceServer", () => {
 			rtpParameters: {},
 			source: "microphone",
 		});
+
 		const produced = await nextFrame(ws);
 
 		expect(produced).toMatchObject({
@@ -362,12 +416,14 @@ describe("VoiceServer", () => {
 
 	it("answers every frame a client waits on, so its reply queue keeps moving", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrame(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#createTransport", direction: "send" });
+
 		const transport = await nextFrame(ws);
 
 		send(ws, {
@@ -375,6 +431,7 @@ describe("VoiceServer", () => {
 			transportId: transport.id,
 			dtlsParameters: {},
 		});
+
 		expect(await nextFrame(ws)).toEqual({ $type: "social.colibri.beta.voice.defs#ack" });
 
 		send(ws, {
@@ -384,12 +441,14 @@ describe("VoiceServer", () => {
 			rtpParameters: {},
 			source: "microphone",
 		});
+
 		const produced = await nextFrame(ws);
 
 		send(ws, {
 			$type: "social.colibri.beta.voice.defs#closeProducer",
 			producerId: produced.producerId,
 		});
+
 		expect(await nextFrame(ws)).toEqual({ $type: "social.colibri.beta.voice.defs#ack" });
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#setSelfState", deafened: true });
@@ -402,6 +461,7 @@ describe("VoiceServer", () => {
 	it("tells other peers in the channel about a new producer", async () => {
 		const aliceWs = connect("alice-token");
 		const bobWs = connect("bob-token");
+
 		await Promise.all([waitForOpen(aliceWs), waitForOpen(bobWs)]);
 
 		send(bobWs, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -411,6 +471,7 @@ describe("VoiceServer", () => {
 		await nextFrame(aliceWs);
 
 		send(aliceWs, { $type: "social.colibri.beta.voice.defs#createTransport", direction: "send" });
+
 		const transport = await nextFrameOfType(aliceWs, "transportOptions");
 
 		const bobNotification = nextFrameOfType(bobWs, "producerInfo");
@@ -422,9 +483,11 @@ describe("VoiceServer", () => {
 			rtpParameters: {},
 			source: "microphone",
 		});
+
 		await nextFrameOfType(aliceWs, "producerInfo");
 
 		const notification = await bobNotification;
+
 		expect(notification).toMatchObject({
 			$type: "social.colibri.beta.voice.defs#producerInfo",
 			did: ALICE,
@@ -441,12 +504,14 @@ describe("VoiceServer", () => {
 		await sfu.moderate(VOICE_CHANNEL, ALICE, { muted: true });
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrame(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#createTransport", direction: "send" });
+
 		const transport = await nextFrame(ws);
 
 		send(ws, {
@@ -456,12 +521,14 @@ describe("VoiceServer", () => {
 			rtpParameters: {},
 			source: "microphone",
 		});
+
 		const frame = await nextFrame(ws);
 
 		expect(frame).toMatchObject({
 			$type: "social.colibri.beta.voice.defs#error",
 			error: "Forbidden",
 		});
+
 		ws.close();
 	});
 
@@ -470,25 +537,31 @@ describe("VoiceServer", () => {
 		await sfu.moderate(VOICE_CHANNEL, ALICE, { muted: true });
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrame(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#createTransport", direction: "send" });
+
 		const transport = await nextFrame(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#setSelfState", muted: false });
+
 		const changed = await nextFrame(ws);
+
 		expect(changed).toMatchObject({
 			$type: "social.colibri.beta.voice.defs#moderationChanged",
 			muted: true,
 			serverMuted: true,
 		});
+
 		expect(sfu.getVoiceState(VOICE_CHANNEL, ALICE)).toMatchObject({
 			muted: true,
 			serverMuted: true,
 		});
+
 		expect(await nextFrame(ws)).toEqual({ $type: "social.colibri.beta.voice.defs#ack" });
 
 		send(ws, {
@@ -503,11 +576,13 @@ describe("VoiceServer", () => {
 			$type: "social.colibri.beta.voice.defs#error",
 			error: "Forbidden",
 		});
+
 		ws.close();
 	});
 
 	it("announces a join and a state change to the community, so the sidebar sees it", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -535,6 +610,7 @@ describe("VoiceServer", () => {
 		]);
 
 		await sfu.moderate(VOICE_CHANNEL, ALICE, { muted: true });
+
 		expect(announced.at(-1)).toMatchObject({
 			community: COMMUNITY,
 			frame: {
@@ -549,11 +625,13 @@ describe("VoiceServer", () => {
 
 	it("announces camera and screen sharing to the community, and keeps it across a mute", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrame(ws);
 		send(ws, { $type: "social.colibri.beta.voice.defs#createTransport", direction: "send" });
+
 		const transport = await nextFrameOfType(ws, "transportOptions");
 
 		send(ws, {
@@ -563,6 +641,7 @@ describe("VoiceServer", () => {
 			rtpParameters: {},
 			source: "microphone",
 		});
+
 		await nextFrameOfType(ws, "producerInfo");
 		expect(announced.map((entry) => entry.frame.event)).toEqual(["join"]);
 
@@ -573,7 +652,9 @@ describe("VoiceServer", () => {
 			rtpParameters: {},
 			source: "camera",
 		});
+
 		const camera = await nextFrameOfType(ws, "producerInfo");
+
 		expect(announced.at(-1)?.frame).toMatchObject({
 			event: "update",
 			did: ALICE,
@@ -587,10 +668,12 @@ describe("VoiceServer", () => {
 			rtpParameters: {},
 			source: "screen",
 		});
+
 		await nextFrameOfType(ws, "producerInfo");
 		expect(announced.at(-1)?.frame).toMatchObject({ voice: { camera: true, screen: true } });
 
 		await sfu.moderate(VOICE_CHANNEL, ALICE, { muted: true });
+
 		expect(announced.at(-1)?.frame).toMatchObject({
 			voice: { muted: true, camera: true, screen: true },
 		});
@@ -599,8 +682,10 @@ describe("VoiceServer", () => {
 			$type: "social.colibri.beta.voice.defs#closeProducer",
 			producerId: camera.producerId,
 		});
+
 		await vi.waitFor(() => {
 			const voice = announced.at(-1)?.frame.voice as Record<string, unknown>;
+
 			expect(voice.screen).toBe(true);
 			expect(voice).not.toHaveProperty("camera");
 		});
@@ -610,6 +695,7 @@ describe("VoiceServer", () => {
 
 	it("leaves the sfu room when the socket disconnects", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -621,6 +707,7 @@ describe("VoiceServer", () => {
 		expect(sfu.presenceOf(ALICE)).toBe(VOICE_CHANNEL);
 
 		const left = new Promise<void>((resolve) => sfu.once("participant-left", () => resolve()));
+
 		ws.close();
 		await left;
 
@@ -629,8 +716,10 @@ describe("VoiceServer", () => {
 
 	it("tells the peer why the sfu removed it, and nobody else", async () => {
 		await sfu.rtpCapabilities(VOICE_CHANNEL);
+
 		const aliceWs = connect("alice-token");
 		const bobWs = connect("bob-token");
+
 		await Promise.all([waitForOpen(aliceWs), waitForOpen(bobWs)]);
 
 		send(aliceWs, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -643,6 +732,7 @@ describe("VoiceServer", () => {
 		await nextFrame(bobWs);
 
 		const left = new Promise<void>((resolve) => sfu.once("participant-left", () => resolve()));
+
 		await sfu.leave(VOICE_CHANNEL, ALICE, "channelGone");
 		await left;
 
@@ -650,6 +740,7 @@ describe("VoiceServer", () => {
 			$type: "social.colibri.beta.voice.defs#disconnected",
 			reason: "channelGone",
 		});
+
 		expect(await nextFrameOfType(bobWs, "peerLeft")).toMatchObject({ did: ALICE });
 
 		aliceWs.close();
@@ -658,7 +749,9 @@ describe("VoiceServer", () => {
 
 	it("says nothing to a peer that left on its own", async () => {
 		await sfu.rtpCapabilities(VOICE_CHANNEL);
+
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -667,6 +760,7 @@ describe("VoiceServer", () => {
 		await nextFrame(ws);
 
 		const left = new Promise<void>((resolve) => sfu.once("participant-left", () => resolve()));
+
 		send(ws, { $type: "social.colibri.beta.voice.defs#leave" });
 		await left;
 
@@ -682,6 +776,7 @@ describe("VoiceServer", () => {
 	it("disconnects a participant whose access is revoked mid-call", async () => {
 		const aliceWs = connect("alice-token");
 		const bobWs = connect("bob-token");
+
 		await Promise.all([waitForOpen(aliceWs), waitForOpen(bobWs)]);
 
 		send(aliceWs, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -698,6 +793,7 @@ describe("VoiceServer", () => {
 			$type: "social.colibri.beta.voice.defs#disconnected",
 			reason: "forbidden",
 		});
+
 		expect(await nextFrameOfType(bobWs, "peerLeft")).toMatchObject({ did: ALICE });
 		expect(voiceServer.isJoined(VOICE_CHANNEL, ALICE)).toBe(false);
 		expect(voiceServer.isJoined(VOICE_CHANNEL, BOB)).toBe(true);
@@ -708,6 +804,7 @@ describe("VoiceServer", () => {
 
 	it("disconnects a participant once its channel is gone", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -720,11 +817,13 @@ describe("VoiceServer", () => {
 			$type: "social.colibri.beta.voice.defs#disconnected",
 			reason: "channelGone",
 		});
+
 		ws.close();
 	});
 
 	it("keeps a participant whose access survives an authz change", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -734,6 +833,7 @@ describe("VoiceServer", () => {
 		await voiceServer.revalidate(COMMUNITY);
 
 		expect(voiceServer.isJoined(VOICE_CHANNEL, ALICE)).toBe(true);
+
 		expect(
 			(inboxes.get(ws)?.held ?? []).filter(
 				(frame) => frame.$type === "social.colibri.beta.voice.defs#disconnected",
@@ -791,6 +891,7 @@ describe("VoiceServer", () => {
 			restrict(ALICE, ["voice.camera", "voice.chat"]);
 
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 
 			expect((await join(ws)).permissions).toEqual([
@@ -798,6 +899,7 @@ describe("VoiceServer", () => {
 				"voice.listen",
 				"voice.screenshare",
 			]);
+
 			ws.close();
 		});
 
@@ -805,6 +907,7 @@ describe("VoiceServer", () => {
 			restrict(ALICE, ["voice.speak", "voice.listen"]);
 
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 			await join(ws);
 
@@ -814,6 +917,7 @@ describe("VoiceServer", () => {
 				serverMuted: true,
 				serverDeafened: true,
 			});
+
 			ws.close();
 		});
 
@@ -821,6 +925,7 @@ describe("VoiceServer", () => {
 			restrict(ALICE, ["voice.speak"]);
 
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 			await join(ws);
 
@@ -831,12 +936,14 @@ describe("VoiceServer", () => {
 				muted: true,
 				serverMuted: true,
 			});
+
 			await vi.waitFor(async () => {
 				expect(await harness.ctx.voiceCalls.moderationOf(COMMUNITY, ALICE)).toEqual({
 					serverMuted: false,
 					serverDeafened: false,
 				});
 			});
+
 			ws.close();
 		});
 
@@ -844,32 +951,40 @@ describe("VoiceServer", () => {
 			restrict(ALICE, ["voice.speak", "voice.camera", "voice.screenshare"]);
 
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 			await join(ws);
+
 			const transportId = await sendTransport(ws);
 
 			expect(await produce(ws, transportId, "audio", "microphone")).toMatchObject({
 				error: "Forbidden",
 				message: "you lack the voice.speak permission in this channel",
 			});
+
 			expect(await produce(ws, transportId, "video", "camera")).toMatchObject({
 				error: "Forbidden",
 				message: "you lack the voice.camera permission in this channel",
 			});
+
 			expect(await produce(ws, transportId, "video", "screen")).toMatchObject({
 				error: "Forbidden",
 				message: "you lack the voice.screenshare permission in this channel",
 			});
+
 			expect(await produce(ws, transportId, "audio", "screen")).toMatchObject({
 				error: "Forbidden",
 			});
+
 			ws.close();
 		});
 
 		it("updates restrictions and closes producers when permissions change mid-call", async () => {
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 			await join(ws);
+
 			const transportId = await sendTransport(ws);
 			const mic = await produce(ws, transportId, "audio", "microphone");
 			const camera = await produce(ws, transportId, "video", "camera");
@@ -885,7 +1000,9 @@ describe("VoiceServer", () => {
 				channel: VOICE_CHANNEL,
 				permissions: ["voice.listen", "voice.screenshare"],
 			});
+
 			expect(sfu.getVoiceState(VOICE_CHANNEL, ALICE)).toMatchObject({ serverMuted: true });
+
 			expect(
 				(await sfu.listProducers(VOICE_CHANNEL)).filter((producer) => producer.did === ALICE),
 			).toEqual([]);
@@ -896,14 +1013,17 @@ describe("VoiceServer", () => {
 			expect((await nextFrameOfType(ws, "permissionsChanged")).permissions).toEqual(
 				VOICE_PERMISSIONS,
 			);
+
 			expect(sfu.getVoiceState(VOICE_CHANNEL, ALICE)).toMatchObject({ serverMuted: false });
 			ws.close();
 		});
 
 		it("force-mutes a member as soon as a channel override takes voice.speak away", async () => {
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 			await join(ws);
+
 			const transportId = await sendTransport(ws);
 
 			expect((await produce(ws, transportId, "audio", "microphone")).$type).toBe(
@@ -911,26 +1031,32 @@ describe("VoiceServer", () => {
 			);
 
 			const open = harness.channels.get(VOICE_CHANNEL);
+
 			if (!open) throw new Error("the voice channel is missing");
 
 			harness.channels.set(VOICE_CHANNEL, {
 				...open,
 				overrides: [{ member: ALICE, allow: [], deny: ["voice.speak"] }],
 			});
+
 			harness.authzChanges.publish({ community: COMMUNITY, collection: COLLECTIONS.channel });
 
 			expect((await nextFrameOfType(ws, "permissionsChanged")).permissions).not.toContain(
 				"voice.speak",
 			);
+
 			expect(sfu.getVoiceState(VOICE_CHANNEL, ALICE)).toMatchObject({ serverMuted: true });
+
 			expect(
 				(await sfu.listProducers(VOICE_CHANNEL)).filter((producer) => producer.did === ALICE),
 			).toEqual([]);
+
 			ws.close();
 		});
 
 		it("sends nothing when an authz change leaves the permissions as they were", async () => {
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 			await join(ws);
 
@@ -941,6 +1067,7 @@ describe("VoiceServer", () => {
 					(frame) => frame.$type === "social.colibri.beta.voice.defs#permissionsChanged",
 				),
 			).toEqual([]);
+
 			ws.close();
 		});
 
@@ -949,6 +1076,7 @@ describe("VoiceServer", () => {
 			await harness.ctx.voiceCalls.grantMove(ALICE, VOICE_CHANNEL, BOB);
 
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 
 			expect((await join(ws)).permissions).toEqual([
@@ -968,6 +1096,7 @@ describe("VoiceServer", () => {
 			harness.channels.set(VOICE_CHANNEL, HIDDEN);
 
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 			send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 
@@ -980,6 +1109,7 @@ describe("VoiceServer", () => {
 			await harness.ctx.voiceCalls.grantMove(ALICE, VOICE_CHANNEL, BOB);
 
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 			await join(ws);
 
@@ -1000,6 +1130,7 @@ describe("VoiceServer", () => {
 			await harness.ctx.voiceCalls.grantMove(ALICE, VOICE_CHANNEL, BOB);
 
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 			await join(ws);
 			ws.close();
@@ -1013,6 +1144,7 @@ describe("VoiceServer", () => {
 			await harness.ctx.voiceCalls.grantMove(ALICE, OTHER_VOICE_CHANNEL, BOB);
 
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 			await join(ws);
 
@@ -1032,6 +1164,7 @@ describe("VoiceServer", () => {
 			});
 
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 			await join(ws);
 
@@ -1050,6 +1183,7 @@ describe("VoiceServer", () => {
 					viewer: { canRead: false, canPost: false },
 				},
 			});
+
 			expect(social.colibri.beta.voice.defs.moved.safeParse(moved).success).toBe(true);
 			ws.close();
 		});
@@ -1063,8 +1197,8 @@ describe("VoiceServer", () => {
 				space: string,
 				skey: string,
 				options: { category?: string; position?: number; visibleToRoles?: string[] } = {},
-			) =>
-				database.db.insert(database.tables.channels).values({
+			) => {
+				return database.db.insert(database.tables.channels).values({
 					space,
 					community: COMMUNITY,
 					spaceType: space.includes("voice") ? SPACE_TYPES.channelVoice : SPACE_TYPES.channelText,
@@ -1074,9 +1208,11 @@ describe("VoiceServer", () => {
 					position: options.position ?? 0,
 					visibleToRoles: options.visibleToRoles ?? [],
 				});
+			};
 
 			const movedFrame = async (): Promise<Frame> => {
 				const ws = connect("alice-token");
+
 				await waitForOpen(ws);
 				await join(ws);
 
@@ -1097,15 +1233,19 @@ describe("VoiceServer", () => {
 					name: "Voice",
 					channelOrder: ["first", "secret", "lounge", "last"],
 				});
+
 				await putChannel(FIRST, "first", { category: "3lkcategory" });
+
 				await putChannel(SECRET, "secret", {
 					category: "3lkcategory",
 					visibleToRoles: ["staff"],
 				});
+
 				await putChannel(OTHER_VOICE_CHANNEL, "lounge", {
 					category: "3lkcategory",
 					visibleToRoles: ["staff"],
 				});
+
 				await putChannel(LAST, "last", { category: "3lkcategory" });
 
 				expect((await movedFrame()).after).toBe(FIRST);
@@ -1118,10 +1258,12 @@ describe("VoiceServer", () => {
 					name: "Voice",
 					channelOrder: ["secret", "lounge", "first"],
 				});
+
 				await putChannel(SECRET, "secret", {
 					category: "3lkcategory",
 					visibleToRoles: ["staff"],
 				});
+
 				await putChannel(OTHER_VOICE_CHANNEL, "lounge", { category: "3lkcategory" });
 				await putChannel(FIRST, "first", { category: "3lkcategory" });
 
@@ -1134,10 +1276,12 @@ describe("VoiceServer", () => {
 			it("follows channel positions for a channel outside any category", async () => {
 				await putChannel(FIRST, "first", { position: 0 });
 				await putChannel(LAST, "last", { position: 1 });
+
 				await putChannel(OTHER_VOICE_CHANNEL, "lounge", {
 					position: 2,
 					visibleToRoles: ["staff"],
 				});
+
 				await putChannel(SECRET, "secret", { category: "3lkcategory", position: 1 });
 
 				expect((await movedFrame()).after).toBe(LAST);
@@ -1148,6 +1292,7 @@ describe("VoiceServer", () => {
 			await harness.ctx.voiceCalls.grantMove(ALICE, OTHER_VOICE_CHANNEL, BOB);
 
 			const ws = connect("alice-token");
+
 			await waitForOpen(ws);
 			await harness.ctx.voiceCalls.revokeMoveGrant(ALICE, VOICE_CHANNEL);
 			send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -1160,6 +1305,7 @@ describe("VoiceServer", () => {
 			await vi.waitFor(async () => {
 				expect(await harness.ctx.voiceCalls.participant(ALICE)).toBeNull();
 			});
+
 			expect(await harness.ctx.voiceCalls.hasMoveGrant(ALICE, OTHER_VOICE_CHANNEL)).toBe(true);
 			ws.close();
 		});
@@ -1167,15 +1313,18 @@ describe("VoiceServer", () => {
 
 	it("tells the room and the community about a peer that has not created a transport", async () => {
 		const bobWs = connect("bob-token");
+
 		await waitForOpen(bobWs);
 
 		send(bobWs, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrameOfType(bobWs, "joined");
 
 		announced.length = 0;
+
 		const bobSeesAlice = nextFrameOfType(bobWs, "peerJoined");
 
 		const aliceWs = connect("alice-token");
+
 		await waitForOpen(aliceWs);
 		send(aliceWs, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrameOfType(aliceWs, "joined");
@@ -1201,11 +1350,13 @@ describe("VoiceServer", () => {
 
 	it("hands a joining peer the roster of peers without transports", async () => {
 		const bobWs = connect("bob-token");
+
 		await waitForOpen(bobWs);
 		send(bobWs, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrameOfType(bobWs, "joined");
 
 		const aliceWs = connect("alice-token");
+
 		await waitForOpen(aliceWs);
 		send(aliceWs, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrameOfType(aliceWs, "joined");
@@ -1221,6 +1372,7 @@ describe("VoiceServer", () => {
 
 	it("disconnects a peer that joined but never created a transport", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -1235,6 +1387,7 @@ describe("VoiceServer", () => {
 			$type: "social.colibri.beta.voice.defs#disconnected",
 			reason: "moderator",
 		});
+
 		expect(voiceServer.isJoined(VOICE_CHANNEL, ALICE)).toBe(false);
 
 		ws.close();
@@ -1243,6 +1396,7 @@ describe("VoiceServer", () => {
 	it("tells a moved peer where to go and removes it from the old channel", async () => {
 		const aliceWs = connect("alice-token");
 		const bobWs = connect("bob-token");
+
 		await Promise.all([waitForOpen(aliceWs), waitForOpen(bobWs)]);
 
 		send(aliceWs, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -1256,14 +1410,17 @@ describe("VoiceServer", () => {
 			$type: "social.colibri.beta.voice.defs#moved",
 			channel: OTHER_VOICE_CHANNEL,
 		});
+
 		expect(await nextFrameOfType(bobWs, "peerLeft")).toMatchObject({ did: ALICE });
 		expect(voiceServer.isJoined(VOICE_CHANNEL, ALICE)).toBe(false);
 		expect(sfu.presenceOf(ALICE)).toBeUndefined();
 
 		send(aliceWs, { $type: "social.colibri.beta.voice.defs#join", channel: OTHER_VOICE_CHANNEL });
+
 		expect(await nextFrameOfType(aliceWs, "joined")).toMatchObject({
 			channel: OTHER_VOICE_CHANNEL,
 		});
+
 		expect(sfu.presenceOf(ALICE)).toBe(OTHER_VOICE_CHANNEL);
 
 		aliceWs.close();
@@ -1274,6 +1431,7 @@ describe("VoiceServer", () => {
 		const laptop = connect("alice-token");
 		const phone = connect("alice-token");
 		const bob = connect("bob-token");
+
 		await Promise.all([waitForOpen(laptop), waitForOpen(phone), waitForOpen(bob)]);
 
 		send(bob, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -1294,11 +1452,13 @@ describe("VoiceServer", () => {
 			$type: "social.colibri.beta.voice.defs#disconnected",
 			reason: "superseded",
 		});
+
 		await nextFrameOfType(phone, "joined");
 
 		expect(voiceServer.isJoined(VOICE_CHANNEL, ALICE)).toBe(true);
 		expect(sfu.presenceOf(ALICE)).toBe(VOICE_CHANNEL);
 		expect(announced.map((entry) => entry.frame.event)).not.toContain("leave");
+
 		expect(
 			(inboxes.get(bob)?.held ?? []).filter(
 				(frame) => frame.$type === "social.colibri.beta.voice.defs#peerLeft",
@@ -1313,6 +1473,7 @@ describe("VoiceServer", () => {
 	it("drops the old channel when a second device joins a different one", async () => {
 		const laptop = connect("alice-token");
 		const phone = connect("alice-token");
+
 		await Promise.all([waitForOpen(laptop), waitForOpen(phone)]);
 
 		send(laptop, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -1328,10 +1489,12 @@ describe("VoiceServer", () => {
 			$type: "social.colibri.beta.voice.defs#disconnected",
 			reason: "superseded",
 		});
+
 		await nextFrameOfType(phone, "joined");
 
 		expect(voiceServer.isJoined(VOICE_CHANNEL, ALICE)).toBe(false);
 		expect(voiceServer.isJoined(OTHER_VOICE_CHANNEL, ALICE)).toBe(true);
+
 		expect(announced).toContainEqual(
 			expect.objectContaining({
 				frame: expect.objectContaining({ event: "leave", channel: VOICE_CHANNEL, did: ALICE }),
@@ -1344,6 +1507,7 @@ describe("VoiceServer", () => {
 
 	it("tells a joiner who is already in the room", async () => {
 		const bob = connect("bob-token");
+
 		await waitForOpen(bob);
 		send(bob, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrame(bob);
@@ -1353,11 +1517,13 @@ describe("VoiceServer", () => {
 		await sfu.moderate(VOICE_CHANNEL, BOB, { muted: true });
 
 		const alice = connect("alice-token");
+
 		await waitForOpen(alice);
 		send(alice, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 
 		await nextFrameOfType(alice, "joined");
 		expect(await nextFrameOfType(alice, "peerJoined")).toMatchObject({ did: BOB });
+
 		expect(await nextFrameOfType(alice, "moderationChanged")).toMatchObject({
 			did: BOB,
 			muted: true,
@@ -1370,6 +1536,7 @@ describe("VoiceServer", () => {
 
 	it("broadcasts a client-reported speaking change and announces it to the community", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -1382,6 +1549,7 @@ describe("VoiceServer", () => {
 			did: ALICE,
 			speaking: true,
 		});
+
 		expect(announced.at(-1)).toEqual({
 			community: COMMUNITY,
 			frame: {
@@ -1398,6 +1566,7 @@ describe("VoiceServer", () => {
 
 	it("answers a frame the sfu cannot serve instead of crashing", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
@@ -1415,12 +1584,15 @@ describe("VoiceServer", () => {
 	it("tells a screen sharer once that a viewer cannot decode its codec", async () => {
 		const aliceWs = connect("alice-token");
 		const bobWs = connect("bob-token");
+
 		await Promise.all([waitForOpen(aliceWs), waitForOpen(bobWs)]);
 
 		send(aliceWs, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrameOfType(aliceWs, "joined");
 		send(aliceWs, { $type: "social.colibri.beta.voice.defs#createTransport", direction: "send" });
+
 		const sendTransport = await nextFrameOfType(aliceWs, "transportOptions");
+
 		send(aliceWs, {
 			$type: "social.colibri.beta.voice.defs#produce",
 			transportId: sendTransport.id,
@@ -1428,14 +1600,17 @@ describe("VoiceServer", () => {
 			rtpParameters: {},
 			source: "screen",
 		});
+
 		const screen = await nextFrameOfType(aliceWs, "producerInfo");
 
 		send(bobWs, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrameOfType(bobWs, "joined");
 		send(bobWs, { $type: "social.colibri.beta.voice.defs#createTransport", direction: "recv" });
+
 		const recvTransport = await nextFrameOfType(bobWs, "transportOptions");
 
 		fakeRouters.at(-1)?.canConsume.mockReturnValue(false);
+
 		const consume = {
 			$type: "social.colibri.beta.voice.defs#consume",
 			transportId: recvTransport.id,
@@ -1452,13 +1627,16 @@ describe("VoiceServer", () => {
 			$type: "social.colibri.beta.voice.defs#codecUnsupported",
 			producerId: screen.producerId,
 		});
+
 		send(aliceWs, { $type: "social.colibri.beta.voice.defs#heartbeat" });
 		await nextFrameOfType(aliceWs, "ack");
+
 		expect(
 			(inboxes.get(aliceWs)?.held ?? []).filter(
 				(frame) => frame.$type === "social.colibri.beta.voice.defs#codecUnsupported",
 			),
 		).toEqual([]);
+
 		expect(
 			(inboxes.get(bobWs)?.held ?? []).filter(
 				(frame) => frame.$type === "social.colibri.beta.voice.defs#codecUnsupported",
@@ -1472,12 +1650,15 @@ describe("VoiceServer", () => {
 	it("applies a viewer's consumer preference and refuses one from anyone else", async () => {
 		const aliceWs = connect("alice-token");
 		const bobWs = connect("bob-token");
+
 		await Promise.all([waitForOpen(aliceWs), waitForOpen(bobWs)]);
 
 		send(aliceWs, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrameOfType(aliceWs, "joined");
 		send(aliceWs, { $type: "social.colibri.beta.voice.defs#createTransport", direction: "send" });
+
 		const sendTransport = await nextFrameOfType(aliceWs, "transportOptions");
+
 		send(aliceWs, {
 			$type: "social.colibri.beta.voice.defs#produce",
 			transportId: sendTransport.id,
@@ -1485,23 +1666,28 @@ describe("VoiceServer", () => {
 			rtpParameters: {},
 			source: "camera",
 		});
+
 		const camera = await nextFrameOfType(aliceWs, "producerInfo");
 
 		send(bobWs, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrameOfType(bobWs, "joined");
 		send(bobWs, { $type: "social.colibri.beta.voice.defs#createTransport", direction: "recv" });
+
 		const recvTransport = await nextFrameOfType(bobWs, "transportOptions");
+
 		send(bobWs, {
 			$type: "social.colibri.beta.voice.defs#consume",
 			transportId: recvTransport.id,
 			producerId: camera.producerId,
 			rtpCapabilities: {},
 		});
+
 		const consumerOptions = await nextFrameOfType(bobWs, "consumerOptions");
 
 		const router = fakeRouters.at(-1);
 		const rawRecv = await router?.createWebRtcTransport.mock.results[1]?.value;
 		const rawConsumer = await rawRecv?.consume.mock.results[0]?.value;
+
 		expect(rawConsumer?.id).toBe(consumerOptions.id);
 
 		send(bobWs, {
@@ -1511,11 +1697,14 @@ describe("VoiceServer", () => {
 			temporalLayer: 0,
 			paused: false,
 		});
+
 		expect(await nextFrame(bobWs)).toEqual({ $type: "social.colibri.beta.voice.defs#ack" });
+
 		expect(rawConsumer?.setPreferredLayers).toHaveBeenCalledWith({
 			spatialLayer: 1,
 			temporalLayer: 0,
 		});
+
 		expect(rawConsumer?.paused).toBe(false);
 
 		send(bobWs, {
@@ -1524,6 +1713,7 @@ describe("VoiceServer", () => {
 			spatialLayer: 0,
 			paused: true,
 		});
+
 		expect(await nextFrame(bobWs)).toEqual({ $type: "social.colibri.beta.voice.defs#ack" });
 		expect(rawConsumer?.paused).toBe(true);
 
@@ -1533,6 +1723,7 @@ describe("VoiceServer", () => {
 			spatialLayer: 2,
 			paused: false,
 		});
+
 		expect(await nextFrameOfType(aliceWs, "error")).toMatchObject({ error: "NotFound" });
 		expect(rawConsumer?.paused).toBe(true);
 
@@ -1541,6 +1732,7 @@ describe("VoiceServer", () => {
 			consumerId: consumerOptions.id,
 			spatialLayer: 0,
 		});
+
 		expect(await nextFrame(bobWs)).toMatchObject({ error: "InvalidFrame" });
 
 		aliceWs.close();
@@ -1549,11 +1741,13 @@ describe("VoiceServer", () => {
 
 	it("pauses a server-muted peer's audio whatever source it claims", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
 		await nextFrame(ws);
 		send(ws, { $type: "social.colibri.beta.voice.defs#createTransport", direction: "send" });
+
 		const transport = await nextFrame(ws);
 
 		send(ws, {
@@ -1563,7 +1757,9 @@ describe("VoiceServer", () => {
 			rtpParameters: {},
 			source: "screen",
 		});
+
 		const info = await nextFrameOfType(ws, "producerInfo");
+
 		expect(info).toMatchObject({ paused: false });
 
 		await sfu.moderate(VOICE_CHANNEL, ALICE, { muted: true });
@@ -1623,6 +1819,7 @@ describe("VoiceServer", () => {
 			await nextFrameOfType(ws, "joined");
 
 			expect(await callRow()).toMatchObject({ nodeId: "node-a" });
+
 			await vi.waitFor(async () => {
 				expect(await harness.ctx.voiceCalls.participant(ALICE)).toMatchObject({
 					channel: VOICE_CHANNEL,
@@ -1646,6 +1843,7 @@ describe("VoiceServer", () => {
 				signalingUrl: "https://node-b.nodes.colibri.social",
 				channel: VOICE_CHANNEL,
 			});
+
 			expect(sfu.listParticipants(VOICE_CHANNEL)).toEqual([]);
 
 			ws.close();
@@ -1721,6 +1919,7 @@ describe("VoiceServer", () => {
 				...harness.ctx.announce,
 				voiceCommand: (node, command) => commands.push({ node, command }),
 			};
+
 			await database.db.insert(database.tables.voiceParticipants).values({
 				did: ALICE,
 				channel: OTHER_VOICE_CHANNEL,
@@ -1782,6 +1981,7 @@ describe("VoiceServer", () => {
 					{ nodeId: "node-c", rttMs: 40 },
 				],
 			});
+
 			send(bob, {
 				$type: "social.colibri.beta.voice.defs#rttReport",
 				results: [
@@ -1789,6 +1989,7 @@ describe("VoiceServer", () => {
 					{ nodeId: "node-c", rttMs: 30 },
 				],
 			});
+
 			await nextFrameOfType(alice, "ack");
 			await nextFrameOfType(bob, "ack");
 			send(bob, { $type: "social.colibri.beta.voice.defs#moveNow" });
@@ -1809,6 +2010,7 @@ describe("VoiceServer", () => {
 				.update(database.tables.voiceParticipants)
 				.set({ nodeId: "node-c" })
 				.where(eq(database.tables.voiceParticipants.did, ALICE));
+
 			announced = [];
 			alice.close();
 
@@ -1855,14 +2057,17 @@ describe("VoiceServer", () => {
 
 describe("transportOptions", () => {
 	const options = social.colibri.beta.voice.defs.transportOptions;
-	const frame = (iceCandidates: unknown) => ({
-		$type: "social.colibri.beta.voice.defs#transportOptions",
-		id: "transport-1",
-		iceParameters: { usernameFragment: "abc", password: "def" },
-		iceCandidates,
-		dtlsParameters: { fingerprints: [] },
-		direction: "send",
-	});
+
+	const frame = (iceCandidates: unknown) => {
+		return {
+			$type: "social.colibri.beta.voice.defs#transportOptions",
+			id: "transport-1",
+			iceParameters: { usernameFragment: "abc", password: "def" },
+			iceCandidates,
+			dtlsParameters: { fingerprints: [] },
+			direction: "send",
+		};
+	};
 
 	it("accepts the array of candidates a WebRTC transport actually hands back", () => {
 		const candidates = [
@@ -1871,7 +2076,9 @@ describe("transportOptions", () => {
 		];
 
 		const result = options.safeParse(frame(candidates));
+
 		expect(result.success).toBe(true);
+
 		expect((result as { value: { iceCandidates: unknown } }).value.iceCandidates).toEqual(
 			candidates,
 		);

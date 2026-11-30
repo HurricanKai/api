@@ -64,6 +64,7 @@ describe("readDatabaseStatus", () => {
 		});
 
 		expect(status.primary).toBe("hel-1");
+
 		expect(status.nodes).toEqual([
 			expect.objectContaining({ id: "hel-1", postgres: "primary", epoch: 3 }),
 			expect.objectContaining({
@@ -110,6 +111,7 @@ describe("switchoverChecks", () => {
 			},
 		],
 	};
+
 	const input = {
 		status,
 		nodes,
@@ -137,6 +139,7 @@ describe("switchoverChecks", () => {
 				row("eu-2", ["api"], { databaseHosts: null }),
 			],
 		});
+
 		const failed = blocking(checks, false);
 
 		expect(failed.map((check) => check.required)).toEqual([false, false, false]);
@@ -155,6 +158,7 @@ describe("switchoverChecks", () => {
 
 	it("refuses the current primary and nodes without the main or failover role", () => {
 		expect(blocking(switchoverChecks({ ...input, target: "hel-1" }), true)).not.toEqual([]);
+
 		expect(blocking(switchoverChecks({ ...input, target: "eu-2" }), true)[0]?.label).toBe(
 			"eu-2 can hold the main role",
 		);

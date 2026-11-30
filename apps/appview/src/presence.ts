@@ -19,8 +19,9 @@ type PresenceRow = {
  * The state everyone else sees. A socket has to be open for anything other than
  * offline, and while one is open the state the actor asked for wins.
  */
-export const effectiveOnlineState = (row: PresenceRow): OnlineState =>
-	row.derivedState === OFFLINE ? OFFLINE : (row.requestedState ?? ONLINE);
+export const effectiveOnlineState = (row: PresenceRow): OnlineState => {
+	return row.derivedState === OFFLINE ? OFFLINE : (row.requestedState ?? ONLINE);
+};
 
 export type PresenceParts = PresenceRow & {
 	statusText: string | null;
@@ -30,12 +31,14 @@ export type PresenceParts = PresenceRow & {
 	statusShowWhileOffline: boolean;
 };
 
-export const isStatusExpired = (row: PresenceParts, now: number = Date.now()): boolean =>
-	row.statusExpiresAt !== null && new Date(row.statusExpiresAt).getTime() <= now;
+export const isStatusExpired = (row: PresenceParts, now: number = Date.now()): boolean => {
+	return row.statusExpiresAt !== null && new Date(row.statusExpiresAt).getTime() <= now;
+};
 
 const statusOf = (row: PresenceParts): social.colibri.beta.actor.defs.Status | undefined => {
 	if (isStatusExpired(row)) return undefined;
 	if (!row.statusText && !row.statusEmoji && !row.statusCustomEmoji) return undefined;
+
 	return {
 		text: row.statusText ?? "",
 		emoji: row.statusEmoji || undefined,
@@ -49,16 +52,18 @@ export const presenceOf = (
 	row: PresenceParts,
 	activities: ActivityView[],
 	voice?: social.colibri.beta.actor.defs.VoiceState,
-): social.colibri.beta.actor.defs.Presence =>
-	({
+): social.colibri.beta.actor.defs.Presence => {
+	return {
 		onlineState: effectiveOnlineState(row),
 		status: statusOf(row),
 		voice,
 		activities,
-	}) as social.colibri.beta.actor.defs.Presence;
+	} as social.colibri.beta.actor.defs.Presence;
+};
 
-export const isOnlineState = (value: string): value is OnlineState =>
-	value === ONLINE || value === "away" || value === "dnd" || value === OFFLINE;
+export const isOnlineState = (value: string): value is OnlineState => {
+	return value === ONLINE || value === "away" || value === "dnd" || value === OFFLINE;
+};
 
 export type PresenceDeps = {
 	ctx: AppContext;
@@ -83,6 +88,7 @@ export class PresenceTracker {
 	async opened(did: string): Promise<void> {
 		return this.enqueue(did, async () => {
 			this.sockets.set(did, this.connections(did) + 1);
+
 			if (this.connections(did) === 1) await this.settle(did);
 		});
 	}
@@ -90,10 +96,13 @@ export class PresenceTracker {
 	async closed(did: string): Promise<void> {
 		return this.enqueue(did, async () => {
 			const remaining = this.connections(did) - 1;
+
 			if (remaining > 0) {
 				this.sockets.set(did, remaining);
+
 				return;
 			}
+
 			this.sockets.delete(did);
 			await this.settle(did);
 		});
@@ -105,11 +114,13 @@ export class PresenceTracker {
 
 	async reconcile(limit = RECONCILE_BATCH): Promise<number> {
 		const { db, tables } = this.deps.ctx.database;
+
 		const online = await db
 			.select({ did: tables.userPresence.did })
 			.from(tables.userPresence)
 			.where(eq(tables.userPresence.derivedState, ONLINE))
 			.limit(limit);
+
 		let settled = 0;
 
 		for (const { did } of online) {
@@ -126,6 +137,7 @@ export class PresenceTracker {
 
 	private async connectedElsewhere(did: string): Promise<boolean> {
 		const { db, tables } = this.deps.ctx.database;
+
 		const rows = await db
 			.select({ id: tables.presenceConnections.id })
 			.from(tables.presenceConnections)
@@ -147,6 +159,7 @@ export class PresenceTracker {
 		const settled = next.catch(() => undefined);
 
 		this.queues.set(did, settled);
+
 		void settled.then(() => {
 			if (this.queues.get(did) === settled) this.queues.delete(did);
 		});
@@ -156,6 +169,7 @@ export class PresenceTracker {
 
 	private async settle(did: string, requestedState?: OnlineState): Promise<void> {
 		const { db, tables } = this.deps.ctx.database;
+
 		const [existing] = await db
 			.select()
 			.from(tables.userPresence)
@@ -164,6 +178,7 @@ export class PresenceTracker {
 
 		const connected = this.connections(did) > 0 || (await this.connectedElsewhere(did));
 		const derivedState: OnlineState = connected ? ONLINE : OFFLINE;
+
 		const row = {
 			did,
 			derivedState,
@@ -183,6 +198,7 @@ export class PresenceTracker {
 
 		const before = existing ? effectiveOnlineState(existing) : OFFLINE;
 		const after = effectiveOnlineState(row);
+
 		if (after === before) return;
 
 		const memberships = await db
@@ -236,6 +252,7 @@ export class ConnectionPresence {
 	async opened(id: string, did: string): Promise<void> {
 		return this.enqueue(id, async () => {
 			const { db, tables } = this.database;
+
 			await db.insert(tables.presenceConnections).values({
 				id,
 				did,
@@ -250,6 +267,7 @@ export class ConnectionPresence {
 	async viewing(id: string, channel: string | null): Promise<void> {
 		return this.enqueue(id, async () => {
 			const { db, tables } = this.database;
+
 			await db
 				.update(tables.presenceConnections)
 				.set({ viewingChannel: channel, seenAt: this.iso() })
@@ -261,9 +279,13 @@ export class ConnectionPresence {
 		return this.enqueue(id, async () => {
 			const now = this.now();
 			const until = now + ACTIVE_WINDOW_MS;
+
 			if (until - (this.activeUntil.get(id) ?? 0) < ACTIVE_REFRESH_MS) return;
+
 			this.activeUntil.set(id, until);
+
 			const { db, tables } = this.database;
+
 			await db
 				.update(tables.presenceConnections)
 				.set({ activeUntil: this.iso(until), seenAt: this.iso(now) })
@@ -274,14 +296,18 @@ export class ConnectionPresence {
 	async closed(id: string): Promise<void> {
 		return this.enqueue(id, async () => {
 			this.activeUntil.delete(id);
+
 			const { db, tables } = this.database;
+
 			await db.delete(tables.presenceConnections).where(eq(tables.presenceConnections.id, id));
 		});
 	}
 
 	async touch(ids: readonly string[]): Promise<void> {
 		if (ids.length === 0) return;
+
 		const { db, tables } = this.database;
+
 		await db
 			.update(tables.presenceConnections)
 			.set({ seenAt: this.iso() })
@@ -290,6 +316,7 @@ export class ConnectionPresence {
 
 	async sweep(): Promise<void> {
 		const { db, tables } = this.database;
+
 		await db
 			.delete(tables.presenceConnections)
 			.where(lt(tables.presenceConnections.seenAt, connectionStaleBefore(this.iso())));
@@ -301,6 +328,7 @@ export class ConnectionPresence {
 		const settled = next.catch(() => undefined);
 
 		this.queues.set(id, settled);
+
 		void settled.then(() => {
 			if (this.queues.get(id) === settled) this.queues.delete(id);
 		});

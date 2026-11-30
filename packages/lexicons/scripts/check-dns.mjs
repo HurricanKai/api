@@ -10,13 +10,17 @@ const zoneTtl = 3600;
 const lookup = async (authority) => {
 	try {
 		const records = await resolveTxt(`_lexicon.${authority}`);
+
 		for (const chunks of records) {
 			const value = chunks.join("");
+
 			if (value.startsWith("did=")) return value.slice(4).trim();
 		}
+
 		return null;
 	} catch (cause) {
 		if (cause.code === "ENOTFOUND" || cause.code === "ENODATA") return null;
+
 		return { error: cause.code ?? String(cause) };
 	}
 };
@@ -27,11 +31,14 @@ const authorities = authoritiesFor(docs);
 const zone = () => {
 	const did = expectedDid ?? "did:plc:YOURDID";
 	const apex = "colibri.social";
+
 	const rows = [...authorities].map(([authority, nsids]) => {
 		const name = `_lexicon.${authority}`;
 		const relative = name.endsWith(`.${apex}`) ? name.slice(0, -(apex.length + 1)) : name;
+
 		return { relative, nsids };
 	});
+
 	const width = Math.max(...rows.map((row) => row.relative.length));
 
 	const lines = [
@@ -53,12 +60,15 @@ const zone = () => {
 		`$TTL ${zoneTtl}`,
 		"",
 	];
+
 	for (const row of rows) {
 		lines.push(
 			`${row.relative.padEnd(width)}  IN  TXT  "did=${did}"   ; ${row.nsids.length} lexicon${row.nsids.length === 1 ? "" : "s"}`,
 		);
 	}
+
 	lines.push("");
+
 	return lines.join("\n");
 };
 
@@ -77,6 +87,7 @@ let resolved = 0;
 for (const [authority, nsids] of authorities) {
 	const found = await lookup(authority);
 	const label = `_lexicon.${authority}`;
+
 	if (found === null) {
 		missing.push(authority);
 		console.log(`  missing   ${label}  (${nsids.length} lexicons)`);
@@ -94,10 +105,13 @@ for (const [authority, nsids] of authorities) {
 
 if (missing.length > 0) {
 	const example = expectedDid ?? "did:plc:YOURDID";
+
 	console.log("\nAdd these DNS TXT records:\n");
+
 	for (const authority of missing) {
 		console.log(`    _lexicon.${authority}\tTXT\t"did=${example}"`);
 	}
+
 	console.log("\nMost DNS interfaces want only the subdomain part, so drop the trailing");
 	console.log("registered domain when entering the name.");
 }

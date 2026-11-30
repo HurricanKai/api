@@ -23,12 +23,14 @@ export const registerProtocolRoutes = ({ server, ctx, auth }: RouteDeps): void =
 				encoding: "application/json" as const,
 				body: { read: false, write: false },
 			};
+
 			const space = parseSpaceRef(params.space);
 
 			if (caller.credentials.did !== space.authority) return denied;
 			if (!params.repo) return denied;
 
 			const community = await ctx.loader.community(space.authority);
+
 			if (!community) return denied;
 
 			const authz = await ctx.loader.authz(space.authority, params.repo);
@@ -90,6 +92,7 @@ export const registerProtocolRoutes = ({ server, ctx, auth }: RouteDeps): void =
 
 			if (update.$type === defs.repoWrite.$type && defs.repoWrite.isTypeOf(update)) {
 				await ctx.sync.hostNotified(update.repo);
+
 				ctx.sync.notifyWrite(space.uri, update.repo, {
 					rev: update.repoRev,
 					spaceRev: update.spaceRev,
@@ -98,6 +101,7 @@ export const registerProtocolRoutes = ({ server, ctx, auth }: RouteDeps): void =
 					trigger: "notify",
 					notifiedAt: Date.now(),
 				});
+
 				return;
 			}
 
@@ -106,6 +110,7 @@ export const registerProtocolRoutes = ({ server, ctx, auth }: RouteDeps): void =
 					spaceRev: update.spaceRev,
 					prevSpaceRev: update.prevSpaceRev,
 				});
+
 				return;
 			}
 
@@ -115,6 +120,7 @@ export const registerProtocolRoutes = ({ server, ctx, auth }: RouteDeps): void =
 					.catch((error: unknown) =>
 						ctx.log.warn({ space: space.uri, err: error }, "space.deleteCheckFailed"),
 					);
+
 				return;
 			}
 

@@ -42,6 +42,7 @@ const migrateBefore = async (target: Database): Promise<void> => {
 
 	if (target.dialect === "postgres") {
 		await migratePg(target.db as never, { migrationsFolder });
+
 		return;
 	}
 
@@ -69,6 +70,7 @@ describe(MIGRATION, () => {
 			skey: "general",
 			name: "general",
 		});
+
 		await db.insert(tables.messages).values({
 			space: LEGACY_CHANNEL,
 			author: AUTHOR,

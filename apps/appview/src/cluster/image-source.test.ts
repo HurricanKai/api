@@ -14,6 +14,7 @@ type Route = (request: { url: URL; headers: Headers }) => Response;
 
 const fakeRegistry = (routes: Record<string, Route>) => {
 	const calls: string[] = [];
+
 	const request = (async (input: string | URL | Request, init?: RequestInit) => {
 		const url = new URL(input instanceof Request ? input.url : input);
 		const key = `${url.host}${url.pathname}`;
@@ -47,6 +48,7 @@ describe("parseImageRef", () => {
 	it("reads a digest, a registry port and Docker Hub names", () => {
 		expect(parseImageRef("localhost:5000/api@sha256:abc").reference).toBe("sha256:abc");
 		expect(parseImageRef("localhost:5000/api").registry).toBe("localhost:5000");
+
 		expect(parseImageRef("postgres:18-alpine")).toMatchObject({
 			registry: "registry-1.docker.io",
 			repository: "library/postgres",
@@ -79,6 +81,7 @@ describe("resolveImage", () => {
 						}),
 			"ghcr.io/token": ({ url, headers }) => {
 				expect(url.searchParams.get("scope")).toBe("repository:colibri-social/api:pull");
+
 				expect(headers.get("authorization")).toBe(
 					`Basic ${Buffer.from("colibri:secret").toString("base64")}`,
 				);

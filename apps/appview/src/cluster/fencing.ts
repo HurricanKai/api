@@ -53,6 +53,7 @@ export const createFencing = (deps: FencingDeps) => {
 	const fence = deps.fence ?? fenceHost;
 	const rejoinedAt = new Map<string, number>();
 	const localHost = hostOf(deps.localUrl);
+
 	const remoteHosts = parsePostgresUrl(deps.databaseUrl)
 		.hosts.map((entry) => entry.host)
 		.filter((host) => host !== localHost);

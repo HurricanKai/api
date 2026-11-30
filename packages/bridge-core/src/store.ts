@@ -60,10 +60,13 @@ const canonicalMapping = (mapping: Mapping): Mapping => {
 	};
 };
 
-const mappingKey = (registration: string, kind: string, id: string) =>
-	`${registration} ${kind} ${id}`;
+const mappingKey = (registration: string, kind: string, id: string) => {
+	return `${registration} ${kind} ${id}`;
+};
 
-const registrationOf = (key: string): string => key.split(" ").slice(0, 2).join(" ");
+const registrationOf = (key: string): string => {
+	return key.split(" ").slice(0, 2).join(" ");
+};
 
 export class MemoryBridgeStore implements BridgeStore {
 	private readonly remote = new Map<string, Mapping>();
@@ -95,12 +98,15 @@ export class MemoryBridgeStore implements BridgeStore {
 			mappingKey(canonical.registration, canonical.kind, canonical.remoteId),
 			canonical,
 		);
+
 		this.colibri.set(mappingKey(canonical.registration, canonical.kind, canonical.rkey), canonical);
 	}
 
 	async remove(key: MappingKey & { rkey: string }): Promise<void> {
 		const mapping = await this.byColibri(key);
+
 		if (!mapping) return;
+
 		this.colibri.delete(mappingKey(key.registration, key.kind, mapping.rkey));
 		this.remote.delete(mappingKey(key.registration, key.kind, mapping.remoteId));
 	}
@@ -119,21 +125,28 @@ export class MemoryBridgeStore implements BridgeStore {
 
 	async addReactor(key: string, reactor: string): Promise<number> {
 		const held = this.reactors.get(key) ?? new Set<string>();
+
 		held.add(reactor);
 		this.reactors.set(key, held);
+
 		return held.size;
 	}
 
 	async removeReactor(key: string, reactor: string): Promise<number> {
 		const held = this.reactors.get(key);
+
 		if (!held) return 0;
+
 		held.delete(reactor);
+
 		if (held.size === 0) this.reactors.delete(key);
+
 		return held.size;
 	}
 
 	async backfill(key: string): Promise<BackfillProgress | null> {
 		const progress = this.backfills.get(canonicalSpaceRefs(key));
+
 		return progress ? structuredClone(progress) : null;
 	}
 
@@ -156,6 +169,7 @@ export class MemoryBridgeStore implements BridgeStore {
 
 	async purge(registration: string): Promise<void> {
 		const prefix = `${registration} `;
+
 		for (const map of [this.remote, this.colibri, this.avatars, this.reactors, this.backfills]) {
 			for (const key of map.keys()) if (key.startsWith(prefix)) map.delete(key);
 		}
@@ -173,8 +187,8 @@ type MappingRow = {
 	origin: "remote" | "colibri";
 };
 
-const toMapping = (row: MappingRow | undefined): Mapping | null =>
-	row
+const toMapping = (row: MappingRow | undefined): Mapping | null => {
+	return row
 		? {
 				registration: row.registration,
 				channel: row.channel,
@@ -184,12 +198,14 @@ const toMapping = (row: MappingRow | undefined): Mapping | null =>
 				origin: row.origin,
 			}
 		: null;
+};
 
 export class SqliteBridgeStore implements BridgeStore {
 	private readonly db: DatabaseSync;
 
 	constructor(path: string) {
 		this.db = new DatabaseSync(path);
+
 		this.db.exec(`
 			PRAGMA journal_mode = WAL;
 			CREATE TABLE IF NOT EXISTS mappings (
@@ -220,6 +236,7 @@ export class SqliteBridgeStore implements BridgeStore {
 				progress TEXT NOT NULL
 			);
 		`);
+
 		this.canonicalizeSpaceUris();
 	}
 
@@ -227,6 +244,7 @@ export class SqliteBridgeStore implements BridgeStore {
 		const mappings = this.db
 			.prepare("SELECT * FROM mappings WHERE rkey LIKE ? OR channel LIKE ?")
 			.all(LEGACY_SPACE_PATTERN, LEGACY_SPACE_PATTERN) as MappingRow[];
+
 		const backfills = this.db
 			.prepare("SELECT key, progress FROM backfills WHERE key LIKE ?")
 			.all(LEGACY_SPACE_PATTERN) as { key: string; progress: string }[];
@@ -236,12 +254,15 @@ export class SqliteBridgeStore implements BridgeStore {
 		const dropDuplicate = this.db.prepare(
 			"DELETE FROM mappings WHERE registration = ? AND kind = ? AND rkey = ? AND remote_id != ?",
 		);
+
 		const rewrite = this.db.prepare(
 			"UPDATE mappings SET channel = ?, rkey = ? WHERE registration = ? AND kind = ? AND remote_id = ?",
 		);
+
 		const keepBackfill = this.db.prepare(
 			"INSERT OR IGNORE INTO backfills (key, progress) VALUES (?, ?)",
 		);
+
 		const dropBackfill = this.db.prepare("DELETE FROM backfills WHERE key = ?");
 
 		this.db.exec("BEGIN");
@@ -251,6 +272,7 @@ export class SqliteBridgeStore implements BridgeStore {
 				const rkey = canonicalSpaceRefs(row.rkey);
 
 				dropDuplicate.run(row.registration, row.kind, rkey, row.remote_id);
+
 				rewrite.run(
 					canonicalSpaceUri(row.channel),
 					rkey,
@@ -324,6 +346,7 @@ export class SqliteBridgeStore implements BridgeStore {
 		const row = this.db
 			.prepare("SELECT url, blob FROM author_avatars WHERE registration = ? AND remote_id = ?")
 			.get(registration, remoteId) as { url: string; blob: string } | undefined;
+
 		return row ? { url: row.url, blob: JSON.parse(row.blob) as BlobRef } : null;
 	}
 
@@ -345,6 +368,7 @@ export class SqliteBridgeStore implements BridgeStore {
 		const row = this.db.prepare("SELECT COUNT(*) AS count FROM reactors WHERE key = ?").get(key) as
 			| { count: number }
 			| undefined;
+
 		return Number(row?.count ?? 0);
 	}
 
@@ -352,11 +376,13 @@ export class SqliteBridgeStore implements BridgeStore {
 		this.db
 			.prepare("INSERT OR IGNORE INTO reactors (key, reactor) VALUES (?, ?)")
 			.run(key, reactor);
+
 		return this.reactorCount(key);
 	}
 
 	async removeReactor(key: string, reactor: string): Promise<number> {
 		this.db.prepare("DELETE FROM reactors WHERE key = ? AND reactor = ?").run(key, reactor);
+
 		return this.reactorCount(key);
 	}
 
@@ -364,6 +390,7 @@ export class SqliteBridgeStore implements BridgeStore {
 		const row = this.db
 			.prepare("SELECT progress FROM backfills WHERE key = ?")
 			.get(canonicalSpaceRefs(key)) as { progress: string } | undefined;
+
 		return row ? (JSON.parse(row.progress) as BackfillProgress) : null;
 	}
 
@@ -382,24 +409,31 @@ export class SqliteBridgeStore implements BridgeStore {
 				UNION SELECT key FROM backfills`,
 			)
 			.all() as { key: string }[];
+
 		return [...new Set(rows.map((row) => registrationOf(row.key)))];
 	}
 
 	async purge(registration: string): Promise<void> {
 		const prefix = `${registration} `;
+
 		this.db.exec("BEGIN");
+
 		try {
 			this.db.prepare("DELETE FROM mappings WHERE registration = ?").run(registration);
 			this.db.prepare("DELETE FROM author_avatars WHERE registration = ?").run(registration);
+
 			this.db
 				.prepare("DELETE FROM reactors WHERE substr(key, 1, ?) = ?")
 				.run(prefix.length, prefix);
+
 			this.db
 				.prepare("DELETE FROM backfills WHERE substr(key, 1, ?) = ?")
 				.run(prefix.length, prefix);
+
 			this.db.exec("COMMIT");
 		} catch (error) {
 			this.db.exec("ROLLBACK");
+
 			throw error;
 		}
 	}

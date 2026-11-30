@@ -14,25 +14,28 @@ let logins: Array<{ service: string; identifier: string }>;
 let clients: string[];
 let resets: string[];
 
-const fakeClient = (service: string): PdsClient =>
-	({
+const fakeClient = (service: string): PdsClient => {
+	return {
 		service,
 		login: async ({ identifier }: { identifier: string; password: string }) => {
 			logins.push({ service, identifier });
+
 			return { did: identifier, handle: `${identifier}.test` } as unknown as PdsSession;
 		},
-	}) as unknown as PdsClient;
+	} as unknown as PdsClient;
+};
 
-const fakeAdmin = (): PdsAdmin =>
-	({
+const fakeAdmin = (): PdsAdmin => {
+	return {
 		getAccountInfo: async (did: string) => ({ handle: `${did}.test` }),
 		updateAccountPassword: async (did: string) => {
 			resets.push(did);
 		},
-	}) as unknown as PdsAdmin;
+	} as unknown as PdsAdmin;
+};
 
-const build = async (): Promise<CommunityCredentials> =>
-	new CommunityCredentials({
+const build = async (): Promise<CommunityCredentials> => {
+	return new CommunityCredentials({
 		db: database.db,
 		tables: database.tables,
 		secrets: await SecretBox.fromBase64(SecretBox.generateKeyBase64()),
@@ -40,9 +43,11 @@ const build = async (): Promise<CommunityCredentials> =>
 		admin: fakeAdmin(),
 		clientFor: (endpoint) => {
 			clients.push(endpoint);
+
 			return fakeClient(endpoint);
 		},
 	});
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -58,6 +63,7 @@ afterEach(async () => {
 describe("community credentials", () => {
 	it("logs a locally hosted community into the AppView's own PDS", async () => {
 		const credentials = await build();
+
 		await credentials.store({
 			community: LOCAL,
 			pdsEndpoint: OURS,
@@ -75,6 +81,7 @@ describe("community credentials", () => {
 
 	it("logs a community hosted elsewhere into its own PDS, not ours", async () => {
 		const credentials = await build();
+
 		await credentials.store({
 			community: FOREIGN,
 			pdsEndpoint: THEIRS,
@@ -92,12 +99,14 @@ describe("community credentials", () => {
 
 	it("reuses one client per endpoint", async () => {
 		const credentials = await build();
+
 		expect(credentials.clientFor(THEIRS)).toBe(credentials.clientFor(THEIRS));
 		expect(clients).toEqual([THEIRS]);
 	});
 
 	it("refuses to reset the password of a community hosted elsewhere", async () => {
 		const credentials = await build();
+
 		await expect(
 			credentials.recover(FOREIGN, {
 				community: FOREIGN,
@@ -107,11 +116,13 @@ describe("community credentials", () => {
 				source: "registered",
 			}),
 		).rejects.toMatchObject({ failure: "recoveryUnavailable" });
+
 		expect(resets).toEqual([]);
 	});
 
 	it("still resets the password of a community it provisioned", async () => {
 		const credentials = await build();
+
 		const recovered = await credentials.recover(LOCAL, {
 			community: LOCAL,
 			pdsEndpoint: OURS,
@@ -119,6 +130,7 @@ describe("community credentials", () => {
 			password: "stale",
 			source: "provisioned",
 		});
+
 		expect(recovered.pdsEndpoint).toBe(OURS);
 		expect(resets).toEqual([LOCAL]);
 	});
@@ -131,6 +143,7 @@ describe("community credentials", () => {
 			pds: fakeClient(OURS),
 			admin: null,
 		});
+
 		await expect(credentials.connect(FOREIGN)).rejects.toBeInstanceOf(CommunityCredentialError);
 	});
 });

@@ -97,6 +97,7 @@ describe("buildDidDocuments", () => {
 
 		expect(documents.primary.id).toBe(PRIMARY);
 		expect(alias.id).toBe(ALIAS);
+
 		expect(alias.verificationMethod).toEqual([
 			{
 				...documents.primary.verificationMethod[0],
@@ -104,6 +105,7 @@ describe("buildDidDocuments", () => {
 				controller: ALIAS,
 			},
 		]);
+
 		expect(alias.service.map((service) => service.serviceEndpoint)).toEqual([
 			"https://spaces-api.colibri.test",
 			"https://spaces-api.colibri.test",
@@ -126,6 +128,7 @@ describe("the did.json route", () => {
 			drain: createDrainState(),
 			didDocuments,
 		} as unknown as AppContext;
+
 		const server = createAppServer(ctx, { api: false });
 		const http = server.router.listen(0);
 
@@ -143,9 +146,11 @@ describe("the did.json route", () => {
 						let body = "";
 
 						response.setEncoding("utf8");
+
 						response.on("data", (chunk: string) => {
 							body += chunk;
 						});
+
 						response.on("end", () => resolve(JSON.parse(body)));
 					},
 				);
@@ -181,6 +186,7 @@ describe("the did.json route", () => {
 
 	it("ignores X-Forwarded-Host, since the server trusts no proxy", async () => {
 		const fetchDid = await serve(documents());
+
 		const forwarded = await fetchDid({
 			host: "api.colibri.test",
 			"x-forwarded-host": "spaces-api.colibri.test",

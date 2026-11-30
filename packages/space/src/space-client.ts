@@ -27,13 +27,15 @@ export type WireCommit = {
 	data: WireBytes;
 };
 
-export const decodeCommit = (wire: WireCommit): SpaceCommit => ({
-	ver: wire.ver,
-	repo: wire.repo as SpaceCommit["repo"],
-	space: wire.space as SpaceCommit["space"],
-	rev: wire.rev as SpaceCommit["rev"],
-	data: fromBase64(wire.data.$bytes),
-});
+export const decodeCommit = (wire: WireCommit): SpaceCommit => {
+	return {
+		ver: wire.ver,
+		repo: wire.repo as SpaceCommit["repo"],
+		space: wire.space as SpaceCommit["space"],
+		rev: wire.rev as SpaceCommit["rev"],
+		data: fromBase64(wire.data.$bytes),
+	};
+};
 
 export type MacProof = {
 	keyShare: DidString;
@@ -130,13 +132,17 @@ export class SpaceClient {
 
 	private clientFor(service: string): XrpcClient {
 		const existing = this.clients.get(service);
+
 		if (existing) return existing;
+
 		const client = new XrpcClient({
 			service,
 			fetch: this.options.fetch,
 			timeoutMs: this.options.timeoutMs,
 		});
+
 		this.clients.set(service, client);
+
 		return client;
 	}
 
@@ -147,6 +153,7 @@ export class SpaceClient {
 	): Promise<T> {
 		const attempt = async (): Promise<T> => {
 			const credential = await this.options.credentials.acquire(space);
+
 			return send({
 				kind: "spaceCredential",
 				credential: credential.credential,
@@ -154,11 +161,14 @@ export class SpaceClient {
 				audience: audience as DidString,
 			});
 		};
+
 		try {
 			return await attempt();
 		} catch (error) {
 			if (!(error instanceof XrpcError) || !error.isCredentialRejected) throw error;
+
 			await this.options.credentials.invalidate(space);
+
 			return attempt();
 		}
 	}
@@ -191,6 +201,7 @@ export class SpaceClient {
 		options: { limit?: number; cursor?: string } = {},
 	): Promise<{ writers: WriterEntry[]; cursor: string | null }> {
 		const client = this.clientFor(await this.hostForAuthority(space));
+
 		const response = await this.withAuthorityCredential(space, (auth) =>
 			client.query<{ repos: WireWriterEntry[]; cursor?: string }>(
 				"com.atproto.space.listWriters",
@@ -207,10 +218,14 @@ export class SpaceClient {
 
 	async *allWriters(space: SpaceRefString, since?: string): AsyncGenerator<WriterEntry> {
 		let cursor = since;
+
 		while (true) {
 			const page = await this.listWriters(space, { limit: 1000, cursor });
+
 			yield* page.writers;
+
 			if (page.writers.length === 0 || !page.cursor) return;
+
 			cursor = page.cursor;
 		}
 	}
@@ -222,8 +237,10 @@ export class SpaceClient {
 		options: { since?: string; cursor?: string; limit?: number; excludeValues?: boolean } = {},
 	): Promise<RepoOpsPage> {
 		const client = this.clientFor(repoHost);
+
 		const { body, headers, request } = await this.withCredential(space, repo, async (auth) => {
 			const request = await this.wantMac(repo, COMMIT_MAC_PROFILE);
+
 			const response = await client.queryWithHeaders<{
 				ops: RepoOp[];
 				commit: WireCommit;
@@ -249,8 +266,10 @@ export class SpaceClient {
 		repo: string,
 	): Promise<ProvenCommit | null> {
 		const client = this.clientFor(repoHost);
+
 		const { body, headers, request } = await this.withCredential(space, repo, async (auth) => {
 			const request = await this.wantMac(repo, COMMIT_MAC_PROFILE);
+
 			const response = await client.queryWithHeaders<{ commit?: WireCommit }>(
 				"com.atproto.space.getLatestCommit",
 				{ space, repo },
@@ -271,8 +290,10 @@ export class SpaceClient {
 
 	async getRepoStar(space: SpaceRefString, repoHost: string, repo: string): Promise<RepoStar> {
 		const client = this.clientFor(repoHost);
+
 		const { response, request } = await this.withCredential(space, repo, async (auth) => {
 			const request = await this.wantMac(repo, COMMIT_MAC_PROFILE);
+
 			const response = await client.stream("com.atproto.space.getRepo", { space, repo }, auth, {
 				...request.headers,
 				accept: STAR_CONTENT_TYPE,
@@ -295,8 +316,10 @@ export class SpaceClient {
 		rkey: string,
 	): Promise<SpaceRecord> {
 		const client = this.clientFor(repoHost);
+
 		const { body, headers, request } = await this.withCredential(space, repo, async (auth) => {
 			const request = await this.wantMac(repo, RECORD_MAC_PROFILE);
+
 			const response = await client.queryWithHeaders<SpaceRecord>(
 				"com.atproto.space.getRecord",
 				{ space, repo, collection, rkey },
@@ -325,6 +348,7 @@ export class SpaceClient {
 			);
 		} catch (error) {
 			if (error instanceof SpaceError) throw new SpaceRecordUnverifiedError(uri);
+
 			throw error;
 		}
 
@@ -338,6 +362,7 @@ export class SpaceClient {
 		options: { collection?: string; cursor?: string; limit?: number; excludeValues?: boolean } = {},
 	): Promise<{ records: SpaceRecord[]; cursor: string | null }> {
 		const client = this.clientFor(repoHost);
+
 		const response = await this.withCredential(space, repo, (auth) =>
 			client.query<{ records: SpaceRecord[]; cursor?: string }>(
 				"com.atproto.space.listRecords",
@@ -345,6 +370,7 @@ export class SpaceClient {
 				auth,
 			),
 		);
+
 		return { records: response.records, cursor: response.cursor ?? null };
 	}
 
@@ -355,6 +381,7 @@ export class SpaceClient {
 		cid: string,
 	): Promise<Response> {
 		const client = this.clientFor(repoHost);
+
 		return this.withCredential(space, repo, (auth) =>
 			client.stream("com.atproto.space.getBlob", { space, repo, cid }, auth),
 		);
@@ -367,6 +394,7 @@ export class SpaceClient {
 		options: { cursor?: string; limit?: number } = {},
 	): Promise<{ cids: string[]; cursor: string | null }> {
 		const client = this.clientFor(repoHost);
+
 		const response = await this.withCredential(space, repo, (auth) =>
 			client.query<{ cids: string[]; cursor?: string }>(
 				"com.atproto.space.listBlobs",
@@ -374,6 +402,7 @@ export class SpaceClient {
 				auth,
 			),
 		);
+
 		return { cids: response.cids, cursor: response.cursor ?? null };
 	}
 }
@@ -405,6 +434,7 @@ const macProof = (request: MacRequest, headers: Headers, profile: MacProfile): M
 
 	for (const name of [...MAC_RESPONSE_HEADERS, MAC_COVERED_HEADER[profile]]) {
 		const value = headers.get(name);
+
 		if (value !== null) picked[name] = value;
 	}
 
@@ -413,12 +443,16 @@ const macProof = (request: MacRequest, headers: Headers, profile: MacProfile): M
 
 const streamBytes = (response: Response): AsyncIterable<Uint8Array> => {
 	const body = response.body;
+
 	if (!body) return (async function* () {})();
+
 	return (async function* () {
 		const reader = body.getReader();
+
 		try {
 			while (true) {
 				const { done, value } = await reader.read();
+
 				if (done) return;
 				if (value) yield value;
 			}

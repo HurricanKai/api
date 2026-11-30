@@ -71,11 +71,15 @@ type ClientFrameName = keyof typeof clientFrames;
 
 const frameName = (value: unknown): ClientFrameName | null => {
 	if (!value || typeof value !== "object") return null;
+
 	const type = (value as { $type?: unknown }).$type;
+
 	if (typeof type !== "string") return null;
+
 	const suffix = type.startsWith("social.colibri.beta.sync.defs#")
 		? type.slice(type.indexOf("#") + 1)
 		: null;
+
 	return suffix && suffix in clientFrames ? (suffix as ClientFrameName) : null;
 };
 
@@ -105,8 +109,10 @@ export class EventServer {
 			publish: (did, communities, frame) =>
 				ctx.announce.toTopics([userTopic(did), ...communities.map(communityTopic)], frame),
 		});
+
 		this.connectionPresence = new ConnectionPresence({ ctx, nodeId: ctx.nodeId });
 		this.communities = new CommunityViews(ctx, new ActorViews(ctx));
+
 		this.stopWatchingAuthz = ctx.authzChanges.subscribe((change) => {
 			void this.revalidate(change.community).catch((error: unknown) => {
 				ctx.log.warn(
@@ -151,14 +157,18 @@ export class EventServer {
 		http.on("upgrade", (request, socket, head) => {
 			fireAndForget(this.ctx.log, "events.upgrade.failed", async () => {
 				const url = new URL(request.url ?? "/", "http://localhost");
+
 				if (url.pathname !== EVENTS_PATH) return;
 
 				const did = await this.authenticate(request.headers, url);
+
 				if (!did) {
 					socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
 					socket.destroy();
+
 					return;
 				}
+
 				this.wss.handleUpgrade(request, socket, head, (ws) => this.accept(ws, did));
 			});
 		});
@@ -177,15 +187,20 @@ export class EventServer {
 
 	async close(): Promise<void> {
 		this.stopWatchingAuthz();
+
 		if (this.heartbeat) clearInterval(this.heartbeat);
+
 		for (const connection of this.connections) connection.socket.close(1001, "shutting down");
+
 		this.connections.clear();
 		await new Promise<void>((resolve) => this.wss.close(() => resolve()));
 	}
 
 	private async authenticate(headers: IncomingHttpHeaders, url: URL): Promise<string | null> {
 		const token = bearerToken(headers, url);
+
 		if (!token) return null;
+
 		const caller = await this.ctx.serviceAuth
 			.verify(token, "social.colibri.beta.sync.subscribeEvents")
 			.catch((error: unknown) => {
@@ -196,8 +211,10 @@ export class EventServer {
 					},
 					"ws.auth.rejected",
 				);
+
 				return null;
 			});
+
 		return caller?.did ?? null;
 	}
 
@@ -212,7 +229,9 @@ export class EventServer {
 			grants: new Map(),
 			access: new Map(),
 		};
+
 		const first = this.presence.connections(did) === 0;
+
 		this.connections.add(connection);
 		this.send(connection, writeStateFrame(this.writeMode));
 
@@ -222,9 +241,11 @@ export class EventServer {
 
 		this.topics.subscribe(connection, [userTopic(did)]);
 		void this.trackPresence(did, "opened", () => this.presence.opened(did));
+
 		void this.trackPresence(did, "opened", () =>
 			this.connectionPresence.opened(connection.id, did),
 		);
+
 		if (first) {
 			void backfillActivity(this.ctx, did).catch((error: unknown) =>
 				this.ctx.log.warn({ did, err: error }, "activity.backfillFailed"),
@@ -234,6 +255,7 @@ export class EventServer {
 		socket.on("pong", () => {
 			connection.alive = true;
 		});
+
 		socket.on("message", (raw) => {
 			fireAndForget(
 				this.ctx.log,
@@ -242,17 +264,20 @@ export class EventServer {
 				{ did: connection.did },
 			);
 		});
+
 		socket.on("close", () => {
 			this.topics.forget(connection);
 			this.connections.delete(connection);
 			void this.trackPresence(did, "closed", () => this.presence.closed(did));
 			void this.trackPresence(did, "closed", () => this.connectionPresence.closed(connection.id));
 		});
+
 		socket.on("error", () => socket.close());
 	}
 
 	private send(connection: Connection, frame: ServerFrame): void {
 		if (connection.socket.readyState !== connection.socket.OPEN) return;
+
 		connection.socket.send(JSON.stringify(frame));
 	}
 
@@ -266,51 +291,65 @@ export class EventServer {
 
 	private async receive(connection: Connection, raw: string): Promise<void> {
 		let parsed: unknown;
+
 		try {
 			parsed = JSON.parse(raw);
 		} catch {
 			this.error(connection, "InvalidFrame", "frames must be JSON");
+
 			return;
 		}
 
 		const name = frameName(parsed);
+
 		if (!name) {
 			this.error(connection, "InvalidFrame", "unrecognised frame type");
+
 			return;
 		}
 
 		const result = clientFrames[name].safeParse(parsed);
+
 		if (!result.success) {
 			this.error(connection, "InvalidFrame", result.message ?? "frame does not match its lexicon");
+
 			return;
 		}
 
 		switch (name) {
 			case "heartbeat":
 				this.send(connection, { $type: "social.colibri.beta.sync.defs#ack" });
+
 				return;
 			case "subscribe":
 				await this.applySubscription(connection, result.value as never, "subscribe");
+
 				return;
 			case "unsubscribe":
 				await this.applySubscription(connection, result.value as never, "unsubscribe");
+
 				return;
 			case "setPresence":
 				await this.applyPresence(connection, result.value as never);
+
 				return;
 			case "typing":
 				this.applyTyping(connection, result.value as never);
+
 				return;
 			case "viewChannel":
 				await this.applyViewChannel(connection, result.value as never);
+
 				return;
 			case "activity":
 				await this.trackPresence(connection.did, "active", () =>
 					this.connectionPresence.active(connection.id),
 				);
+
 				return;
 			case "wroteTo":
 				await this.applyWroteTo(connection, result.value as never);
+
 				return;
 			default:
 				return;
@@ -335,11 +374,15 @@ export class EventServer {
 		frame: { onlineState?: string },
 	): Promise<void> {
 		const requested = frame.onlineState;
+
 		if (requested === undefined) return;
+
 		if (!isOnlineState(requested)) {
 			this.error(connection, "InvalidFrame", `unknown online state '${requested}'`);
+
 			return;
 		}
+
 		await this.trackPresence(connection.did, "requested", () =>
 			this.presence.requested(connection.did, requested),
 		);
@@ -347,6 +390,7 @@ export class EventServer {
 
 	private applyTyping(connection: Connection, frame: { channel: string }): void {
 		if (!this.topics.topicsOf(connection).includes(channelTopic(frame.channel))) return;
+
 		this.ctx.announce.toChannel(
 			frame.channel,
 			{
@@ -369,16 +413,20 @@ export class EventServer {
 	private async mayHint(connection: Connection, space: string): Promise<boolean> {
 		if (this.topics.topicsOf(connection).includes(channelTopic(space))) return true;
 		if (this.authorityOf(space) === connection.did) return true;
+
 		return this.mayReadSpace(connection.did, space);
 	}
 
 	private withinHintBudget(connection: Connection, now: number): boolean {
 		const budget = connection.hints;
+
 		if (now - budget.windowStartedAt >= HINT_WINDOW_MS) {
 			budget.windowStartedAt = now;
 			budget.count = 0;
 		}
+
 		budget.count += 1;
+
 		return budget.count <= HINT_BUDGET;
 	}
 
@@ -387,9 +435,12 @@ export class EventServer {
 		frame: { space: string; rev?: string },
 	): Promise<void> {
 		const notifiedAt = Date.now();
+
 		if (!(await this.mayHint(connection, frame.space))) return;
+
 		if (!this.withinHintBudget(connection, notifiedAt)) {
 			this.error(connection, "RateLimited", "too many write hints, slow down");
+
 			return;
 		}
 
@@ -405,10 +456,13 @@ export class EventServer {
 		frame: { channel?: string },
 	): Promise<void> {
 		const channel = frame.channel ?? null;
+
 		await this.trackPresence(connection.did, "viewing", () =>
 			this.connectionPresence.viewing(connection.id, channel),
 		);
+
 		if (!channel) return;
+
 		await this.trackPresence(connection.did, "active", () =>
 			this.connectionPresence.active(connection.id),
 		);
@@ -427,47 +481,69 @@ export class EventServer {
 			for (const community of frame.communities ?? []) {
 				topics.push(communityTopic(community));
 				communities.push(community);
+
 				const granted = connection.grants.get(community) ?? new Set<string>();
+
 				connection.grants.delete(community);
+
 				for (const space of granted) {
 					if (!this.isWanted(connection, space)) topics.push(channelTopic(space));
 				}
 			}
+
 			for (const channel of frame.channels ?? []) {
 				connection.holds.delete(channel);
+
 				if (this.isWanted(connection, channel)) continue;
+
 				topics.push(channelTopic(channel));
 				channels.push(channel);
 			}
+
 			this.topics.unsubscribe(connection, topics);
 			this.dropIdleBridgeTopics(connection);
 		} else {
 			for (const community of frame.communities ?? []) {
 				const authz = await this.ctx.loader.authz(community, connection.did);
+
 				if (!authz.member && !authz.isOwner) continue;
+
 				topics.push(communityTopic(community));
 				communities.push(community);
+
 				const views = await this.communities.channels(community, authz);
 				const readable = views.map((view) => view.space as string);
+
 				this.rememberAccess(connection, views);
+
 				const previous = connection.grants.get(community) ?? new Set<string>();
+
 				connection.grants.set(community, new Set(readable));
+
 				const dropped = [...previous].filter((space) => !this.isWanted(connection, space));
+
 				if (dropped.length > 0) this.topics.unsubscribe(connection, dropped.map(channelTopic));
+
 				for (const space of readable) {
 					topics.push(channelTopic(space));
 					channels.push(space);
 				}
 			}
+
 			for (const channel of frame.channels ?? []) {
 				const access = await this.spaceAccess(connection.did, channel);
+
 				if (!access) continue;
+
 				connection.holds.add(channel);
 				topics.push(channelTopic(channel));
 				channels.push(channel);
+
 				const community = this.authorityOf(channel);
+
 				if (access === "bridge" && community) topics.push(bridgeTopic(community));
 			}
+
 			this.topics.subscribe(connection, topics);
 		}
 
@@ -476,16 +552,21 @@ export class EventServer {
 
 	private isWanted(connection: Connection, space: string): boolean {
 		if (connection.holds.has(space)) return true;
+
 		const community = this.authorityOf(space);
+
 		return community !== null && (connection.grants.get(community)?.has(space) ?? false);
 	}
 
 	private release(connection: Connection, spaces: readonly string[]): void {
 		for (const space of spaces) {
 			connection.holds.delete(space);
+
 			const community = this.authorityOf(space);
+
 			if (community) connection.grants.get(community)?.delete(space);
 		}
+
 		this.topics.unsubscribe(connection, spaces.map(channelTopic));
 	}
 
@@ -495,9 +576,12 @@ export class EventServer {
 
 	private async spaceAccess(did: string, space: string): Promise<"member" | "bridge" | null> {
 		const parsed = tryParseSpaceRef(space);
+
 		if (!parsed) return null;
+
 		const authz = await this.ctx.loader.authz(parsed.authority, did);
 		const states = await this.ctx.loader.spaceStates(parsed.uri, parsed.spaceType);
+
 		const decision = decideSpaceAccess({
 			spaceType: parsed.spaceType,
 			authz,
@@ -505,7 +589,9 @@ export class EventServer {
 			channel: states.channel,
 			thread: states.thread,
 		});
+
 		if (decision.authorized) return "member";
+
 		return (await this.ctx.bridges.mayRead(did, parsed.uri)) ? "bridge" : null;
 	}
 
@@ -516,6 +602,7 @@ export class EventServer {
 			.filter(
 				(topic) => this.channelsHeldIn(connection, topic.slice("bridge:".length)).length === 0,
 			);
+
 		if (idle.length > 0) this.topics.unsubscribe(connection, idle);
 	}
 
@@ -560,12 +647,17 @@ export class EventServer {
 	private async revalidateChannelsOnly(community: string): Promise<void> {
 		for (const connection of [...this.connections]) {
 			if (this.topics.topicsOf(connection).includes(communityTopic(community))) continue;
+
 			const lost: string[] = [];
+
 			for (const space of this.channelsHeldIn(connection, community)) {
 				if (!(await this.mayReadSpace(connection.did, space))) lost.push(space);
 			}
+
 			if (lost.length === 0) continue;
+
 			for (const space of lost) this.send(connection, channelEvent("delete", community, space));
+
 			this.release(connection, lost);
 			this.dropIdleBridgeTopics(connection);
 			this.confirmSubscription(connection);
@@ -574,36 +666,46 @@ export class EventServer {
 
 	async revalidate(community: string): Promise<void> {
 		await this.revalidateChannelsOnly(community);
+
 		const affected = [...this.topics.subscribersOf(communityTopic(community))];
+
 		if (affected.length === 0) return;
 
 		for (const connection of affected) {
 			const authz = await this.ctx.loader.authz(community, connection.did);
+
 			const views =
 				authz.member || authz.isOwner ? await this.communities.channels(community, authz) : [];
+
 			const readable = views.map((view) => view.space as string);
 			const wanted = new Set(readable);
 			const threads = this.threadsHeldIn(connection, community);
+
 			const held = new Set(
 				this.channelsHeldIn(connection, community).filter((space) => !threads.includes(space)),
 			);
 
 			const gained = readable.filter((space) => !held.has(space));
 			const lost = [...held].filter((space) => !wanted.has(space));
+
 			for (const space of threads) {
 				if (!(await this.mayReadSpace(connection.did, space))) lost.push(space);
 			}
+
 			connection.grants.set(community, wanted);
 
 			for (const view of views) {
 				const previous = connection.access.get(view.space);
+
 				if (previous !== undefined && previous !== accessSignature(view)) {
 					this.send(connection, channelEvent("update", community, view.space, view));
 				}
 			}
 
 			for (const space of lost) connection.access.delete(space);
+
 			this.rememberAccess(connection, views);
+
 			if (gained.length === 0 && lost.length === 0) continue;
 
 			for (const space of lost) {
@@ -614,18 +716,23 @@ export class EventServer {
 						: channelEvent("delete", community, space),
 				);
 			}
+
 			this.release(connection, lost);
 			this.topics.subscribe(connection, gained.map(channelTopic));
+
 			for (const space of gained) {
 				this.send(connection, channelEvent("create", community, space));
 			}
+
 			this.confirmSubscription(connection);
 		}
 	}
 
 	channelChanged(community: string, space: string, event: "update" | "delete"): void {
 		this.publishToChannel(space, channelEvent(event, community, space));
+
 		if (event !== "delete") return;
+
 		for (const connection of [...this.topics.subscribersOf(channelTopic(space))]) {
 			this.release(connection, [space]);
 			this.confirmSubscription(connection);
@@ -646,6 +753,7 @@ export class EventServer {
 		for (const connection of [...this.connections]) {
 			const channels = this.channelsHeldIn(connection, community);
 			const held = this.topics.topicsOf(connection).includes(topic);
+
 			if (!held && channels.length === 0) continue;
 
 			this.send(connection, frame);
@@ -659,10 +767,13 @@ export class EventServer {
 	publishTo(topics: readonly Topic[], frame: ServerFrame): void {
 		const payload = JSON.stringify(frame);
 		const seen = new Set<Connection>();
+
 		for (const topic of topics) {
 			for (const connection of this.topics.subscribersOf(topic)) {
 				if (seen.has(connection)) continue;
+
 				seen.add(connection);
+
 				if (connection.socket.readyState === connection.socket.OPEN) {
 					connection.socket.send(payload);
 				}
@@ -672,6 +783,7 @@ export class EventServer {
 
 	publish(topic: Topic, frame: ServerFrame): void {
 		const payload = JSON.stringify(frame);
+
 		for (const connection of this.topics.subscribersOf(topic)) {
 			if (connection.socket.readyState === connection.socket.OPEN) connection.socket.send(payload);
 		}
@@ -687,6 +799,7 @@ export class EventServer {
 		frame: ServerFrame,
 	): Promise<void> {
 		const subscribers = [...this.topics.subscribersOf(communityTopic(community))];
+
 		if (subscribers.length === 0) return;
 
 		const payload = JSON.stringify(frame);
@@ -696,8 +809,10 @@ export class EventServer {
 			if (connection.socket.readyState !== connection.socket.OPEN) continue;
 
 			let permitted = allowed.get(connection.did);
+
 			if (permitted === undefined) {
 				const authz = await this.ctx.loader.authz(community, connection.did);
+
 				permitted = has(authz, permission);
 				allowed.set(connection.did, permitted);
 			}
@@ -711,16 +826,22 @@ export class EventServer {
 		build: (did: string) => Promise<ServerFrame | null>,
 	): Promise<void> {
 		const subscribers = [...this.topics.subscribersOf(communityTopic(community))];
+
 		if (subscribers.length === 0) return;
 
 		const payloads = new Map<string, string | null>();
+
 		for (const connection of subscribers) {
 			if (connection.socket.readyState !== connection.socket.OPEN) continue;
+
 			if (!payloads.has(connection.did)) {
 				const frame = await build(connection.did);
+
 				payloads.set(connection.did, frame ? JSON.stringify(frame) : null);
 			}
+
 			const payload = payloads.get(connection.did);
+
 			if (payload) connection.socket.send(payload);
 		}
 	}
@@ -730,22 +851,29 @@ export class EventServer {
 		build: (did: string) => Promise<ServerFrame | null>,
 	): Promise<void> {
 		const payloads = new Map<string, string | null>();
+
 		for (const connection of [...this.topics.subscribersOf(bridgeTopic(community))]) {
 			if (connection.socket.readyState !== connection.socket.OPEN) continue;
+
 			if (!payloads.has(connection.did)) {
 				const frame = await build(connection.did);
+
 				payloads.set(connection.did, frame ? JSON.stringify(frame) : null);
 			}
+
 			const payload = payloads.get(connection.did);
+
 			if (payload) connection.socket.send(payload);
 		}
 	}
 
 	publishToChannel(space: string, frame: ChannelFrame, except?: string): void {
 		const shared = typeof frame === "function" ? null : JSON.stringify(frame);
+
 		for (const connection of this.topics.subscribersOf(channelTopic(space))) {
 			if (except !== undefined && connection.did === except) continue;
 			if (connection.socket.readyState !== connection.socket.OPEN) continue;
+
 			connection.socket.send(shared ?? JSON.stringify((frame as FrameForViewer)(connection.did)));
 		}
 	}
@@ -756,11 +884,14 @@ export class EventServer {
 
 	private reap(): void {
 		this.sweepPresence();
+
 		for (const connection of this.connections) {
 			if (!connection.alive) {
 				connection.socket.terminate();
+
 				continue;
 			}
+
 			connection.alive = false;
 			connection.socket.ping();
 		}

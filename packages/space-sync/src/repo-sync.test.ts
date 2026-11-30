@@ -42,7 +42,10 @@ type StoredRecord = {
 const memoryStore = () => {
 	const records = new Map<string, StoredRecord>();
 	const cursors = new Map<string, RepoCursor>();
-	const key = (collection: string, rkey: string) => `${collection}/${rkey}`;
+
+	const key = (collection: string, rkey: string) => {
+		return `${collection}/${rkey}`;
+	};
 
 	const store: SyncStore = {
 		listSpaces: async () => [{ uri: SPACE, authority: "did:plc:2hnjxkqm6bpuvvpjbztkxxxx" }],
@@ -52,6 +55,7 @@ const memoryStore = () => {
 		commit: async (change, cursor) => {
 			for (const put of change.puts) records.set(key(put.collection, put.rkey), put);
 			for (const del of change.deletes) records.delete(key(del.collection, del.rkey));
+
 			cursors.set(cursor.author, { ...blank(cursor.author), ...cursor });
 		},
 		replace: async (change, cursor) => {
@@ -60,9 +64,13 @@ const memoryStore = () => {
 				rkey,
 				cid,
 			}));
+
 			records.clear();
+
 			for (const put of change.puts) records.set(key(put.collection, put.rkey), put);
+
 			cursors.set(cursor.author, { ...blank(cursor.author), ...cursor });
+
 			return held;
 		},
 		dropRepo: async (_space, author) => {
@@ -78,15 +86,17 @@ const memoryStore = () => {
 	return { store, records, cursors };
 };
 
-const blank = (author: string): RepoCursor => ({
-	space: SPACE,
-	author,
-	appliedRev: null,
-	setHashBase64: null,
-	state: "pending",
-	consecutiveFailures: 0,
-	retryAfter: null,
-});
+const blank = (author: string): RepoCursor => {
+	return {
+		space: SPACE,
+		author,
+		appliedRev: null,
+		setHashBase64: null,
+		state: "pending",
+		consecutiveFailures: 0,
+		retryAfter: null,
+	};
+};
 
 let secret: Uint8Array;
 let keyShare: DidString;
@@ -96,6 +106,7 @@ const proofFor = (commit: SpaceCommit, macSecret: Uint8Array): MacProof => {
 		formatMacRequest(COMMIT_MAC_PROFILE, keyShare),
 		COMMIT_MAC_PROFILE,
 	);
+
 	if (!request) throw new Error("the MAC request did not parse");
 
 	const { headers } = createCommitMacHeaders(commit, { ...request, sharedSecret: macSecret });
@@ -119,11 +130,13 @@ const sign = async (
 			),
 		)
 	).sort((a, b) => (`${a.collection}/${a.rkey}` < `${b.collection}/${b.rkey}` ? -1 : 1));
+
 	const commit = RepoCommit.fromRecords(serialized).toCommit({
 		space: SPACE as never,
 		repo: AUTHOR as DidString,
 		rev: rev as TidString,
 	});
+
 	return {
 		commit: { commit, ...proofFor(commit, sharedSecret) },
 		serialized,
@@ -137,15 +150,18 @@ const starFor = async (
 ): Promise<RepoStar> => {
 	const { commit, serialized } = await sign(records, rev, macSecret);
 	const { commit: repoCommit, ...proof } = commit;
+
 	return { star: writeRepoStar(repoCommit, serialized), ...proof };
 };
 
-const message = (rkey: string, text: string): StoredRecord => ({
-	collection: MESSAGE,
-	rkey,
-	cid: "",
-	value: { $type: MESSAGE, text, createdAt: "2026-08-23T00:00:00.000Z" },
-});
+const message = (rkey: string, text: string): StoredRecord => {
+	return {
+		collection: MESSAGE,
+		rkey,
+		cid: "",
+		value: { $type: MESSAGE, text, createdAt: "2026-08-23T00:00:00.000Z" },
+	};
+};
 
 const cidsFor = async (records: StoredRecord[]): Promise<StoredRecord[]> => {
 	const serialized = await Promise.all(
@@ -157,6 +173,7 @@ const cidsFor = async (records: StoredRecord[]): Promise<StoredRecord[]> => {
 			),
 		),
 	);
+
 	return records.map((record, index) => ({
 		...record,
 		cid: serialized[index]?.cid.toString() as string,
@@ -180,29 +197,37 @@ type FakeBehaviour = {
 
 const fakeClient = (behaviour: FakeBehaviour) => {
 	const calls = { listRepoOps: 0, getRepoCar: 0 };
+
 	const client = {
 		listRepoOps: async () => {
 			calls.listRepoOps += 1;
+
 			if (behaviour.opsError) throw behaviour.opsError;
 			if (!behaviour.commit) throw new Error("no commit configured");
+
 			return { ops: behaviour.ops ?? [], commit: behaviour.commit, cursor: null };
 		},
 		getRepoStar: async () => {
 			calls.getRepoCar += 1;
+
 			if (behaviour.carError) throw behaviour.carError;
 			if (!behaviour.car) throw new Error("no archive configured");
+
 			return behaviour.car();
 		},
 	};
+
 	return { client, calls };
 };
 
 const kemKeys = () => {
 	const refreshes: string[] = [];
+
 	return {
 		refreshes,
 		kemKeyFor: async (did: string, forceRefresh?: boolean) => {
 			if (forceRefresh) refreshes.push(did);
+
 			return "did:key:unused";
 		},
 	};
@@ -211,6 +236,7 @@ const kemKeys = () => {
 const syncerFor = (behaviour: FakeBehaviour, store: SyncStore, maxRepoBytes?: number) => {
 	const { client, calls } = fakeClient(behaviour);
 	const keys = kemKeys();
+
 	const sync = new RepoSync({
 		client: client as never,
 		store,
@@ -218,12 +244,14 @@ const syncerFor = (behaviour: FakeBehaviour, store: SyncStore, maxRepoBytes?: nu
 		keys,
 		...(maxRepoBytes === undefined ? {} : { maxRepoBytes }),
 	});
+
 	return { sync, calls, refreshes: keys.refreshes };
 };
 
 beforeEach(async () => {
 	const kem = await P256Keypair.create();
 	const encapsulation = await encapsulate(kem.did() as DidString);
+
 	secret = encapsulation.sharedSecret;
 	keyShare = encapsulation.keyShare;
 });
@@ -257,6 +285,7 @@ describe("first sync", () => {
 		const records = await cidsFor([message("3a", "hello")]);
 		const { store, records: stored } = memoryStore();
 		const other = new Uint8Array(randomBytes(32));
+
 		const { sync, calls, refreshes } = syncerFor(
 			{ car: () => starFor(records, REV1, other) },
 			store,
@@ -273,12 +302,14 @@ describe("first sync", () => {
 		const { store, cursors } = memoryStore();
 		const other = new Uint8Array(randomBytes(32));
 		let attempts = 0;
+
 		const { sync, refreshes } = syncerFor(
 			{ car: () => starFor(records, REV1, attempts++ === 0 ? other : secret) },
 			store,
 		);
 
 		const outcome = await sync.sync(SPACE, AUTHOR);
+
 		expect(outcome.kind).toBe("recovered");
 		expect(refreshes).toEqual([AUTHOR]);
 		expect(cursors.get(AUTHOR)?.appliedRev).toBe(REV1);
@@ -290,7 +321,9 @@ describe("incremental sync", () => {
 		const records = await cidsFor([message("3a", "hello")]);
 		const { store, records: stored, cursors } = memoryStore();
 		const { sync } = syncerFor({ car: () => starFor(records, REV1) }, store);
+
 		await sync.sync(SPACE, AUTHOR);
+
 		return { store, stored, cursors, records };
 	};
 
@@ -320,6 +353,7 @@ describe("incremental sync", () => {
 		expect(calls.getRepoCar).toBe(0);
 		expect([...stored.keys()].sort()).toEqual([`${MESSAGE}/3a`, `${MESSAGE}/3b`]);
 		expect(cursors.get(AUTHOR)?.appliedRev).toBe(REV2);
+
 		expect(outcome.kind === "advanced" && outcome.change.puts.map((put) => put.rev)).toEqual([
 			REV2,
 		]);
@@ -420,6 +454,7 @@ describe("incremental sync", () => {
 		const { store, records } = await seed();
 		const { commit } = await sign(records, REV1);
 		const { sync } = syncerFor({ ops: [], commit }, store);
+
 		expect((await sync.sync(SPACE, AUTHOR)).kind).toBe("unchanged");
 	});
 });
@@ -429,12 +464,15 @@ describe("failures", () => {
 		const records = await cidsFor([message("3a", "hello")]);
 		const { store, cursors } = memoryStore();
 		const { sync } = syncerFor({ car: () => starFor(records, REV1) }, store);
+
 		await sync.sync(SPACE, AUTHOR);
+
 		return { store, cursors, records };
 	};
 
 	it("recovers when the host no longer retains the requested revision", async () => {
 		const { store, records } = await seeded();
+
 		const { sync, calls } = syncerFor(
 			{
 				opsError: new XrpcError(400, "CursorNotFound", "gone", "listRepoOps"),
@@ -442,17 +480,20 @@ describe("failures", () => {
 			},
 			store,
 		);
+
 		expect((await sync.sync(SPACE, AUTHOR)).kind).toBe("recovered");
 		expect(calls.getRepoCar).toBe(1);
 	});
 
 	it("marks records it already held unchanged as replayed when it recovers", async () => {
 		const { store } = await seeded();
+
 		const records = await cidsFor([
 			message("3a", "hello"),
 			message("3b", "world"),
 			message("3c", "again"),
 		]);
+
 		const { sync } = syncerFor(
 			{
 				opsError: new XrpcError(400, "CursorNotFound", "gone", "listRepoOps"),
@@ -464,7 +505,9 @@ describe("failures", () => {
 		const outcome = await sync.sync(SPACE, AUTHOR);
 
 		expect(outcome.kind).toBe("recovered");
+
 		const puts = outcome.kind === "recovered" ? outcome.change.puts : [];
+
 		expect(puts.map((put) => [put.rkey, put.replayed === true, put.recovered === true])).toEqual([
 			["3a", true, false],
 			["3b", false, true],
@@ -474,16 +517,19 @@ describe("failures", () => {
 
 	it("drops a repo whose account is gone", async () => {
 		const { store, cursors } = await seeded();
+
 		const { sync } = syncerFor(
 			{ opsError: new XrpcError(400, "RepoTakendown", "gone", "listRepoOps") },
 			store,
 		);
+
 		expect((await sync.sync(SPACE, AUTHOR)).kind).toBe("gone");
 		expect(cursors.has(AUTHOR)).toBe(false);
 	});
 
 	it("clears a repo its host no longer has and keeps it synced as empty", async () => {
 		const { store, cursors } = await seeded();
+
 		const { sync, calls } = syncerFor(
 			{ opsError: new XrpcError(400, "RepoNotFound", "missing", "listRepoOps") },
 			store,
@@ -492,9 +538,11 @@ describe("failures", () => {
 		const outcome = await sync.sync(SPACE, AUTHOR);
 
 		expect(outcome.kind).toBe("recovered");
+
 		expect(outcome.kind === "recovered" && outcome.change.deletes).toEqual([
 			{ collection: MESSAGE, rkey: "3a" },
 		]);
+
 		expect(cursors.get(AUTHOR)?.state).toBe("active");
 		expect(cursors.get(AUTHOR)?.appliedRev).toBeNull();
 		expect(calls.getRepoCar).toBe(0);
@@ -508,6 +556,7 @@ describe("failures", () => {
 
 	it("treats a never-written repo as empty on its first sync", async () => {
 		const { store, records, cursors } = memoryStore();
+
 		const { sync } = syncerFor(
 			{ carError: new XrpcError(400, "RepoNotFound", "missing", "getRepo") },
 			store,
@@ -521,6 +570,7 @@ describe("failures", () => {
 	it("parks a repo whose author publishes no host", async () => {
 		const { store, cursors } = await seeded();
 		const { client, calls } = fakeClient({});
+
 		const sync = new RepoSync({
 			client: client as never,
 			store,
@@ -540,10 +590,12 @@ describe("failures", () => {
 
 	it("propagates an outage rather than treating it as divergence", async () => {
 		const { store } = await seeded();
+
 		const { sync, calls } = syncerFor(
 			{ opsError: new XrpcError(502, "UpstreamFailure", "bad gateway", "listRepoOps") },
 			store,
 		);
+
 		await expect(sync.sync(SPACE, AUTHOR)).rejects.toBeInstanceOf(XrpcError);
 		expect(calls.getRepoCar).toBe(0);
 	});
@@ -557,6 +609,7 @@ describe("change reporting", () => {
 		const outcome = await sync.sync(SPACE, AUTHOR);
 
 		const change = (outcome as { change: RepoChange }).change;
+
 		expect(change.space).toBe(SPACE);
 		expect(change.author).toBe(AUTHOR);
 		expect(change.puts).toHaveLength(1);

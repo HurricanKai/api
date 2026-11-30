@@ -33,16 +33,18 @@ type Mute = social.colibri.beta.actor.defs.Mute;
 type LeftThread = social.colibri.beta.actor.defs.LeftThread;
 type Block = social.colibri.beta.actor.defs.Block;
 
-const soleOwnerOfCommunity = () =>
-	new InvalidRequestError(
+const soleOwnerOfCommunity = () => {
+	return new InvalidRequestError(
 		"you solely own at least one community and must transfer or delete it before deleting your account",
 		"SoleOwnerOfCommunity",
 	);
+};
 
 const assertNotificationLevel = (value: string): NotificationLevel => {
 	if (!isNotificationLevel(value)) {
 		throw new InvalidRequestError(`unknown notification level '${value}'`, "InvalidRequest");
 	}
+
 	return value;
 };
 
@@ -50,23 +52,27 @@ const assertOnlineState = (value: string): OnlineState => {
 	if (!isOnlineState(value)) {
 		throw new InvalidRequestError(`unknown online state '${value}'`, "InvalidRequest");
 	}
+
 	return value;
 };
 
 const assertStatusCustomEmoji = (ref: { uri: string; cid?: string }): ReactionEmojiRef => {
 	const collection = collectionOf(ref.uri);
+
 	if (!collection || emojiRegistry.forCollection(collection)?.kind !== "item") {
 		throw new InvalidRequestError(
 			`status custom emoji '${ref.uri}' is not an emoji record`,
 			"InvalidRequest",
 		);
 	}
+
 	return ref.cid === undefined ? { uri: ref.uri } : { uri: ref.uri, cid: ref.cid };
 };
 
 const collectionOf = (uri: string): string | undefined => {
 	try {
 		const parsed = new AtUri(uri);
+
 		return parsed.rkey ? parsed.collection : undefined;
 	} catch {
 		return undefined;
@@ -75,7 +81,9 @@ const collectionOf = (uri: string): string | undefined => {
 
 const announcePreferences = async (ctx: AppContext, did: string): Promise<Preferences> => {
 	const preferences = await loadPreferences(ctx, did);
+
 	ctx.announce.toUser(did, preferencesEvent(preferences));
+
 	return preferences;
 };
 
@@ -127,6 +135,7 @@ export const handlePutSettings = async (
 		const changed = setActivitySharing(ctx, callerDid, row.shareActivity).catch((error: unknown) =>
 			ctx.log.warn({ err: error }, "activity.sharingChangeFailed"),
 		);
+
 		if (!row.shareActivity) await changed;
 	}
 
@@ -139,8 +148,10 @@ export const handlePutSpaceNotification = async (
 	input: { community: string; level?: string; removeLevel?: boolean },
 ): Promise<{ preferences: Preferences }> => {
 	const table = ctx.database.tables.spaceNotifications;
+
 	if (input.level !== undefined) {
 		const level = assertNotificationLevel(input.level);
+
 		await ctx.database.db
 			.insert(table)
 			.values({ did: callerDid, community: input.community, level })
@@ -162,8 +173,10 @@ export const handlePutSpaceModeration = async (
 	input: { community: string; hideModeratedMessages?: boolean; remove?: boolean },
 ): Promise<{ preferences: Preferences }> => {
 	const table = ctx.database.tables.spaceModerations;
+
 	if (input.hideModeratedMessages !== undefined) {
 		const hideModeratedMessages = input.hideModeratedMessages;
+
 		await ctx.database.db
 			.insert(table)
 			.values({ did: callerDid, community: input.community, hideModeratedMessages })
@@ -184,15 +197,19 @@ export const handlePutSpaceModeration = async (
 
 const latestPerThread = (entries: readonly LeftThread[]): Map<string, string> => {
 	const latest = new Map<string, string>();
+
 	for (const entry of entries) {
 		if (!isThreadSpaceType(spaceTypeOf(entry.thread) ?? "")) {
 			throw new InvalidRequestError(`'${entry.thread}' is not a thread`, "InvalidRequest");
 		}
+
 		const known = latest.get(entry.thread);
+
 		if (known === undefined || Date.parse(entry.leftAt) > Date.parse(known)) {
 			latest.set(entry.thread, entry.leftAt);
 		}
 	}
+
 	return latest;
 };
 
@@ -202,7 +219,9 @@ const pingedSince = async (
 	latest: ReadonlyMap<string, string>,
 ): Promise<Set<string>> => {
 	if (latest.size === 0) return new Set();
+
 	const table = ctx.database.tables.notifications;
+
 	const rows = await ctx.database.db
 		.select({ space: table.space, indexedAt: table.indexedAt })
 		.from(table)
@@ -213,13 +232,17 @@ const pingedSince = async (
 				inArray(table.kind, ["mention", "reply"]),
 			),
 		);
+
 	const pinged = new Set<string>();
+
 	for (const row of rows) {
 		const leftAt = latest.get(row.space);
+
 		if (leftAt !== undefined && Date.parse(row.indexedAt) > Date.parse(leftAt)) {
 			pinged.add(row.space);
 		}
 	}
+
 	return pinged;
 };
 
@@ -237,8 +260,10 @@ const replaceMutes = async (
 		subject: encodeMuteSubject(mute.subject),
 		createdAt: mute.createdAt,
 	}));
+
 	const table = ctx.database.tables.mutes;
 	const keep = rows.map((row) => row.subject);
+
 	await tx
 		.delete(table)
 		.where(
@@ -246,6 +271,7 @@ const replaceMutes = async (
 				? eq(table.did, callerDid)
 				: and(eq(table.did, callerDid), notInArray(table.subject, keep)),
 		);
+
 	for (const row of rows) {
 		await tx
 			.insert(table)
@@ -264,6 +290,7 @@ const leftThreadRows = async (
 ) => {
 	const latest = latestPerThread(leftThreads);
 	const pinged = await pingedSince(ctx, callerDid, latest);
+
 	return [...latest]
 		.filter(([space]) => !pinged.has(space))
 		.map(([space, leftAt]) => ({ did: callerDid, space, leftAt }));
@@ -277,6 +304,7 @@ const replaceLeftThreads = async (
 ) => {
 	const table = ctx.database.tables.leftThreads;
 	const keep = rows.map((row) => row.space);
+
 	await tx
 		.delete(table)
 		.where(
@@ -284,6 +312,7 @@ const replaceLeftThreads = async (
 				? eq(table.did, callerDid)
 				: and(eq(table.did, callerDid), notInArray(table.space, keep)),
 		);
+
 	for (const row of rows) {
 		await tx
 			.insert(table)
@@ -320,6 +349,7 @@ const replaceBlocks = async (
 	blocks: readonly Block[],
 ) => {
 	const latest = new Map<string, string>();
+
 	for (const block of blocks) {
 		if (block.subject !== callerDid) latest.set(block.subject, block.createdAt);
 	}
@@ -374,6 +404,7 @@ export const handleSetStatus = async (
 ): Promise<{ presence: Presence }> => {
 	const onlineState =
 		input.onlineState === undefined ? undefined : assertOnlineState(input.onlineState);
+
 	const customEmoji =
 		input.customEmoji === undefined ? undefined : assertStatusCustomEmoji(input.customEmoji);
 
@@ -426,6 +457,7 @@ const grantErrorFor = (cause: unknown): InvalidRequestError => {
 				return new InvalidRequestError(cause.message, "UpstreamFailure");
 		}
 	}
+
 	return new InvalidRequestError(
 		cause instanceof Error ? cause.message : "could not exchange the delegation token",
 		"UpstreamFailure",
@@ -438,6 +470,7 @@ export const handleGrantSpaceAccess = async (
 	input: { space: string; delegationToken: string },
 ) => {
 	let ref: ReturnType<typeof parseSpaceRef>;
+
 	try {
 		ref = parseSpaceRef(input.space);
 	} catch {
@@ -456,6 +489,7 @@ export const handleGrantSpaceAccess = async (
 	}
 
 	let credential: Awaited<ReturnType<typeof ctx.spaceCredentials.acquireWith>>;
+
 	try {
 		credential = await ctx.spaceCredentials.acquireWith(ref.uri, input.delegationToken);
 	} catch (cause) {
@@ -480,9 +514,11 @@ export const handleDeleteAccount = async (
 	callerDid: string,
 ): Promise<{ deleted: number }> => {
 	const soleOwned = await findSoleOwnedCommunities(ctx, callerDid);
+
 	if (soleOwned.length > 0) throw soleOwnerOfCommunity();
 
 	const tables = ctx.database.tables;
+
 	const purges = [
 		{ table: tables.notifications, column: tables.notifications.recipient },
 		{ table: tables.notificationClears, column: tables.notificationClears.did },
@@ -503,10 +539,13 @@ export const handleDeleteAccount = async (
 
 	const deleted = await ctx.database.db.transaction(async (tx) => {
 		let total = 0;
+
 		for (const { table, column } of purges) {
 			const rows = await tx.delete(table).where(eq(column, callerDid)).returning();
+
 			total += rows.length;
 		}
+
 		return total;
 	});
 

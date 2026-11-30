@@ -11,17 +11,24 @@ const THREAD = "social.colibri.beta.actor.defs#mutedThread" as const;
 export const encodeMuteSubject = (subject: MuteSubject): string => {
 	if (subject.$type === THREAD) return subject.thread;
 	if (subject.$type === CHANNEL) return subject.channel;
+
 	return subject.did;
 };
 
 export const decodeMuteSubject = (stored: string): MuteSubject => {
 	const space = canonicalSpaceUri(stored);
+
 	if (!space.startsWith(SPACE_URI_PREFIX)) return { $type: ACTOR, did: asDid(stored) };
+
 	return spaceTypeOf(space) === SPACE_TYPES.channelThread
 		? { $type: THREAD, thread: asSpaceRef(space) }
 		: { $type: CHANNEL, channel: asSpaceRef(space) };
 };
 
-export const isChannelMute = (subject: MuteSubject): boolean => subject.$type === CHANNEL;
+export const isChannelMute = (subject: MuteSubject): boolean => {
+	return subject.$type === CHANNEL;
+};
 
-export const isThreadMute = (subject: MuteSubject): boolean => subject.$type === THREAD;
+export const isThreadMute = (subject: MuteSubject): boolean => {
+	return subject.$type === THREAD;
+};

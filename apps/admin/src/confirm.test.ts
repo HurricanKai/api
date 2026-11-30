@@ -39,9 +39,11 @@ describe("createConfirm", () => {
 		await expect(
 			createConfirm(prompts({ confirm: true }), { yes: false }, true)(disruptive),
 		).resolves.toBeUndefined();
+
 		await expect(
 			createConfirm(prompts({ confirm: false }), { yes: false }, true)(disruptive),
 		).rejects.toThrow("Cancelled. Nothing changed.");
+
 		await expect(
 			createConfirm(prompts({ confirm: CANCEL }), { yes: false }, true)(disruptive),
 		).rejects.toThrow(RefusedError);
@@ -53,6 +55,7 @@ describe("createConfirm", () => {
 		await createConfirm(io, { yes: true }, false)(disruptive);
 
 		expect(io.confirm).not.toHaveBeenCalled();
+
 		await expect(createConfirm(io, { yes: true }, false)(irreversible)).rejects.toThrow(
 			/--confirm eu-2/,
 		);
@@ -62,6 +65,7 @@ describe("createConfirm", () => {
 		await expect(
 			createConfirm(prompts({ text: "eu-2" }), { yes: false }, true)(irreversible),
 		).resolves.toBeUndefined();
+
 		await expect(
 			createConfirm(prompts({ text: "eu-3" }), { yes: true }, true)(irreversible),
 		).rejects.toThrow(/Cancelled/);
@@ -73,6 +77,7 @@ describe("createConfirm", () => {
 		await createConfirm(io, { yes: false, confirm: "eu-2" }, false)(irreversible);
 
 		expect(io.text).not.toHaveBeenCalled();
+
 		await expect(
 			createConfirm(io, { yes: false, confirm: "eu-3" }, true)(irreversible),
 		).rejects.toThrow(/doesn't match/);

@@ -139,6 +139,7 @@ describe("bridge thread reads", () => {
 				customErrorName: "Forbidden",
 			});
 		}
+
 		await expect(handleGetThread(ctx, threads, PUBLIC, OUTSIDER)).rejects.toMatchObject({
 			customErrorName: "Forbidden",
 		});

@@ -3,17 +3,21 @@ import { isEmbedError, upstreamFailure } from "./errors.js";
 import { type GuardedFetchResult, guardedFetch, type HostResolver } from "./fetch.js";
 
 export const PLAYABLE_VIDEO_TYPES = ["video/mp4", "video/webm"] as const;
+
 export type PlayableVideoType = (typeof PLAYABLE_VIDEO_TYPES)[number];
 
 export function playableVideoType(raw: string): PlayableVideoType | undefined {
 	const base = raw.split(";")[0]?.trim().toLowerCase() ?? "";
+
 	return PLAYABLE_VIDEO_TYPES.find((known) => known === base);
 }
 
 export function videoTypeFromExtension(url: URL): PlayableVideoType | undefined {
 	const path = url.pathname.toLowerCase();
+
 	if (path.endsWith(".mp4") || path.endsWith(".m4v")) return "video/mp4";
 	if (path.endsWith(".webm")) return "video/webm";
+
 	return undefined;
 }
 
@@ -31,15 +35,21 @@ export type VideoProbeOptions = {
 
 function parseContentRangeTotal(headerValue: string | undefined): number | undefined {
 	if (!headerValue) return undefined;
+
 	const total = headerValue.split("/").at(-1)?.trim();
+
 	if (!total) return undefined;
+
 	const parsed = Number.parseInt(total, 10);
+
 	return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function parseContentLength(headerValue: string | undefined): number | undefined {
 	if (!headerValue) return undefined;
+
 	const parsed = Number.parseInt(headerValue, 10);
+
 	return Number.isFinite(parsed) ? parsed : undefined;
 }
 
@@ -48,6 +58,7 @@ export async function probeVideo(
 	options: VideoProbeOptions = {},
 ): Promise<VideoProbe> {
 	let result: GuardedFetchResult;
+
 	try {
 		result = await guardedFetch(rawUrl, {
 			headers: { range: "bytes=0-0" },
@@ -58,6 +69,7 @@ export async function probeVideo(
 		});
 	} catch (cause) {
 		if (isEmbedError(cause)) throw cause;
+
 		throw upstreamFailure(`probing '${rawUrl}' failed`, cause);
 	}
 
@@ -67,6 +79,7 @@ export async function probeVideo(
 
 	const contentType = result.headers["content-type"] ?? "application/octet-stream";
 	const rangeSupported = result.statusCode === 206 || result.headers["content-range"] !== undefined;
+
 	const contentLength =
 		parseContentRangeTotal(result.headers["content-range"]) ??
 		parseContentLength(result.headers["content-length"]);

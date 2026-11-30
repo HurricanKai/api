@@ -396,45 +396,65 @@ const hasMethods = (connector: Connector, ...names: string[]) => {
 	);
 };
 
-export const canRelay = (connector: Connector): connector is RelayConnector =>
-	hasMethods(connector, "listRooms", "sendMessage");
+export const canRelay = (connector: Connector): connector is RelayConnector => {
+	return hasMethods(connector, "listRooms", "sendMessage");
+};
 
-export const canEdit = (connector: Connector): connector is EditingConnector =>
-	canRelay(connector) && hasMethods(connector, "editMessage");
+export const canEdit = (connector: Connector): connector is EditingConnector => {
+	return canRelay(connector) && hasMethods(connector, "editMessage");
+};
 
-export const canOpen = (connector: Connector): connector is OpenChannelConnector =>
-	hasMethods(connector, "openMessage");
+export const canOpen = (connector: Connector): connector is OpenChannelConnector => {
+	return hasMethods(connector, "openMessage");
+};
 
-export const canOpenEdit = (connector: Connector): connector is OpenEditingConnector =>
-	canOpen(connector) && hasMethods(connector, "openEditMessage");
+export const canOpenEdit = (connector: Connector): connector is OpenEditingConnector => {
+	return canOpen(connector) && hasMethods(connector, "openEditMessage");
+};
 
-export const canOpenDelete = (connector: Connector): connector is OpenDeletingConnector =>
-	canOpen(connector) && hasMethods(connector, "openDeleteMessage");
+export const canOpenDelete = (connector: Connector): connector is OpenDeletingConnector => {
+	return canOpen(connector) && hasMethods(connector, "openDeleteMessage");
+};
 
-export const canOpenModerate = (connector: Connector): connector is OpenModeratingConnector =>
-	canOpen(connector) && hasMethods(connector, "openRemoveMessage");
+export const canOpenModerate = (connector: Connector): connector is OpenModeratingConnector => {
+	return canOpen(connector) && hasMethods(connector, "openRemoveMessage");
+};
 
-export const canOpenReact = (connector: Connector): connector is OpenReactingConnector =>
-	canOpen(connector) && hasMethods(connector, "openAddReaction", "openRemoveReaction");
+export const canOpenReact = (connector: Connector): connector is OpenReactingConnector => {
+	return canOpen(connector) && hasMethods(connector, "openAddReaction", "openRemoveReaction");
+};
 
-export const canOpenThread = (connector: Connector): connector is OpenThreadingConnector =>
-	canOpen(connector) &&
-	hasMethods(connector, "openCreateThread", "openUpdateThread", "openDeleteThread");
+export const canOpenThread = (connector: Connector): connector is OpenThreadingConnector => {
+	return (
+		canOpen(connector) &&
+		hasMethods(connector, "openCreateThread", "openUpdateThread", "openDeleteThread")
+	);
+};
 
-export const canOpenLifecycle = (connector: Connector): connector is OpenLifecycleConnector =>
-	canOpen(connector) && hasMethods(connector, "openChannelsChanged");
+export const canOpenLifecycle = (connector: Connector): connector is OpenLifecycleConnector => {
+	return canOpen(connector) && hasMethods(connector, "openChannelsChanged");
+};
 
-export const canDelete = (connector: Connector): connector is DeletingConnector =>
-	canRelay(connector) && hasMethods(connector, "deleteMessage");
+export const canDelete = (connector: Connector): connector is DeletingConnector => {
+	return canRelay(connector) && hasMethods(connector, "deleteMessage");
+};
 
-export const canReact = (connector: Connector): connector is ReactingConnector =>
-	canRelay(connector) && hasMethods(connector, "addReaction", "removeReaction");
+export const canReact = (connector: Connector): connector is ReactingConnector => {
+	return canRelay(connector) && hasMethods(connector, "addReaction", "removeReaction");
+};
 
-export const canThread = (connector: Connector): connector is ThreadingConnector =>
-	canRelay(connector) && hasMethods(connector, "createThread", "renameThread", "archiveThread");
+export const canThread = (connector: Connector): connector is ThreadingConnector => {
+	return (
+		canRelay(connector) && hasMethods(connector, "createThread", "renameThread", "archiveThread")
+	);
+};
 
-export const canModerate = (connector: Connector): connector is ModeratingConnector =>
-	canRelay(connector) && hasMethods(connector, "removeMessage");
+export const canModerate = (connector: Connector): connector is ModeratingConnector => {
+	return canRelay(connector) && hasMethods(connector, "removeMessage");
+};
 
-export const canImportHistory = (connector: Connector): connector is HistoryConnector =>
-	canRelay(connector) && hasMethods(connector, "fetchHistory", "listThreads", "roomCreatedAt");
+export const canImportHistory = (connector: Connector): connector is HistoryConnector => {
+	return (
+		canRelay(connector) && hasMethods(connector, "fetchHistory", "listThreads", "roomCreatedAt")
+	);
+};

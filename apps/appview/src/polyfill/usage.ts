@@ -66,6 +66,7 @@ export const createPolyfillUsage = (database: Database, options: PolyfillUsageOp
 			const usage = measure();
 
 			cached = { at: now(), usage };
+
 			usage.catch(() => {
 				if (cached?.usage === usage) cached = undefined;
 			});

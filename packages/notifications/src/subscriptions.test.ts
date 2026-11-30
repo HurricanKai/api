@@ -19,6 +19,7 @@ let deps: NotificationDeps;
 
 beforeEach(async () => {
 	database = await openTestDatabase();
+
 	deps = {
 		db: database.db,
 		tables: database.tables,
@@ -40,7 +41,9 @@ describe("registerWebPush", () => {
 			p256dh: "p1",
 			auth: "a1",
 		});
+
 		const rows = await listSubscriptionsForActor(deps, ACTOR);
+
 		expect(rows).toHaveLength(1);
 		expect(rows[0]?.provider).toBe("webpush");
 	});
@@ -53,6 +56,7 @@ describe("registerWebPush", () => {
 			p256dh: "p1",
 			auth: "a1",
 		});
+
 		await registerWebPush(deps, {
 			actor: ACTOR,
 			platform: "web",
@@ -62,6 +66,7 @@ describe("registerWebPush", () => {
 		});
 
 		const rows = await listSubscriptionsForActor(deps, ACTOR);
+
 		expect(rows).toHaveLength(1);
 		expect(rows[0]?.p256dh).toBe("p2");
 	});
@@ -73,6 +78,7 @@ describe("registerFcm", () => {
 		await registerFcm(deps, { actor: ACTOR, platform: "android", token: "token-1" });
 
 		const rows = await listSubscriptionsForActor(deps, ACTOR);
+
 		expect(rows).toHaveLength(1);
 		expect(rows[0]?.provider).toBe("fcm");
 	});
@@ -116,7 +122,9 @@ describe("registerApns", () => {
 		await registerApns(deps, { actor: ACTOR, platform: "ios", token, environment: "production" });
 
 		const rows = await listSubscriptionsForActor(deps, ACTOR);
+
 		expect(rows).toHaveLength(1);
+
 		expect(rows[0]).toMatchObject({
 			provider: "apns",
 			token: token.toLowerCase(),

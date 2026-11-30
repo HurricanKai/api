@@ -41,18 +41,25 @@ import {
 } from "../views/thread.js";
 import type { RouteDeps } from "./types.js";
 
-const forbidden = (message: string) => new InvalidRequestError(message, "Forbidden");
+const forbidden = (message: string) => {
+	return new InvalidRequestError(message, "Forbidden");
+};
 
-const invalidRequest = (message: string) => new InvalidRequestError(message, "InvalidRequest");
+const invalidRequest = (message: string) => {
+	return new InvalidRequestError(message, "InvalidRequest");
+};
 
-const threadNotFound = (thread: string) =>
-	new InvalidRequestError(`no thread matches ${thread}`, "ThreadNotFound");
+const threadNotFound = (thread: string) => {
+	return new InvalidRequestError(`no thread matches ${thread}`, "ThreadNotFound");
+};
 
-const channelNotFound = (channel: string) =>
-	new InvalidRequestError(`no channel matches ${channel}`, "ChannelNotFound");
+const channelNotFound = (channel: string) => {
+	return new InvalidRequestError(`no channel matches ${channel}`, "ChannelNotFound");
+};
 
-const isTextChannel = (space: string): boolean =>
-	(CHANNEL_SPACE_TYPES as readonly string[]).includes(spaceTypeOf(space) ?? "");
+const isTextChannel = (space: string): boolean => {
+	return (CHANNEL_SPACE_TYPES as readonly string[]).includes(spaceTypeOf(space) ?? "");
+};
 
 const assertVisibilityHierarchy = async (
 	ctx: AppContext,
@@ -61,11 +68,15 @@ const assertVisibilityHierarchy = async (
 	visibleToRoles: string[] | undefined,
 ): Promise<void> => {
 	if (!visibleToRoles || visibleToRoles.length === 0) return;
+
 	const roles = await ctx.loader.roles(community);
 	const byKey = new Map(roles.map((role) => [role.rkey, role]));
+
 	for (const rkey of visibleToRoles) {
 		const role = byKey.get(rkey);
+
 		if (!role) continue;
+
 		if (!outranksPosition(authz, role.position)) {
 			throw new InvalidRequestError(
 				`you may not grant visibility to the role ${role.name}`,
@@ -84,34 +95,37 @@ export const threadRecord = (
 		locked: boolean;
 		bridged?: Record<string, unknown>;
 	},
-) => ({
-	$type: COLLECTIONS.thread,
-	name: row.name,
-	channel: row.channel,
-	createdBy: row.createdBy,
-	createdAt: row.createdAt,
-	...(row.anchor
-		? {
-				anchor: {
-					space: row.anchor.space,
-					did: row.anchor.did,
-					rkey: row.anchor.rkey,
-					...(row.anchor.cid ? { cid: row.anchor.cid } : {}),
-				},
-			}
-		: {}),
-	...(row.visibleToRoles.length ? { visibleToRoles: row.visibleToRoles } : {}),
-	...(row.visibleToMembers.length ? { visibleToMembers: row.visibleToMembers } : {}),
-	...(row.closedAt ? { closedAt: row.closedAt } : {}),
-	...(row.locked ? { locked: true } : {}),
-	...(row.bridged ? { bridged: row.bridged } : {}),
-});
+) => {
+	return {
+		$type: COLLECTIONS.thread,
+		name: row.name,
+		channel: row.channel,
+		createdBy: row.createdBy,
+		createdAt: row.createdAt,
+		...(row.anchor
+			? {
+					anchor: {
+						space: row.anchor.space,
+						did: row.anchor.did,
+						rkey: row.anchor.rkey,
+						...(row.anchor.cid ? { cid: row.anchor.cid } : {}),
+					},
+				}
+			: {}),
+		...(row.visibleToRoles.length ? { visibleToRoles: row.visibleToRoles } : {}),
+		...(row.visibleToMembers.length ? { visibleToMembers: row.visibleToMembers } : {}),
+		...(row.closedAt ? { closedAt: row.closedAt } : {}),
+		...(row.locked ? { locked: true } : {}),
+		...(row.bridged ? { bridged: row.bridged } : {}),
+	};
+};
 
 export const storedBridged = async (
 	ctx: AppContext,
 	row: Pick<ThreadRow, "space" | "community">,
 ): Promise<Record<string, unknown> | undefined> => {
 	const table = ctx.database.tables.records;
+
 	const [stored] = await ctx.database.db
 		.select({ value: table.value })
 		.from(table)
@@ -124,7 +138,9 @@ export const storedBridged = async (
 			),
 		)
 		.limit(1);
+
 	const bridged = stored?.value.bridged;
+
 	return bridged && typeof bridged === "object" ? (bridged as Record<string, unknown>) : undefined;
 };
 
@@ -155,11 +171,13 @@ const messageExists = async (
 	rkey: string,
 ): Promise<boolean> => {
 	const table = ctx.database.tables.messages;
+
 	const [row] = await ctx.database.db
 		.select({ rkey: table.rkey })
 		.from(table)
 		.where(and(eq(table.space, space), eq(table.author, author), eq(table.rkey, rkey)))
 		.limit(1);
+
 	return row !== undefined;
 };
 
@@ -167,12 +185,14 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 	const actors = new ActorViews(ctx);
 	const channels = new ChannelViews(ctx, actors);
 	const threads = new ThreadViews(ctx, channels);
+
 	const membership = new Membership({
 		db: ctx.database.db,
 		tables: ctx.database.tables,
 		loader: ctx.loader,
 		writer: ctx.writer,
 	});
+
 	const moderation = new Moderation({
 		db: ctx.database.db,
 		tables: ctx.database.tables,
@@ -183,14 +203,18 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 
 	const loadThread = async (space: string): Promise<ThreadRow> => {
 		const row = await threads.row(space);
+
 		if (!row) throw threadNotFound(space);
+
 		return row;
 	};
 
 	const viewOf = async (row: ThreadRow, viewer: string): Promise<ThreadView> => {
 		const authz = await ctx.loader.authz(row.community, viewer);
 		const view = await threads.view(row, authz, viewer);
+
 		if (!view) throw forbidden("the requester may not read this thread");
+
 		return view;
 	};
 
@@ -202,12 +226,15 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 	> => {
 		const channel = await ctx.loader.channel(row.channel);
 		const state = toThreadState(row);
+
 		return (check) => (channel ? check(authz, channel, state) : canManageThread(authz, channel));
 	};
 
 	const requireChannel = async (space: string): Promise<ChannelState> => {
 		const channel = await ctx.loader.channel(space);
+
 		if (!channel) throw channelNotFound(space);
+
 		return channel;
 	};
 
@@ -217,27 +244,33 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 			try {
 				const actor = caller.credentials.did;
 				const community = input.body.community;
+
 				if (!(await ctx.loader.community(community))) {
 					throw new InvalidRequestError(`no community matches ${community}`, "CommunityNotFound");
 				}
+
 				if (parseSpaceRef(input.body.channel).authority !== community) {
 					throw invalidRequest("that channel belongs to another community");
 				}
 
 				const authz = await ctx.loader.authz(community, actor);
 				const channel = await requireChannel(input.body.channel);
+
 				if (!has(authz, "thread.create", channel)) {
 					throw forbidden("you lack the thread.create permission");
 				}
+
 				if (!canPost(authz, channel)) throw forbidden("you may not post in that channel");
 
 				await assertVisibilityHierarchy(ctx, community, authz, input.body.visibleToRoles);
 
 				const anchor = input.body.anchor;
+
 				if (anchor) {
 					if (anchor.space !== input.body.channel) {
 						throw invalidRequest("the anchor message is not in that channel");
 					}
+
 					if (!(await messageExists(ctx, anchor.space, anchor.did, anchor.rkey))) {
 						throw new InvalidRequestError(
 							`no message ${anchor.rkey} by ${anchor.did} in ${anchor.space}`,
@@ -275,6 +308,7 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 
 				const row = await loadThread(space);
 				const thread = await viewOf(row, actor);
+
 				await announceThread(ctx, row, "create");
 
 				return { encoding: "application/json" as const, body: { thread } };
@@ -295,15 +329,19 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 				const allows = await openerCheck(existing, authz);
 				const parent = await ctx.loader.channel(existing.channel);
 				const { name, closed, locked } = input.body;
+
 				const changesVisibility =
 					input.body.visibleToRoles !== undefined || input.body.visibleToMembers !== undefined;
+
 				const changesLock = locked !== undefined && locked !== existing.locked;
 				const changesClosed = closed !== undefined && closed !== (existing.closedAt !== null);
+
 				const permitted =
 					(!changesVisibility || canManageThread(authz, parent)) &&
 					(name === undefined || allows(canRenameThread)) &&
 					(!changesClosed || allows(canCloseThread)) &&
 					(!changesLock || canLockThread(authz, parent));
+
 				if (!permitted) throw forbidden("you may not change this thread");
 
 				await assertVisibilityHierarchy(
@@ -316,9 +354,11 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 				const visibleToRoles = input.body.visibleToRoles
 					? [...input.body.visibleToRoles]
 					: existing.visibleToRoles;
+
 				const visibleToMembers = input.body.visibleToMembers
 					? [...input.body.visibleToMembers]
 					: existing.visibleToMembers;
+
 				const closedAt = changesClosed
 					? closed
 						? new Date().toISOString()
@@ -345,7 +385,9 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 
 				const row = await loadThread(existing.space);
 				const thread = await viewOf(row, actor);
+
 				await announceThread(ctx, row, "update");
+
 				if (changesVisibility || changesLock) {
 					ctx.authzChanges.publish({
 						community: existing.community,
@@ -369,6 +411,7 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 				const authz = await ctx.loader.authz(existing.community, actor);
 				const anchor = input.body.anchor;
 				const manages = canManageThread(authz, await ctx.loader.channel(existing.channel));
+
 				if (!manages && !(anchor && existing.anchorAuthor === actor && anchor.did === actor)) {
 					throw forbidden("you lack the thread.manage permission");
 				}
@@ -376,13 +419,17 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 				if (input.body.channel === existing.channel && !anchor) {
 					throw invalidRequest("the thread is already in that channel");
 				}
+
 				if (parseSpaceRef(input.body.channel).authority !== existing.community) {
 					throw invalidRequest("that channel belongs to another community");
 				}
+
 				if (!isTextChannel(input.body.channel)) {
 					throw invalidRequest("a thread can only sit beside a text channel");
 				}
+
 				const target = await requireChannel(input.body.channel);
+
 				if (!manages && !canPost(authz, target)) {
 					throw forbidden("you may not post in that channel");
 				}
@@ -412,6 +459,7 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 
 				const row = await loadThread(existing.space);
 				const thread = await viewOf(row, actor);
+
 				await announceThread(ctx, row, "update");
 				ctx.authzChanges.publish({ community: existing.community, collection: COLLECTIONS.thread });
 
@@ -429,9 +477,11 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 				const existing = await loadThread(input.body.thread);
 				const authz = await ctx.loader.authz(existing.community, caller.credentials.did);
 				const allows = await openerCheck(existing, authz);
+
 				if (!allows(canDeleteThread)) throw forbidden("you may not delete this thread");
 
 				const host = await ctx.credentials.connect(existing.community);
+
 				await ctx.provisioner.deleteThread(host, existing.space);
 
 				announceThreadDeleted(ctx, existing);
@@ -484,6 +534,7 @@ export const moveMessages = async (
 	const community = source.authority;
 	const authz = await ctx.loader.authz(community, actor);
 	const origin = await ctx.loader.spaceStates(source.uri, source.spaceType);
+
 	if (!has(authz, "thread.move", origin.channel)) {
 		throw forbidden("you lack the thread.move permission");
 	}
@@ -492,10 +543,12 @@ export const moveMessages = async (
 	await requirePostable(ctx, destination.uri, destination.spaceType, authz);
 
 	const subjects = [...input.subjects];
+
 	for (const subject of subjects) {
 		if (subject.collection !== COLLECTIONS.message) {
 			throw invalidRequest("only messages can be moved");
 		}
+
 		if (!(await messageExists(ctx, source.uri, subject.did, subject.rkey))) {
 			throw new InvalidRequestError(
 				`no message ${subject.rkey} by ${subject.did} in ${source.uri}`,
@@ -507,38 +560,46 @@ export const moveMessages = async (
 	if (source.uri === destination.uri) {
 		for (const subject of subjects) {
 			const away = await movedDestination(ctx, community, source.uri, subject);
+
 			if (!away) {
 				throw invalidRequest("the destination is the space the messages are already in");
 			}
+
 			await moderation.negateLabel(
 				community,
 				source.uri,
 				{ did: subject.did, collection: subject.collection, rkey: subject.rkey },
 				LABEL_VALUES.moved,
 			);
+
 			ctx.announce.toChannel(
 				source.uri,
 				labelEvent("negate", source.uri, community, subject, LABEL_VALUES.moved),
 			);
+
 			ctx.announce.toChannel(away, messageGone(away, subject));
 
 			const back = await channels.message(source.uri, null, {
 				author: subject.did,
 				rkey: subject.rkey,
 			});
+
 			if (back) {
 				ctx.announce.message(source.uri, "create", back);
 			}
 
 			await touchThread(ctx, away, community);
+
 			if (isTextChannel(source.uri)) {
 				await carryThread(ctx, threads, source.uri, subject, source.uri);
 			}
 		}
+
 		return { batch: nextTid(), count: subjects.length };
 	}
 
 	const batch = nextTid();
+
 	for (const subject of subjects) {
 		await moderation.applyLabel(
 			community,
@@ -551,6 +612,7 @@ export const moveMessages = async (
 				...(input.reason ? { reason: input.reason } : {}),
 			},
 		);
+
 		ctx.announce.toChannel(
 			source.uri,
 			labelEvent("create", source.uri, community, subject, LABEL_VALUES.moved),
@@ -562,6 +624,7 @@ export const moveMessages = async (
 			{ author: subject.did, rkey: subject.rkey },
 			destination.uri,
 		);
+
 		if (moved) {
 			ctx.announce.message(destination.uri, "create", moved);
 		}
@@ -586,6 +649,7 @@ const carryThread = async (
 	destination: string,
 ): Promise<void> => {
 	const row = await ctx.loader.threadAnchoredAt(source, subject.did, subject.rkey);
+
 	if (!row || row.channel === destination) return;
 
 	await ctx.writer.put(row.community, {
@@ -606,7 +670,9 @@ const carryThread = async (
 	});
 
 	const moved = await threads.row(row.space);
+
 	if (!moved) return;
+
 	await announceThread(ctx, moved, "update");
 	ctx.authzChanges.publish({ community: row.community, collection: COLLECTIONS.thread });
 };
@@ -630,6 +696,7 @@ export const announceThreadDeleted = (
 	row: Pick<ThreadRow, "community" | "channel" | "space">,
 ): void => {
 	const frame = threadEvent("delete", row.community, { channel: row.channel, space: row.space });
+
 	ctx.announce.toCommunity(row.community, frame);
 	ctx.announce.toBridges(row.community, frame);
 	ctx.announce.threadDeleted(row.space);
@@ -642,6 +709,7 @@ const requireReadable = async (
 	authz: ActorAuthz,
 ): Promise<void> => {
 	const states = await ctx.loader.spaceStates(space, spaceType);
+
 	if (!states.channel) throw new InvalidRequestError(`no space at ${space}`, "SpaceNotFound");
 	if (!canRead(authz, states.channel)) throw forbidden("you may not read that space");
 };
@@ -653,8 +721,10 @@ const requirePostable = async (
 	authz: ActorAuthz,
 ): Promise<void> => {
 	const states = await ctx.loader.spaceStates(space, spaceType);
+
 	if (!states.channel) throw new InvalidRequestError(`no space at ${space}`, "SpaceNotFound");
 	if (!canPost(authz, states.channel)) throw forbidden("you may not post in that space");
+
 	if (states.thread?.locked && !canManageThread(authz, states.channel)) {
 		throw forbidden("that thread is locked");
 	}
@@ -667,6 +737,7 @@ const movedDestination = async (
 	subject: { did: string; rkey: string },
 ): Promise<string | undefined> => {
 	const table = ctx.database.tables.labels;
+
 	const rows = await ctx.database.db
 		.select()
 		.from(table)
@@ -680,15 +751,20 @@ const movedDestination = async (
 			),
 		)
 		.orderBy(asc(table.rkey));
+
 	const latest = rows.at(-1);
+
 	if (!latest || latest.negated || !latest.destination) return undefined;
+
 	return latest.destination;
 };
 
 const touchThread = async (ctx: AppContext, space: string, community: string): Promise<void> => {
 	if (!isThreadSpaceType(spaceTypeOf(space) ?? "")) return;
+
 	const table = ctx.database.tables.threads;
 	const lastActivityAt = new Date().toISOString();
+
 	await ctx.database.db.update(table).set({ lastActivityAt }).where(eq(table.space, space));
 
 	ctx.announce.thread({

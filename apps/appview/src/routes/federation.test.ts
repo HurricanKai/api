@@ -143,6 +143,7 @@ describe("deliverNotification", () => {
 				notification: notification(),
 			}),
 		).rejects.toMatchObject({ customErrorName: "NotDeclared" });
+
 		expect(await stored()).toEqual([]);
 	});
 
@@ -177,6 +178,7 @@ describe("deliverNotification", () => {
 				notification: notification(),
 			}),
 		).rejects.toMatchObject({ type: 403, customErrorName: "NotJoined" });
+
 		expect(await stored()).toEqual([]);
 	});
 

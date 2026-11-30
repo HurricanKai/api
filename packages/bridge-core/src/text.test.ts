@@ -6,11 +6,14 @@ import {
 	parseTimeReferenceId,
 } from "./text.js";
 
-const kindOf = (feature: { $type?: string }): string => (feature.$type ?? "").split("#")[1] ?? "";
+const kindOf = (feature: { $type?: string }): string => {
+	return (feature.$type ?? "").split("#")[1] ?? "";
+};
 
 const links = (markdown: string) => {
 	const { text, facets } = markdownToColibri(markdown);
 	const bytes = new TextEncoder().encode(text);
+
 	return facets.flatMap((facet) =>
 		facet.features
 			.filter((feature) => kindOf(feature) === "link")
@@ -26,7 +29,9 @@ const links = (markdown: string) => {
 describe("bare URLs", () => {
 	it("turns a bare URL into a link facet", () => {
 		const { text } = markdownToColibri("see https://example.com/a?b=1 for more");
+
 		expect(text).toBe("see https://example.com/a?b=1 for more");
+
 		expect(links("see https://example.com/a?b=1 for more")).toEqual([
 			{
 				byteStart: 4,
@@ -40,6 +45,7 @@ describe("bare URLs", () => {
 	it("covers the whole message when it is a lone GIF URL", () => {
 		const gif = "https://static.klipy.com/ii/abc/9f/39/X.gif";
 		const { text, facets } = markdownToColibri(gif);
+
 		expect(text).toBe(gif);
 		expect(facets).toHaveLength(1);
 		expect(links(gif)).toEqual([{ byteStart: 0, byteEnd: gif.length, label: gif, uri: gif }]);
@@ -47,6 +53,7 @@ describe("bare URLs", () => {
 
 	it("leaves URLs in inline code and code blocks alone", () => {
 		const { facets } = markdownToColibri("`https://a.test` and\n```\nhttps://b.test\n```");
+
 		expect(facets.flatMap((facet) => facet.features.map(kindOf))).toEqual(["code", "codeblock"]);
 	});
 
@@ -54,6 +61,7 @@ describe("bare URLs", () => {
 		expect(links("go (https://a.test/x), ok.").map(({ label, uri }) => [label, uri])).toEqual([
 			["https://a.test/x", "https://a.test/x"],
 		]);
+
 		expect(links("look at https://a.test/x!").map(({ uri }) => uri)).toEqual(["https://a.test/x"]);
 	});
 
@@ -87,6 +95,7 @@ describe("bare URLs", () => {
 
 	it("writes a bare URL back as a self-labelled link", () => {
 		const { text, facets } = markdownToColibri("hi https://a.test/x");
+
 		expect(colibriToMarkdown(text, facets)).toBe("hi [https://a.test/x](https://a.test/x)");
 	});
 });

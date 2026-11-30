@@ -26,9 +26,11 @@ describe("keepsTransaction", () => {
 	it("keeps slow and failed requests and samples the rest", () => {
 		expect(keepsTransaction(transaction(1.2, 200), 0.1, () => 0.99)).toBe(true);
 		expect(keepsTransaction(transaction(0.05, 502), 0.1, () => 0.99)).toBe(true);
+
 		expect(keepsTransaction(transaction(0.05, undefined, "internal_error"), 0.1, () => 0.99)).toBe(
 			true,
 		);
+
 		expect(keepsTransaction(transaction(0.05, 404, "not_found"), 0.1, () => 0.99)).toBe(false);
 		expect(keepsTransaction(transaction(0.05, 200), 0.1, () => 0.05)).toBe(true);
 		expect(keepsTransaction(transaction(0.05, 200), 0.1, () => 0.5)).toBe(false);

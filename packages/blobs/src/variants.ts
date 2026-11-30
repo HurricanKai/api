@@ -12,8 +12,9 @@ export const VARIANTS = [
 
 export type Variant = (typeof VARIANTS)[number];
 
-export const isVariant = (value: string): value is Variant =>
-	(VARIANTS as readonly string[]).includes(value);
+export const isVariant = (value: string): value is Variant => {
+	return (VARIANTS as readonly string[]).includes(value);
+};
 
 export type Dimensions = {
 	width: number;
@@ -33,8 +34,9 @@ const RESIZABLE_MIME_TYPES = new Set<AllowedMimeType>([
 	"image/avif",
 ]);
 
-export const isResizableImage = (mimeType: string): boolean =>
-	RESIZABLE_MIME_TYPES.has(mimeType as AllowedMimeType);
+export const isResizableImage = (mimeType: string): boolean => {
+	return RESIZABLE_MIME_TYPES.has(mimeType as AllowedMimeType);
+};
 
 type Bounds = {
 	width: number;
@@ -47,11 +49,13 @@ const boundsFor = (variant: Exclude<Variant, "full">): Bounds => {
 	if (variant === "timeline") return { width: 1280, height: 1280, fit: "inside" };
 	if (variant === "avatar") return { width: 256, height: 256, fit: "cover" };
 	if (variant === "spaceBanner") return { width: 1500, height: 750, fit: "cover" };
+
 	return { width: 1500, height: 500, fit: "cover" };
 };
 
-const animatedFormatFor = (mimeType: string): "gif" | "webp" =>
-	mimeType === "image/gif" ? "gif" : "webp";
+const animatedFormatFor = (mimeType: string): "gif" | "webp" => {
+	return mimeType === "image/gif" ? "gif" : "webp";
+};
 
 export const renderVariant = async (
 	bytes: Uint8Array,
@@ -77,10 +81,12 @@ export const renderVariant = async (
 	if (animated) {
 		const outputFormat = animatedFormatFor(mimeType);
 		const outBytes = await pipeline.toFormat(outputFormat).toBuffer();
+
 		return { bytes: outBytes, mimeType: `image/${outputFormat}` };
 	}
 
 	const outBytes = await pipeline.toFormat("webp").toBuffer();
+
 	return { bytes: outBytes, mimeType: "image/webp" };
 };
 
@@ -89,7 +95,9 @@ export const dimensionsOf = async (bytes: Uint8Array): Promise<Dimensions | null
 		const metadata = await sharp(bytes).metadata();
 		const width = metadata.width;
 		const height = metadata.pageHeight ?? metadata.height;
+
 		if (!width || !height) return null;
+
 		return { width, height };
 	} catch {
 		return null;

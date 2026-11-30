@@ -59,6 +59,7 @@ describe("buildHeartbeat", () => {
 			users30d: "1k-10k",
 			voiceMinutes1d: "1k-10k",
 		});
+
 		expect(heartbeatSchema.parse(heartbeat)).toEqual(heartbeat);
 		expect(nodeMajor("22.18.0")).toBe("22");
 	});

@@ -38,6 +38,7 @@ const migrateBefore = async (target: Database): Promise<void> => {
 
 	if (target.dialect === "postgres") {
 		await migratePg(target.db as never, { migrationsFolder });
+
 		return;
 	}
 

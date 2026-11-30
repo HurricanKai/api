@@ -117,13 +117,17 @@ const messagePointer = (
 	space: string,
 	uri: string | undefined,
 	ref: SpaceRecordPointer | undefined,
-): SpaceRecordPointer | null => sameSpaceRecordPointer(space, COLLECTIONS.message, uri, ref);
+): SpaceRecordPointer | null => {
+	return sameSpaceRecordPointer(space, COLLECTIONS.message, uri, ref);
+};
 
-const messageUri = (space: string, pointer: SpaceRecordPointer): string | null =>
-	trySpaceRecordUri(space, pointer.did, COLLECTIONS.message, pointer.rkey);
+const messageUri = (space: string, pointer: SpaceRecordPointer): string | null => {
+	return trySpaceRecordUri(space, pointer.did, COLLECTIONS.message, pointer.rkey);
+};
 
 const pointerOf = (value: unknown): SpaceRecordPointer | undefined => {
 	const ref = value as Partial<SpaceRecordPointer> | null | undefined;
+
 	return typeof ref?.did === "string" && typeof ref.rkey === "string"
 		? { did: ref.did, rkey: ref.rkey }
 		: undefined;
@@ -135,8 +139,11 @@ const replyFields = (
 	parent: SpaceRecordPointer | undefined,
 ): { parent?: SpaceRecordPointer; parentUri?: string } => {
 	const pointer = messagePointer(space, parentUri, parent);
+
 	if (!pointer) return {};
+
 	const uri = messageUri(space, pointer);
+
 	return { parent: pointer, ...(uri ? { parentUri: uri } : {}) };
 };
 
@@ -242,12 +249,15 @@ const DEFAULT_IMPORT_RATE_LIMIT: RateLimit = { capacity: 100, refillPerSecond: 2
 export const generatePairingCode = (): string => {
 	const bytes = randomBytes(PAIRING_CODE_LENGTH);
 	let code = "";
+
 	for (const byte of bytes) code += PAIRING_ALPHABET[byte % PAIRING_ALPHABET.length];
+
 	return code;
 };
 
-export const normalisePairingCode = (code: string): string =>
-	code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+export const normalisePairingCode = (code: string): string => {
+	return code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+};
 
 class TokenBuckets {
 	private readonly buckets = new Map<string, { tokens: number; updatedAt: number }>();
@@ -256,12 +266,16 @@ class TokenBuckets {
 
 	take(key: string, now: number, cost = 1): boolean {
 		const bucket = this.buckets.get(key) ?? { tokens: this.limit.capacity, updatedAt: now };
+
 		const refilled = Math.min(
 			this.limit.capacity,
 			bucket.tokens + ((now - bucket.updatedAt) / 1000) * this.limit.refillPerSecond,
 		);
+
 		const allowed = refilled >= cost;
+
 		this.buckets.set(key, { tokens: allowed ? refilled - cost : refilled, updatedAt: now });
+
 		return allowed;
 	}
 }
@@ -273,16 +287,20 @@ class SerialQueues {
 		const previous = this.tails.get(key) ?? Promise.resolve();
 		const next = previous.then(task, task);
 		const settled = next.catch(() => undefined);
+
 		this.tails.set(key, settled);
+
 		void settled.then(() => {
 			if (this.tails.get(key) === settled) this.tails.delete(key);
 		});
+
 		return next;
 	}
 }
 
 const isMessageSpace = (space: string): boolean => {
 	const type = spaceTypeOf(space);
+
 	return type === SPACE_TYPES.channelText || type === SPACE_TYPES.channelThread;
 };
 
@@ -317,8 +335,10 @@ export class Bridges {
 		remote: RemoteSpace,
 	): Promise<{ code: string; expiresAt: string }> {
 		this.throttle(`pairing ${bridge}`);
+
 		const { db, tables } = this.deps;
 		const now = this.now();
+
 		const pending = await db
 			.select({ code: tables.bridgePairings.code })
 			.from(tables.bridgePairings)
@@ -329,6 +349,7 @@ export class Bridges {
 					gt(tables.bridgePairings.expiresAt, now.toISOString()),
 				),
 			);
+
 		if (pending.length >= (this.deps.maxPendingPairings ?? DEFAULT_MAX_PENDING_PAIRINGS)) {
 			throw new BridgeError("rateLimited", "the bridge has too many pairing codes waiting");
 		}
@@ -336,6 +357,7 @@ export class Bridges {
 		const ttl = this.deps.pairingTtlSeconds ?? DEFAULT_PAIRING_TTL_SECONDS;
 		const expiresAt = new Date(now.getTime() + ttl * 1000).toISOString();
 		const code = generatePairingCode();
+
 		await db.insert(tables.bridgePairings).values({
 			code,
 			bridge,
@@ -345,11 +367,13 @@ export class Bridges {
 			createdAt: now.toISOString(),
 			expiresAt,
 		});
+
 		return { code, expiresAt };
 	}
 
 	async pairing(code: string): Promise<BridgePairing> {
 		const { db, tables } = this.deps;
+
 		const [row] = await db
 			.select()
 			.from(tables.bridgePairings)
@@ -361,14 +385,17 @@ export class Bridges {
 				),
 			)
 			.limit(1);
+
 		if (!row) {
 			throw new BridgeError("pairingNotFound", "that pairing code does not exist or has expired");
 		}
+
 		return row;
 	}
 
 	async redeemPairing(community: string, admin: string, code: string): Promise<BridgeRegistration> {
 		await this.requireCommunity(community);
+
 		const pairing = await this.pairing(code);
 		const { db, tables } = this.deps;
 
@@ -381,6 +408,7 @@ export class Bridges {
 				and(eq(tables.bridgePairings.code, pairing.code), isNull(tables.bridgePairings.redeemedAt)),
 			)
 			.returning({ code: tables.bridgePairings.code });
+
 		if (claimed.length === 0) {
 			throw new BridgeError("pairingNotFound", "that pairing code was already used");
 		}
@@ -400,6 +428,7 @@ export class Bridges {
 				createdAt: this.now().toISOString(),
 			},
 		});
+
 		return this.registration({ community, registration: rkey });
 	}
 
@@ -434,6 +463,7 @@ export class Bridges {
 
 	async registration(key: RegistrationKey): Promise<BridgeRegistration> {
 		const { db, tables } = this.deps;
+
 		const [row] = await db
 			.select()
 			.from(tables.bridgeRegistrations)
@@ -444,18 +474,22 @@ export class Bridges {
 				),
 			)
 			.limit(1);
+
 		if (!row) {
 			throw new BridgeError(
 				"registrationNotFound",
 				"the community has no such bridge registration",
 			);
 		}
+
 		return row;
 	}
 
 	async listRegistrations(community: string): Promise<BridgeRegistration[]> {
 		await this.requireCommunity(community);
+
 		const { db, tables } = this.deps;
+
 		return db
 			.select()
 			.from(tables.bridgeRegistrations)
@@ -465,6 +499,7 @@ export class Bridges {
 
 	async registrationsHeldBy(bridge: string): Promise<BridgeRegistration[]> {
 		const { db, tables } = this.deps;
+
 		return db
 			.select()
 			.from(tables.bridgeRegistrations)
@@ -482,16 +517,20 @@ export class Bridges {
 		},
 	): Promise<BridgeRegistration> {
 		await this.requireCommunity(key.community);
+
 		const current = await this.registration(key);
+
 		if (changes.links) {
 			await this.requireChannels(
 				key.community,
 				changes.links.map((link) => link.channel),
 			);
 		}
+
 		if (changes.channels) await this.requireChannels(key.community, changes.channels);
 
 		const record = await this.currentRegistrationRecord(key);
+
 		await this.deps.writer.put(key.community, {
 			space: communitySpaces(key.community).configuration,
 			collection: COLLECTIONS.bridgeRegistration,
@@ -506,12 +545,14 @@ export class Bridges {
 				updatedAt: this.now().toISOString(),
 			},
 		});
+
 		return this.registration(key);
 	}
 
 	async revoke(key: RegistrationKey): Promise<void> {
 		await this.requireCommunity(key.community);
 		await this.registration(key);
+
 		await this.deps.writer.remove(key.community, {
 			space: communitySpaces(key.community).configuration,
 			collection: COLLECTIONS.bridgeRegistration,
@@ -521,43 +562,58 @@ export class Bridges {
 
 	async leave(bridge: string, key: RegistrationKey): Promise<BridgeRegistration> {
 		const registration = await this.held(bridge, key, "import");
+
 		await this.revoke(key);
+
 		return registration;
 	}
 
 	async replaceAvatar(bridge: string, input: AvatarReplacement): Promise<AvatarReplaced> {
 		const registration = await this.held(bridge, input);
 		const { db, tables } = this.deps;
+
 		const attributedHere = (bridged: unknown): boolean => {
 			const held = bridged as { registration?: unknown; remoteId?: unknown } | null | undefined;
+
 			return held?.registration === registration.id && held.remoteId === input.remoteId;
 		};
+
 		const replaced = (bridged: unknown): Record<string, unknown> | null => {
 			if (!attributedHere(bridged)) return null;
+
 			const { avatar, ...rest } = bridged as Record<string, unknown>;
+
 			if (JSON.stringify(avatar ?? null) === JSON.stringify(input.avatar ?? null)) return null;
+
 			return input.avatar ? { ...rest, avatar: input.avatar } : rest;
 		};
-		const rewrite = (space: string, collection: string, rkey: string) =>
-			this.queues.run(input.community, async () => {
+
+		const rewrite = (space: string, collection: string, rkey: string) => {
+			return this.queues.run(input.community, async () => {
 				const current = await this.deps.writer.currentRecord(
 					input.community,
 					space,
 					collection,
 					rkey,
 				);
+
 				const bridged = current ? replaced(current.bridged) : null;
+
 				if (!current || !bridged) return false;
+
 				await this.deps.writer.put(input.community, {
 					space,
 					collection,
 					rkey,
 					record: { ...current, bridged },
 				});
+
 				return true;
 			});
+		};
 
 		const messages: { space: string; rkey: string }[] = [];
+
 		const messageRows = await db
 			.select({
 				space: tables.messages.space,
@@ -571,14 +627,17 @@ export class Bridges {
 					eq(tables.messages.author, input.community),
 				),
 			);
+
 		for (const row of messageRows) {
 			if (!attributedHere(row.bridged)) continue;
+
 			if (await rewrite(row.space, COLLECTIONS.message, row.rkey)) {
 				messages.push({ space: row.space, rkey: row.rkey });
 			}
 		}
 
 		const threads: string[] = [];
+
 		const threadRows = await db
 			.select({ space: tables.threads.space })
 			.from(tables.threads)
@@ -588,15 +647,18 @@ export class Bridges {
 					eq(tables.threads.createdBy, input.community),
 				),
 			);
+
 		for (const row of threadRows) {
 			if (await rewrite(row.space, COLLECTIONS.thread, SELF)) threads.push(row.space);
 		}
+
 		return { messages, threads };
 	}
 
 	async listChannels(bridge: string, key: RegistrationKey): Promise<BridgeChannel[]> {
 		const registration = await this.held(bridge, key);
 		const { db, tables, loader } = this.deps;
+
 		const [rows, scopes, roles] = await Promise.all([
 			db
 				.select()
@@ -606,6 +668,7 @@ export class Bridges {
 			loader.categoryScopes(key.community),
 			loader.roles(key.community),
 		]);
+
 		const defaultRole = roles.find((role) => role.isDefault)?.rkey ?? null;
 		const channels: BridgeChannel[] = [];
 
@@ -636,6 +699,7 @@ export class Bridges {
 		if (channel && !parent) throw notLinked();
 
 		const { loader } = this.deps;
+
 		const [authz, state] = await Promise.all([
 			loader.authz(key.community, did),
 			parent ? loader.channel(parent) : null,
@@ -656,7 +720,9 @@ export class Bridges {
 	async remoteRooms(key: RegistrationKey): Promise<BridgeRemoteRoom[]> {
 		await this.requireCommunity(key.community);
 		await this.registration(key);
+
 		const { db, tables } = this.deps;
+
 		return db
 			.select()
 			.from(tables.bridgeRemoteRooms)
@@ -675,13 +741,16 @@ export class Bridges {
 		rooms: RemoteRoomInput[],
 	): Promise<void> {
 		await this.held(bridge, key);
+
 		const { db, tables } = this.deps;
 		const updatedAt = this.now().toISOString();
+
 		await db.transaction(async (tx) => {
 			const seen = new Set<string>();
 
 			for (const [position, room] of rooms.entries()) {
 				if (seen.has(room.id)) continue;
+
 				seen.add(room.id);
 
 				const row = {
@@ -730,6 +799,7 @@ export class Bridges {
 		mimeType: string,
 	): Promise<BlobRef> {
 		await this.writable(bridge, key);
+
 		return this.deps.writer.uploadBlob(key.community, bytes, mimeType);
 	}
 
@@ -737,14 +807,18 @@ export class Bridges {
 		const registration = await this.linked(bridge, input, input.channel);
 		const now = this.now().toISOString();
 		const createdAt = input.createdAt && input.createdAt < now ? input.createdAt : now;
+
 		const record: Record<string, unknown> = {
 			$type: COLLECTIONS.message,
 			text: input.text,
 			createdAt,
 			bridged: this.attribution(registration, input.author, input.remoteMessage),
 		};
+
 		if (input.facets?.length) record.facets = input.facets;
+
 		Object.assign(record, replyFields(input.channel, input.parentUri, input.parent));
+
 		if (input.attachments?.length) record.attachments = input.attachments;
 		if (input.forward) record.forward = input.forward;
 
@@ -754,6 +828,7 @@ export class Bridges {
 				collection: COLLECTIONS.message,
 				record,
 			});
+
 			return { rkey };
 		});
 	}
@@ -763,22 +838,30 @@ export class Bridges {
 		input: BridgedImportInput,
 	): Promise<{ remoteMessage: string; rkey: string }[]> {
 		const registration = await this.held(bridge, input, "import");
+
 		if (!registration.enabled) {
 			throw new BridgeError("disabled", "an admin has paused this registration");
 		}
+
 		const channel = await this.linkedChannelOf(registration, input.channel);
+
 		if (!channel) throw notLinked();
+
 		const request = registration.links.find((link) => link.channel === channel)?.backfill;
+
 		if (!request) {
 			throw new BridgeError(
 				"backfillNotRequested",
 				"no admin has asked for a history import on this channel",
 			);
 		}
+
 		const since = request.since ? Date.parse(request.since) : Number.NEGATIVE_INFINITY;
 		const until = Date.parse(request.requestedAt);
+
 		for (const message of input.messages) {
 			const sent = Date.parse(message.createdAt);
+
 			if (Number.isNaN(sent) || sent < since || sent > until) {
 				throw new BridgeError(
 					"outsideBackfillRange",
@@ -786,6 +869,7 @@ export class Bridges {
 				);
 			}
 		}
+
 		if (
 			!this.importBuckets.take(
 				`import ${input.community} ${input.registration}`,
@@ -798,6 +882,7 @@ export class Bridges {
 
 		return this.queues.run(input.community, async () => {
 			const results: { remoteMessage: string; rkey: string }[] = [];
+
 			for (const message of input.messages) {
 				const record: Record<string, unknown> = {
 					$type: COLLECTIONS.message,
@@ -808,18 +893,24 @@ export class Bridges {
 						imported: true,
 					},
 				};
+
 				if (message.facets?.length) record.facets = message.facets;
+
 				Object.assign(record, replyFields(input.channel, message.parentUri, message.parent));
+
 				if (message.attachments?.length) record.attachments = message.attachments;
 				if (message.forward) record.forward = message.forward;
+
 				const { rkey } = await this.deps.writer.put(input.community, {
 					space: input.channel,
 					collection: COLLECTIONS.message,
 					rkey: tidAt(message.createdAt, `${registration.id} ${message.remoteMessage}`),
 					record,
 				});
+
 				results.push({ remoteMessage: message.remoteMessage, rkey });
 			}
+
 			return results;
 		});
 	}
@@ -827,16 +918,20 @@ export class Bridges {
 	async reportBackfill(bridge: string, input: BackfillReportInput): Promise<void> {
 		const registration = await this.held(bridge, input);
 		const link = registration.links.find((entry) => entry.channel === input.channel);
+
 		if (!link) {
 			throw new BridgeError("channelNotLinked", "that channel is not linked to this registration");
 		}
+
 		if (link.backfill?.requestedAt !== input.requestedAt) {
 			throw new BridgeError(
 				"backfillNotRequested",
 				"that history import is not the one an admin asked for",
 			);
 		}
+
 		const { db, tables } = this.deps;
+
 		const row = {
 			community: input.community,
 			registration: input.registration,
@@ -849,6 +944,7 @@ export class Bridges {
 			reached: input.reached ?? null,
 			updatedAt: this.now().toISOString(),
 		};
+
 		await db
 			.insert(tables.bridgeBackfills)
 			.values(row)
@@ -864,6 +960,7 @@ export class Bridges {
 
 	async backfills(registration: BridgeRegistration): Promise<BridgeBackfill[]> {
 		const { db, tables } = this.deps;
+
 		const rows = await db
 			.select()
 			.from(tables.bridgeBackfills)
@@ -873,6 +970,7 @@ export class Bridges {
 					eq(tables.bridgeBackfills.registration, registration.id),
 				),
 			);
+
 		return rows.filter((row) =>
 			registration.links.some(
 				(link) => link.channel === row.channel && link.backfill?.requestedAt === row.requestedAt,
@@ -882,16 +980,20 @@ export class Bridges {
 
 	async editMessage(bridge: string, input: BridgedEditInput): Promise<void> {
 		await this.linked(bridge, input, input.channel);
+
 		await this.queues.run(input.community, async () => {
 			const current = await this.ownRecord(input, COLLECTIONS.message);
+
 			const record: Record<string, unknown> = {
 				...current,
 				$type: COLLECTIONS.message,
 				text: input.text,
 				updatedAt: this.now().toISOString(),
 			};
+
 			if (input.facets?.length) record.facets = input.facets;
 			else delete record.facets;
+
 			await this.deps.writer.put(input.community, {
 				space: input.channel,
 				collection: COLLECTIONS.message,
@@ -903,8 +1005,10 @@ export class Bridges {
 
 	async deleteMessage(bridge: string, input: BridgedRecordKey): Promise<void> {
 		await this.linked(bridge, input, input.channel);
+
 		await this.queues.run(input.community, async () => {
 			await this.ownRecord(input, COLLECTIONS.message);
+
 			await this.deps.writer.remove(input.community, {
 				space: input.channel,
 				collection: COLLECTIONS.message,
@@ -921,8 +1025,10 @@ export class Bridges {
 		const bridged = this.attribution(registration, input.author);
 		const target = messagePointer(input.channel, input.uri, input.target) ?? input.target;
 		const uri = messageUri(input.channel, target);
+
 		return this.queues.run(input.community, async () => {
 			const { db, tables } = this.deps;
+
 			const [existing] = await db
 				.select({ rkey: tables.reactions.rkey })
 				.from(tables.reactions)
@@ -937,6 +1043,7 @@ export class Bridges {
 					),
 				)
 				.limit(1);
+
 			if (existing) {
 				throw new BridgeError("alreadyReacted", "this person already reacted with that emoji");
 			}
@@ -952,6 +1059,7 @@ export class Bridges {
 					bridged,
 				},
 			});
+
 			return { rkey, target, ...(uri ? { uri } : {}) };
 		});
 	}
@@ -966,20 +1074,26 @@ export class Bridges {
 		author: { id: string; name: string };
 	}> {
 		await this.linked(bridge, input, input.channel);
+
 		return this.queues.run(input.community, async () => {
 			const current = await this.ownRecord(input, COLLECTIONS.reaction);
+
 			await this.deps.writer.remove(input.community, {
 				space: input.channel,
 				collection: COLLECTIONS.reaction,
 				rkey: input.rkey,
 			});
+
 			const bridged = current.bridged as { remoteId?: unknown; name?: unknown };
+
 			const target = messagePointer(
 				input.channel,
 				typeof current.uri === "string" ? current.uri : undefined,
 				pointerOf(current.target),
 			);
+
 			const uri = target ? messageUri(input.channel, target) : null;
+
 			return {
 				target: target ?? current.target,
 				...(uri ? { uri } : {}),
@@ -991,8 +1105,11 @@ export class Bridges {
 
 	async mayRead(bridge: string, space: string): Promise<boolean> {
 		const community = tryParseSpaceRef(space)?.authority;
+
 		if (!community) return false;
+
 		const { db, tables } = this.deps;
+
 		const rows = await db
 			.select()
 			.from(tables.bridgeRegistrations)
@@ -1002,22 +1119,32 @@ export class Bridges {
 					eq(tables.bridgeRegistrations.community, community),
 				),
 			);
+
 		for (const registration of rows) {
 			if (await this.linkedChannelOf(registration, space)) return true;
 		}
+
 		return false;
 	}
 
 	async linkedChannelOf(registration: BridgeRegistration, space: string): Promise<string | null> {
 		if (!registration.enabled) return null;
-		const linked = (channel: string) =>
-			registration.links.some((link) => link.channel === channel) ||
-			registration.channels.includes(channel);
+
+		const linked = (channel: string) => {
+			return (
+				registration.links.some((link) => link.channel === channel) ||
+				registration.channels.includes(channel)
+			);
+		};
+
 		if (linked(space)) return space;
 		if (spaceTypeOf(space) !== SPACE_TYPES.channelThread) return null;
+
 		const thread = await this.deps.loader.threadRow(space);
+
 		if (!thread || thread.community !== registration.community) return null;
 		if (thread.visibleToRoles.length > 0 || thread.visibleToMembers.length > 0) return null;
+
 		return linked(thread.channel) ? thread.channel : null;
 	}
 
@@ -1032,12 +1159,15 @@ export class Bridges {
 		anchor?: { did: string; rkey: string },
 	): Promise<BridgeRegistration> {
 		const registration = await this.writable(bridge, key);
+
 		if ((await this.linkedChannelOf(registration, channel)) !== channel) {
 			throw notLinked();
 		}
+
 		if (anchor && !(await this.messageExists(channel, anchor.did, anchor.rkey))) {
 			throw new BridgeError("messageNotFound", "the anchor message is not in that channel");
 		}
+
 		return registration;
 	}
 
@@ -1047,40 +1177,50 @@ export class Bridges {
 		thread: string,
 	): Promise<{ registration: BridgeRegistration; record: Record<string, unknown> }> {
 		const registration = await this.writable(bridge, key);
+
 		if (spaceTypeOf(thread) !== SPACE_TYPES.channelThread) {
 			throw new BridgeError("threadNotFound", "no thread exists in that space");
 		}
+
 		const record = await this.deps.writer.currentRecord(
 			key.community,
 			thread,
 			COLLECTIONS.thread,
 			SELF,
 		);
+
 		if (!record) throw new BridgeError("threadNotFound", "no thread exists in that space");
+
 		const bridged = record.bridged as { registration?: unknown } | undefined;
+
 		if (bridged?.registration !== key.registration) {
 			throw new BridgeError("notBridged", "that thread was not opened for this registration");
 		}
+
 		return { registration, record };
 	}
 
 	async hideable(bridge: string, input: BridgedHideInput): Promise<BridgeRegistration> {
 		const registration = await this.linked(bridge, input, input.channel);
+
 		if (!registration.mirrorModeration) {
 			throw new BridgeError(
 				"moderationMirrorOff",
 				"moderation mirroring is turned off for this registration",
 			);
 		}
+
 		if (input.subject.did === input.community) {
 			throw new BridgeError(
 				"notBridged",
 				"that message was written by the community, delete it with deleteMessage instead",
 			);
 		}
+
 		if (!(await this.messageExists(input.channel, input.subject.did, input.subject.rkey))) {
 			throw new BridgeError("recordNotFound", "no such message in that channel");
 		}
+
 		return registration;
 	}
 
@@ -1094,6 +1234,7 @@ export class Bridges {
 
 	private async messageExists(space: string, author: string, rkey: string): Promise<boolean> {
 		const { db, tables } = this.deps;
+
 		const [row] = await db
 			.select({ rkey: tables.messages.rkey })
 			.from(tables.messages)
@@ -1105,6 +1246,7 @@ export class Bridges {
 				),
 			)
 			.limit(1);
+
 		return row !== undefined;
 	}
 
@@ -1129,22 +1271,28 @@ export class Bridges {
 		budget: "live" | "import" = "live",
 	): Promise<BridgeRegistration> {
 		await this.requireCommunity(key.community);
+
 		const registration = await this.registration(key);
+
 		if (registration.bridge !== bridge) {
 			throw new BridgeError(
 				"forbidden",
 				"the caller is not the bridge this registration belongs to",
 			);
 		}
+
 		if (budget === "live") this.throttle(`registration ${key.community} ${key.registration}`);
+
 		return registration;
 	}
 
 	private async writable(bridge: string, key: RegistrationKey): Promise<BridgeRegistration> {
 		const registration = await this.held(bridge, key);
+
 		if (!registration.enabled) {
 			throw new BridgeError("disabled", "an admin has paused this registration");
 		}
+
 		return registration;
 	}
 
@@ -1154,7 +1302,9 @@ export class Bridges {
 		channel: string,
 	): Promise<BridgeRegistration> {
 		const registration = await this.writable(bridge, key);
+
 		if (!(await this.linkedChannelOf(registration, channel))) throw notLinked();
+
 		return registration;
 	}
 
@@ -1168,11 +1318,15 @@ export class Bridges {
 			collection,
 			input.rkey,
 		);
+
 		if (!current) throw new BridgeError("recordNotFound", "no such record in that channel");
+
 		const bridged = current.bridged as { registration?: unknown } | undefined;
+
 		if (bridged?.registration !== input.registration) {
 			throw new BridgeError("notBridged", "that record was not written for this registration");
 		}
+
 		return current;
 	}
 
@@ -1183,12 +1337,14 @@ export class Bridges {
 			COLLECTIONS.bridgeRegistration,
 			key.registration,
 		);
+
 		if (!record) {
 			throw new BridgeError(
 				"registrationNotFound",
 				"the community has no such bridge registration",
 			);
 		}
+
 		return record;
 	}
 
@@ -1198,6 +1354,7 @@ export class Bridges {
 		remoteSpace: string,
 	): Promise<void> {
 		const { db, tables } = this.deps;
+
 		const [existing] = await db
 			.select({ id: tables.bridgeRegistrations.id })
 			.from(tables.bridgeRegistrations)
@@ -1220,11 +1377,14 @@ export class Bridges {
 
 	private async requireChannels(community: string, channels: string[]): Promise<void> {
 		const { db, tables } = this.deps;
+
 		const rows = await db
 			.select({ space: tables.channels.space })
 			.from(tables.channels)
 			.where(eq(tables.channels.community, community));
+
 		const known = new Set(rows.map((row) => row.space));
+
 		for (const channel of channels) {
 			if (!known.has(channel) || !isMessageSpace(channel)) {
 				throw new BridgeError("channelNotFound", `the community has no text channel ${channel}`);

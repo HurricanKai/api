@@ -22,10 +22,12 @@ const startMain = async (
 	port = 0,
 ) => {
 	const seen: Seen[] = [];
+
 	const server = createServer((request, response) => {
 		const chunks: Buffer[] = [];
 
 		request.on("data", (chunk: Buffer) => chunks.push(chunk));
+
 		request.on("end", () => {
 			const body = Buffer.concat(chunks).toString("utf8");
 
@@ -68,6 +70,7 @@ const startSub = async (
 	extra: Pick<WriteProxyDeps, "bodyLimits" | "queueMaxBytes"> = {},
 ) => {
 	const modes: WriteMode[] = [];
+
 	const proxy = new WriteProxy({
 		nodeId: "eu-2",
 		secret: "s3cret",
@@ -79,6 +82,7 @@ const startSub = async (
 		probeMs: 20,
 		...extra,
 	});
+
 	const sub = createServer((request, response) => {
 		void proxy.handle(request, response);
 	});
@@ -118,6 +122,7 @@ const startSub = async (
 
 afterEach(async () => {
 	for (const proxy of proxies.splice(0)) proxy.stop();
+
 	await Promise.all(
 		servers.splice(0).map(
 			(server) =>
@@ -138,6 +143,7 @@ describe("WriteProxy", () => {
 
 		expect(answer).toEqual({ status: 200, body: { echoed: '{"text":"hi"}' } });
 		expect(main.seen[0]?.url).toBe("/xrpc/social.colibri.beta.channel.postMessage");
+
 		expect(main.seen[0]?.headers).toMatchObject({
 			authorization: "Bearer user-jwt",
 			[NODE_ID_HEADER]: "eu-2",
@@ -147,6 +153,7 @@ describe("WriteProxy", () => {
 
 	it("forwards a body the federation router already read", async () => {
 		const main = await startMain(ok);
+
 		const proxy = new WriteProxy({
 			nodeId: "eu-2",
 			secret: "s3cret",
@@ -155,6 +162,7 @@ describe("WriteProxy", () => {
 			log: { info: vi.fn(), warn: vi.fn() },
 			onMode: () => {},
 		});
+
 		const sub = createServer((request, response) => {
 			void bufferBody(request, 1_000).then(() => proxy.handle(request, response));
 		});
@@ -180,6 +188,7 @@ describe("WriteProxy", () => {
 			response.writeHead(400, { "content-type": "application/json" });
 			response.end(JSON.stringify({ error: "InvalidRequest", message: "nope" }));
 		});
+
 		const { write } = await startSub(main.url);
 
 		expect(await write("x.y.z", {})).toEqual({
@@ -223,10 +232,12 @@ describe("WriteProxy", () => {
 
 	it("follows a former main node to the current one", async () => {
 		const main = await startMain(ok);
+
 		const former = await startMain((_request, response) => {
 			response.writeHead(503, { "content-type": "application/json" });
 			response.end(JSON.stringify({ error: "NotMain", main: main.url }));
 		});
+
 		const { write } = await startSub(former.url);
 
 		expect((await write("a.b.c", { n: 1 })).status).toBe(200);
@@ -267,6 +278,7 @@ describe("WriteProxy", () => {
 			status: 502,
 			body: { error: "UpstreamFailure" },
 		});
+
 		expect(main.seen).toHaveLength(1);
 	});
 
@@ -278,15 +290,18 @@ describe("WriteProxy", () => {
 			status: 413,
 			body: { error: "PayloadTooLarge" },
 		});
+
 		expect(main.seen).toHaveLength(0);
 	});
 
 	it("forwards bodies up to a route's own limit", async () => {
 		const bytes = MAX_WRITE_BYTES + 1024 * 1024;
+
 		const main = await startMain((_request, response, body) => {
 			response.writeHead(200, { "content-type": "application/json" });
 			response.end(JSON.stringify({ size: Buffer.byteLength(body, "utf8") }));
 		});
+
 		const { upload } = await startSub(main.url, 2_000, {
 			bodyLimits: { "x.y.uploadBlob": bytes },
 		});
@@ -297,6 +312,7 @@ describe("WriteProxy", () => {
 
 	it("answers read-only when a held write would overflow the queue", async () => {
 		const port = await freePort();
+
 		const { upload, proxy } = await startSub(`http://127.0.0.1:${port}`, 2_000, {
 			queueMaxBytes: 1024,
 		});

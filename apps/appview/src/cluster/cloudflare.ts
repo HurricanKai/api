@@ -234,6 +234,7 @@ export const desiredOrigins = (
 			weight: 1,
 			header: { Host: [host] },
 		});
+
 		regions.set(node.region, origins);
 	}
 
@@ -397,6 +398,7 @@ export const createCloudflare = (options: CloudflareOptions): Cloudflare => {
 
 				options.log.info({ pool: name, origins: origins.length }, "cloudflare.poolCreated");
 				poolIds.set(region, created.id);
+
 				continue;
 			}
 
@@ -407,6 +409,7 @@ export const createCloudflare = (options: CloudflareOptions): Cloudflare => {
 					origins,
 					monitor,
 				});
+
 				options.log.info({ pool: name, origins: origins.length }, "cloudflare.poolUpdated");
 			}
 		}
@@ -414,6 +417,7 @@ export const createCloudflare = (options: CloudflareOptions): Cloudflare => {
 		const regions = [...poolIds.keys()].sort((a, b) =>
 			a === options.mainRegion ? -1 : b === options.mainRegion ? 1 : a.localeCompare(b),
 		);
+
 		const defaultPools = regions.flatMap((region) => poolIds.get(region) ?? []);
 		const fallback = defaultPools[0] ?? balancer.fallback_pool;
 		const regionPools = regionPoolsFor(poolIds, options.geo, options.mainRegion);
@@ -437,6 +441,7 @@ export const createCloudflare = (options: CloudflareOptions): Cloudflare => {
 				region_pools: regionPools,
 				steering_policy: "geo",
 			});
+
 			options.log.info(
 				{ loadBalancer: balancer.name, pools: regions.map(poolName) },
 				"cloudflare.loadBalancerUpdated",
@@ -466,6 +471,7 @@ export const createCloudflare = (options: CloudflareOptions): Cloudflare => {
 				},
 				ours,
 			);
+
 			options.log.info({ node, host, ip }, "cloudflare.recordSet");
 		},
 		putAlias: async (host, target) => {
@@ -481,6 +487,7 @@ export const createCloudflare = (options: CloudflareOptions): Cloudflare => {
 				},
 				(record) => (record.comment ?? "").startsWith(ALIAS_COMMENT_PREFIX),
 			);
+
 			options.log.info({ host, target }, "cloudflare.aliasSet");
 		},
 		removeNodeRecord: async (host) => {

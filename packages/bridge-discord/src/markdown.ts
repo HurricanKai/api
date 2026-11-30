@@ -53,8 +53,8 @@ const discordTimestamp = (id: string): string | null => {
 	return `<t:${reference.seconds}:${LETTER_BY_STYLE[reference.style]}>`;
 };
 
-export const discordToColibriMarkdown = (content: string, lookups: MentionLookups): string =>
-	content
+export const discordToColibriMarkdown = (content: string, lookups: MentionLookups): string => {
+	return content
 		.replace(/<@!?(\d+)>/g, (_, id: string) =>
 			referenceMarkdown(`@${lookups.user(id) ?? "unknown-user"}`, { kind: "user", id }),
 		)
@@ -67,6 +67,7 @@ export const discordToColibriMarkdown = (content: string, lookups: MentionLookup
 			timestampMarkdown(seconds, letter),
 		)
 		.replace(/<\/([\w -]+):\d+>/g, (_, command: string) => `/${command}`);
+};
 
 export const MAX_DISCORD_CONTENT = 2000;
 
@@ -74,9 +75,9 @@ const USER_REFERENCE = /\[[^\]]*\]\(bridge:user\/(\d+)\)/g;
 const ROOM_REFERENCE = /\[[^\]]*\]\(bridge:room\/(\d+)\)/g;
 const TIME_REFERENCE = /\[([^\]]*)\]\(bridge:time\/([^)\s]+)\)/g;
 
-export const mentionedUsers = (markdown: string): string[] => [
-	...new Set([...markdown.matchAll(USER_REFERENCE)].flatMap((match) => match[1] ?? [])),
-];
+export const mentionedUsers = (markdown: string): string[] => {
+	return [...new Set([...markdown.matchAll(USER_REFERENCE)].flatMap((match) => match[1] ?? []))];
+};
 
 const URL_LABELLED_LINK = /\[([^\]\s]+)\]\(([^)\s]+)\)/g;
 
@@ -86,6 +87,7 @@ export const colibriToDiscordMarkdown = (markdown: string): string => {
 		.replace(ROOM_REFERENCE, (_, id: string) => `<#${id}>`)
 		.replace(TIME_REFERENCE, (_, label: string, id: string) => discordTimestamp(id) ?? label)
 		.replace(URL_LABELLED_LINK, (link, label: string, url: string) => (label === url ? url : link));
+
 	return native.length <= MAX_DISCORD_CONTENT
 		? native
 		: `${native.slice(0, MAX_DISCORD_CONTENT - 3)}...`;
@@ -97,29 +99,35 @@ const FALLBACK_USERNAME = "Colibri user";
 
 const LOOKALIKES: Record<string, string> = { "@": "\uff20", "#": "\uff03", ":": "\uff1a" };
 
-const defuse = (value: string): string =>
-	value
+const defuse = (value: string): string => {
+	return value
 		.replace(RESERVED_NAME, (match) => `${match[0]}\u200b${match.slice(1)}`)
 		.replaceAll("```", "")
 		.replace(/[@#:]/g, (match) => LOOKALIKES[match] ?? match);
+};
 
 export const webhookUsername = (name: string, handle?: string): string => {
 	const suffix = handle ? ` (${defuse(`@${handle}`)})` : "";
 	const room = Math.max(MAX_USERNAME - suffix.length, 1);
 	const shown = defuse(name).trim().slice(0, room).trim() || FALLBACK_USERNAME.slice(0, room);
+
 	return `${shown}${suffix}`.slice(0, MAX_USERNAME);
 };
 
-export const replyPrefix = (jumpUrl: string): string => `-# Replying to ${jumpUrl}\n`;
+export const replyPrefix = (jumpUrl: string): string => {
+	return `-# Replying to ${jumpUrl}\n`;
+};
 
 export const forwardBlock = (markdown: string, jumpUrl?: string): string => {
 	const heading = jumpUrl ? `-# Forwarded from ${jumpUrl}` : "-# Forwarded";
+
 	const body = markdown.trim()
 		? markdown
 				.split("\n")
 				.map((line) => `> ${line}`)
 				.join("\n")
 		: "";
+
 	return body ? `${heading}\n${body}` : heading;
 };
 
@@ -128,6 +136,7 @@ const INLINE_GIF_PATH = /\.(gif|webp)$/i;
 export const isInlineGifUrl = (value: string): boolean => {
 	try {
 		const url = new URL(value);
+
 		return (
 			(url.protocol === "https:" || url.protocol === "http:") && INLINE_GIF_PATH.test(url.pathname)
 		);
@@ -140,9 +149,12 @@ const LONE_URL = /^(?:\[(\S+)\]\((\S+)\)|(\S+))$/;
 
 export const loneGifUrl = (markdown: string): string | undefined => {
 	const match = LONE_URL.exec(markdown.trim());
+
 	if (!match) return undefined;
+
 	const [, label, target, bare] = match;
 	const url = bare ?? (label === target ? target : undefined);
+
 	return url && isInlineGifUrl(url) ? url : undefined;
 };
 
@@ -162,16 +174,22 @@ export const inlineGifs = (
 	onUnresolved: (embed: GifvEmbed) => void = () => undefined,
 ): string => {
 	let out = content;
+
 	for (const embed of embeds) {
 		if (embed.data?.type !== "gifv" || !embed.url || !out.includes(embed.url)) continue;
+
 		const media = [embed.thumbnail, embed.image, embed.video]
 			.map((candidate) => candidate?.url)
 			.find((url): url is string => Boolean(url) && isInlineGifUrl(url as string));
+
 		if (!media) {
 			onUnresolved(embed);
+
 			continue;
 		}
+
 		out = out.replaceAll(embed.url, `[${media}](${media})`);
 	}
+
 	return out;
 };

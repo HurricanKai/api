@@ -15,14 +15,18 @@ export class NotificationPruner {
 		if (this.timer) return;
 
 		const { db, tables } = this.ctx.database;
-		const now = () => new Date().toISOString();
 
-		const run = () =>
-			void pruneNotifications({ db, tables, now })
+		const now = () => {
+			return new Date().toISOString();
+		};
+
+		const run = () => {
+			return void pruneNotifications({ db, tables, now })
 				.then((deleted) => {
 					if (deleted > 0) this.ctx.log.info({ deleted }, "notifications.pruned");
 				})
 				.catch((error: unknown) => this.ctx.log.warn({ err: error }, "notifications.pruneFailed"));
+		};
 
 		run();
 		this.timer = setInterval(run, this.intervalMs);

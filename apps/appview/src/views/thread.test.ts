@@ -27,8 +27,8 @@ let database: TestDatabase;
 let ctx: AppContext;
 let threads: ThreadViews;
 
-const authz = (): ActorAuthz =>
-	({
+const authz = (): ActorAuthz => {
+	return {
 		community: COMMUNITY,
 		actor: AUTHOR,
 		member: true,
@@ -36,7 +36,8 @@ const authz = (): ActorAuthz =>
 		isBanned: false,
 		roles: [],
 		overrides: [],
-	}) as unknown as ActorAuthz;
+	} as unknown as ActorAuthz;
+};
 
 const putMessage = async (rkey: string) => {
 	await database.db.insert(database.tables.messages).values({
@@ -123,10 +124,12 @@ afterEach(async () => {
 describe("ThreadViews anchor messages", () => {
 	it("types the anchor message so the union it sits in accepts it", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 		await putThread(rkey);
 
 		const row = await threads.row(THREAD);
+
 		const view = await threads.view(row!, authz(), AUTHOR, {
 			anchorMessages: true,
 		});
@@ -138,6 +141,7 @@ describe("ThreadViews anchor messages", () => {
 		await putThread(nextTid());
 
 		const row = await threads.row(THREAD);
+
 		const view = await threads.view(row!, authz(), AUTHOR, {
 			anchorMessages: true,
 		});
@@ -148,6 +152,7 @@ describe("ThreadViews anchor messages", () => {
 
 	it("leaves the anchor message out unless it is asked for", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 		await putThread(rkey);
 
@@ -161,15 +166,17 @@ describe("ThreadViews anchor messages", () => {
 describe("ThreadViews close and lock state", () => {
 	const OPENER = "did:plc:7fkdlwjqmzcuvvpjbztkoooo";
 
-	const member = (actor: string): ActorAuthz => ({
-		community: COMMUNITY,
-		actor,
-		member: { did: actor, roles: [], joinedAt: NOW, nickname: null },
-		isOwner: false,
-		isBanned: false,
-		roles: [],
-		baseline: BASELINE_PERMISSIONS,
-	});
+	const member = (actor: string): ActorAuthz => {
+		return {
+			community: COMMUNITY,
+			actor,
+			member: { did: actor, roles: [], joinedAt: NOW, nickname: null },
+			isOwner: false,
+			isBanned: false,
+			roles: [],
+			baseline: BASELINE_PERMISSIONS,
+		};
+	};
 
 	const putOpenedThread = async (values: { closedAt?: string; locked?: boolean } = {}) => {
 		await database.db.insert(database.tables.threads).values({
@@ -247,6 +254,7 @@ describe("ThreadViews close and lock state", () => {
 			.update(database.tables.channels)
 			.set({ ownerOnly: true })
 			.where(eq(database.tables.channels.space, SPACE));
+
 		await putOpenedThread();
 
 		const view = await threads.view((await threads.row(THREAD))!, member(OPENER), OPENER);
@@ -261,10 +269,12 @@ describe("ThreadViews close and lock state", () => {
 			name: "announcements",
 			ownerOnly: true,
 		});
+
 		await database.db
 			.update(database.tables.channels)
 			.set({ category: "3lkcategory0000" })
 			.where(eq(database.tables.channels.space, SPACE));
+
 		await putOpenedThread();
 
 		const view = await threads.view((await threads.row(THREAD))!, member(OPENER), OPENER);
@@ -317,27 +327,35 @@ describe("ThreadViews members", () => {
 		});
 	};
 
-	const mention = (did: string) => ({
-		index: { byteStart: 0, byteEnd: 1 },
-		features: [{ $type: "social.colibri.beta.richtext.facet#mention", did }],
-	});
+	const mention = (did: string) => {
+		return {
+			index: { byteStart: 0, byteEnd: 1 },
+			features: [{ $type: "social.colibri.beta.richtext.facet#mention", did }],
+		};
+	};
 
-	const roleMention = (role: string) => ({
-		index: { byteStart: 0, byteEnd: 1 },
-		features: [{ $type: "social.colibri.beta.richtext.facet#role", role }],
-	});
+	const roleMention = (role: string) => {
+		return {
+			index: { byteStart: 0, byteEnd: 1 },
+			features: [{ $type: "social.colibri.beta.richtext.facet#role", role }],
+		};
+	};
 
 	beforeEach(async () => {
 		for (const did of [AUTHOR, POSTER, PINGED, FOLLOWER, BYSTANDER]) await putMember(did);
+
 		await putMember(ROLE_HOLDER, [ROLE]);
 	});
 
 	it("lists the anchor author, posters, mentions, role mentions and followers", async () => {
 		await putRole(true);
+
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 		await putThread(rkey);
 		await postInThread(POSTER, [mention(PINGED), roleMention(ROLE), mention(OUTSIDER)]);
+
 		await database.db
 			.insert(database.tables.threadFollows)
 			.values({ space: THREAD, did: FOLLOWER, createdAt: NOW });
@@ -350,9 +368,11 @@ describe("ThreadViews members", () => {
 	it("leaves out members who left the thread unless they follow it", async () => {
 		await putThread();
 		await postInThread(POSTER, [mention(PINGED)]);
+
 		await database.db
 			.insert(database.tables.threadFollows)
 			.values({ space: THREAD, did: FOLLOWER, createdAt: NOW });
+
 		await database.db.insert(database.tables.leftThreads).values([
 			{ did: POSTER, space: THREAD, leftAt: NOW },
 			{ did: PINGED, space: THREAD, leftAt: NOW },
@@ -399,15 +419,17 @@ describe("ThreadViews last message", () => {
 	const READER = "did:plc:7fkdlwjqmzcuvvpjbztkrrrr";
 	const LABELER = "did:plc:7fkdlwjqmzcuvvpjbztkllll";
 
-	const reader = (): ActorAuthz => ({
-		community: COMMUNITY,
-		actor: READER,
-		member: { did: READER, roles: [], joinedAt: NOW, nickname: null },
-		isOwner: false,
-		isBanned: false,
-		roles: [],
-		baseline: BASELINE_PERMISSIONS,
-	});
+	const reader = (): ActorAuthz => {
+		return {
+			community: COMMUNITY,
+			actor: READER,
+			member: { did: READER, roles: [], joinedAt: NOW, nickname: null },
+			isOwner: false,
+			isBanned: false,
+			roles: [],
+			baseline: BASELINE_PERMISSIONS,
+		};
+	};
 
 	const postInThread = async (
 		rkey: string,
@@ -437,21 +459,26 @@ describe("ThreadViews last message", () => {
 
 	const asThreadView = (body: unknown): void => {
 		const result = social.colibri.beta.thread.defs.threadView.safeValidate(body);
+
 		if (!result.success) throw new Error(result.reason.message);
 	};
 
-	const lastMessage = async () =>
-		(await threads.view((await threads.row(THREAD))!, reader(), READER))?.lastMessage;
+	const lastMessage = async () => {
+		return (await threads.view((await threads.row(THREAD))!, reader(), READER))?.lastMessage;
+	};
 
 	it("summarizes the latest message in the thread", async () => {
 		await putThread();
 		await postInThread(nextTid(), { text: "older" });
+
 		const latest = nextTid();
+
 		await postInThread(latest, { text: "newest", createdAt: "2026-08-24T00:00:00.000Z" });
 
 		const view = await threads.view((await threads.row(THREAD))!, reader(), READER);
 
 		asThreadView(view);
+
 		expect(view?.lastMessage).toEqual({
 			channel: THREAD,
 			rkey: latest,
@@ -465,6 +492,7 @@ describe("ThreadViews last message", () => {
 
 	it("carries the remote author's profile when the latest message is bridged", async () => {
 		await putThread();
+
 		await postInThread(nextTid(), {
 			author: COMMUNITY,
 			bridged: {
@@ -479,6 +507,7 @@ describe("ThreadViews last message", () => {
 
 		asThreadView(view);
 		expect(view?.lastMessage?.author).toBe(COMMUNITY);
+
 		expect(view?.lastMessage?.authorProfile).toMatchObject({
 			did: COMMUNITY,
 			displayName: "Alice Elsewhere",
@@ -497,14 +526,18 @@ describe("ThreadViews last message", () => {
 
 	it("skips a withheld message", async () => {
 		await putThread();
+
 		await database.db
 			.update(database.tables.communities)
 			.set({ labelers: [LABELER] })
 			.where(eq(database.tables.communities.did, COMMUNITY));
+
 		const visible = nextTid();
 		const hidden = nextTid();
+
 		await postInThread(visible);
 		await postInThread(hidden);
+
 		await database.db.insert(database.tables.labels).values({
 			space: THREAD,
 			src: LABELER,
@@ -522,10 +555,12 @@ describe("ThreadViews last message", () => {
 
 	it("drops custom emoji the community's policy disallows", async () => {
 		await putThread();
+
 		await database.db
 			.update(database.tables.communities)
 			.set({ customEmoji: "none" })
 			.where(eq(database.tables.communities.did, COMMUNITY));
+
 		await postInThread(nextTid(), {
 			text: ":kek:",
 			facets: [

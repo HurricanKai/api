@@ -26,8 +26,9 @@ export type PushDelivery = {
 
 export type ReadCursorMove = { channel: string; cursor: string };
 
-export const markReadUrl = (publicUrl: string): string =>
-	new URL(`/xrpc/${MARK_READ_NSID}`, publicUrl).toString();
+export const markReadUrl = (publicUrl: string): string => {
+	return new URL(`/xrpc/${MARK_READ_NSID}`, publicUrl).toString();
+};
 
 const deliveries = new WeakMap<object, PushDelivery>();
 
@@ -55,6 +56,7 @@ export const measuredSenders = (senders: Senders): Senders => {
 								outcome: "failed",
 								type: payload.type,
 							});
+
 							span.setStatus({ code: SpanStatusCode.ERROR });
 
 							throw error;
@@ -70,6 +72,7 @@ export const measuredSenders = (senders: Senders): Senders => {
 const createPushDelivery = (ctx: AppContext): PushDelivery => {
 	const enabled = ctx.config.pushProviders.length > 0;
 	const senders: Senders = enabled ? measuredSenders(createSenders(ctx.config.notifications)) : {};
+
 	const options: DeliveryOptions = ctx.config.PUSH_ACTION_SECRET
 		? {
 				readAction: {
@@ -78,7 +81,9 @@ const createPushDelivery = (ctx: AppContext): PushDelivery => {
 				},
 			}
 		: {};
+
 	const deps = notificationDeps(ctx);
+
 	const fanout: ReadFanout = createReadFanout({
 		deliver: async (did, target) => {
 			await deliverRead(deps, senders, did, target);
@@ -88,9 +93,11 @@ const createPushDelivery = (ctx: AppContext): PushDelivery => {
 
 	const readMoved: PushDelivery["readMoved"] = (did, community, cursors) => {
 		if (!enabled || cursors.length === 0) return;
+
 		void Promise.all(
 			cursors.map(async ({ channel, cursor }) => {
 				const target = await resolveReadTarget(deps, community, channel);
+
 				if (target) fanout.schedule(did, { ...target, through: cursor });
 			}),
 		).catch((error: unknown) => ctx.log.warn({ error }, "push.readFanoutFailed"));
@@ -101,8 +108,12 @@ const createPushDelivery = (ctx: AppContext): PushDelivery => {
 
 export const pushDelivery = (ctx: AppContext): PushDelivery => {
 	const existing = deliveries.get(ctx);
+
 	if (existing) return existing;
+
 	const created = createPushDelivery(ctx);
+
 	deliveries.set(ctx, created);
+
 	return created;
 };

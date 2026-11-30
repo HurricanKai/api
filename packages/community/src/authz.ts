@@ -83,25 +83,33 @@ export const BASELINE_PERMISSIONS: readonly Permission[] = [
 
 export const OWNER_POSITION = Number.POSITIVE_INFINITY;
 
-export const isMember = (authz: ActorAuthz): boolean => authz.member !== null;
+export const isMember = (authz: ActorAuthz): boolean => {
+	return authz.member !== null;
+};
 
-export const holdsOwnerRole = (authz: ActorAuthz): boolean =>
-	authz.roles.some((role) => role.protected);
+export const holdsOwnerRole = (authz: ActorAuthz): boolean => {
+	return authz.roles.some((role) => role.protected);
+};
 
-export const isAdmin = (authz: ActorAuthz): boolean => authz.isOwner || holdsOwnerRole(authz);
+export const isAdmin = (authz: ActorAuthz): boolean => {
+	return authz.isOwner || holdsOwnerRole(authz);
+};
 
 export const highestPosition = (authz: ActorAuthz): number | null => {
 	if (authz.isOwner) return OWNER_POSITION;
 	if (authz.roles.length === 0) return null;
+
 	return Math.max(...authz.roles.map((role) => role.position));
 };
 
-const holdsAny = (authz: ActorAuthz, roles: string[]): boolean =>
-	authz.roles.some((role) => roles.includes(role.rkey));
+const holdsAny = (authz: ActorAuthz, roles: string[]): boolean => {
+	return authz.roles.some((role) => roles.includes(role.rkey));
+};
 
 const byRank = (roles: readonly RoleState[]) => {
 	return [...roles].sort((left, right) => {
 		if (left.isDefault !== right.isDefault) return left.isDefault ? 1 : -1;
+
 		return right.position - left.position;
 	});
 };
@@ -109,6 +117,7 @@ const byRank = (roles: readonly RoleState[]) => {
 const answerOf = (override: PermissionOverride, permission: string): Answer => {
 	if (override.deny.includes(permission)) return "deny";
 	if (override.allow.includes(permission)) return "allow";
+
 	return null;
 };
 
@@ -119,11 +128,13 @@ const overrideAnswer = (
 ): Answer => {
 	const own = overrides.find((override) => override.member === authz.actor);
 	const personal = own ? answerOf(own, permission) : null;
+
 	if (personal) return personal;
 
 	for (const role of byRank(authz.roles)) {
 		const override = overrides.find((entry) => entry.role === role.rkey);
 		const answer = override ? answerOf(override, permission) : null;
+
 		if (answer) return answer;
 	}
 
@@ -149,6 +160,7 @@ const legacyAudienceAnswer = (
 ): Answer => {
 	if (permission === "channel.view") {
 		if (!restrictsReading(scope)) return null;
+
 		return listed(authz, scope.visibleToRoles, scope.visibleToMembers) ? "allow" : "deny";
 	}
 
@@ -190,6 +202,7 @@ const scopeAnswer = (
 const resolveInChannel = (authz: ActorAuthz, permission: string, channel: ChannelState): Answer => {
 	const posting = legacyPostingKeys(channel);
 	const own = scopeAnswer(authz, channel, permission, posting, channel.skey);
+
 	if (own) return own;
 	if (!channel.category) return null;
 
@@ -198,11 +211,13 @@ const resolveInChannel = (authz: ActorAuthz, permission: string, channel: Channe
 
 const holdsBase = (authz: ActorAuthz, permission: string): boolean => {
 	if (authz.roles.some((role) => role.permissions.includes(permission))) return true;
+
 	return isMember(authz) && (authz.baseline?.includes(permission) ?? false);
 };
 
 const allowedIn = (authz: ActorAuthz, permission: string, channel: ChannelState): boolean => {
 	const answer = resolveInChannel(authz, permission, channel);
+
 	if (answer) return answer === "allow";
 
 	return holdsBase(authz, permission);
@@ -235,6 +250,7 @@ export const effectivePermissions = (
 ): Permission[] => {
 	if (authz.isOwner) return [...PERMISSIONS];
 	if (!authz.isBanned && holdsOwnerRole(authz)) return [...PERMISSIONS];
+
 	return PERMISSIONS.filter((permission) => has(authz, permission, channel));
 };
 
@@ -279,19 +295,25 @@ export const voicePermissionKeys = (capabilities: VoiceCapabilities): Permission
 export const outranks = (actor: ActorAuthz, target: ActorAuthz): boolean => {
 	if (actor.isOwner) return true;
 	if (target.isOwner) return false;
+
 	const mine = highestPosition(actor);
+
 	if (mine === null) return false;
+
 	const theirs = highestPosition(target);
+
 	return theirs === null || mine > theirs;
 };
 
 export const outranksPosition = (authz: ActorAuthz, position: number): boolean => {
 	const mine = highestPosition(authz);
+
 	return mine !== null && mine > position;
 };
 
-const restrictsReading = (scope: ScopeState): boolean =>
-	scope.visibleToRoles.length > 0 || scope.visibleToMembers.length > 0;
+const restrictsReading = (scope: ScopeState): boolean => {
+	return scope.visibleToRoles.length > 0 || scope.visibleToMembers.length > 0;
+};
 
 const defaultRoleViewAnswer = (scope: ScopeState, defaultRole: string | null): Answer => {
 	if (!scope.overrides) return restrictsReading(scope) ? "deny" : null;
@@ -302,22 +324,25 @@ const defaultRoleViewAnswer = (scope: ScopeState, defaultRole: string | null): A
 	return override ? answerOf(override, "channel.view") : null;
 };
 
-export const isPrivateScope = (scope: ScopeState, defaultRole: string | null = null): boolean =>
-	defaultRoleViewAnswer(scope, defaultRole) === "deny";
+export const isPrivateScope = (scope: ScopeState, defaultRole: string | null = null): boolean => {
+	return defaultRoleViewAnswer(scope, defaultRole) === "deny";
+};
 
 export const isPrivateChannel = (
 	channel: ChannelState,
 	defaultRole: string | null = null,
 ): boolean => {
 	const own = defaultRoleViewAnswer(channel, defaultRole);
+
 	if (own) return own === "deny";
 	if (!channel.category) return false;
 
 	return isPrivateScope(channel.category, defaultRole);
 };
 
-export const canRead = (authz: ActorAuthz, channel: ChannelState): boolean =>
-	has(authz, "channel.view", channel);
+export const canRead = (authz: ActorAuthz, channel: ChannelState): boolean => {
+	return has(authz, "channel.view", channel);
+};
 
 export const canPost = (authz: ActorAuthz, channel: ChannelState): boolean => {
 	if (!has(authz, "message.send", channel)) return false;
@@ -326,8 +351,9 @@ export const canPost = (authz: ActorAuthz, channel: ChannelState): boolean => {
 	return has(authz, "voice.chat", channel);
 };
 
-export const canConnect = (authz: ActorAuthz, channel: ChannelState): boolean =>
-	has(authz, "voice.connect", channel);
+export const canConnect = (authz: ActorAuthz, channel: ChannelState): boolean => {
+	return has(authz, "voice.connect", channel);
+};
 
 export const canReact = (authz: ActorAuthz, channel: ChannelState): boolean => {
 	if (!has(authz, "message.react", channel)) return false;
@@ -336,8 +362,9 @@ export const canReact = (authz: ActorAuthz, channel: ChannelState): boolean => {
 	return has(authz, "voice.chat", channel);
 };
 
-export const isPrivateThread = (thread: ThreadState): boolean =>
-	thread.visibleToRoles.length > 0 || thread.visibleToMembers.length > 0;
+export const isPrivateThread = (thread: ThreadState): boolean => {
+	return thread.visibleToRoles.length > 0 || thread.visibleToMembers.length > 0;
+};
 
 export const canReadThread = (
 	authz: ActorAuthz,
@@ -349,67 +376,88 @@ export const canReadThread = (
 	if (isAdmin(authz)) return true;
 	if (!isPrivateThread(thread)) return true;
 	if (thread.visibleToMembers.includes(authz.actor)) return true;
+
 	return holdsAny(authz, thread.visibleToRoles);
 };
 
-export const canManageThread = (authz: ActorAuthz, channel?: ChannelState | null): boolean =>
-	has(authz, "thread.manage", channel);
+export const canManageThread = (authz: ActorAuthz, channel?: ChannelState | null): boolean => {
+	return has(authz, "thread.manage", channel);
+};
 
 export const canPostInThread = (
 	authz: ActorAuthz,
 	channel: ChannelState,
 	thread: ThreadState,
-): boolean =>
-	canReadThread(authz, channel, thread) &&
-	canPost(authz, channel) &&
-	(!thread.locked || canManageThread(authz, channel));
+): boolean => {
+	return (
+		canReadThread(authz, channel, thread) &&
+		canPost(authz, channel) &&
+		(!thread.locked || canManageThread(authz, channel))
+	);
+};
 
 export const canReactInThread = (
 	authz: ActorAuthz,
 	channel: ChannelState,
 	thread: ThreadState,
-): boolean =>
-	canReadThread(authz, channel, thread) &&
-	canReact(authz, channel) &&
-	(!thread.locked || canManageThread(authz, channel));
+): boolean => {
+	return (
+		canReadThread(authz, channel, thread) &&
+		canReact(authz, channel) &&
+		(!thread.locked || canManageThread(authz, channel))
+	);
+};
 
 export const isThreadOpener = (
 	authz: ActorAuthz,
 	channel: ChannelState,
 	thread: ThreadState,
-): boolean =>
-	thread.createdBy === authz.actor &&
-	isMember(authz) &&
-	!authz.isBanned &&
-	canReadThread(authz, channel, thread);
+): boolean => {
+	return (
+		thread.createdBy === authz.actor &&
+		isMember(authz) &&
+		!authz.isBanned &&
+		canReadThread(authz, channel, thread)
+	);
+};
 
 export const canRenameThread = (
 	authz: ActorAuthz,
 	channel: ChannelState,
 	thread: ThreadState,
-): boolean => canManageThread(authz, channel) || isThreadOpener(authz, channel, thread);
+): boolean => {
+	return canManageThread(authz, channel) || isThreadOpener(authz, channel, thread);
+};
 
 export const canDeleteThread = (
 	authz: ActorAuthz,
 	channel: ChannelState,
 	thread: ThreadState,
-): boolean => canManageThread(authz, channel) || isThreadOpener(authz, channel, thread);
+): boolean => {
+	return canManageThread(authz, channel) || isThreadOpener(authz, channel, thread);
+};
 
 export const canCloseThread = (
 	authz: ActorAuthz,
 	channel: ChannelState,
 	thread: ThreadState,
-): boolean =>
-	canManageThread(authz, channel) || (!thread.locked && isThreadOpener(authz, channel, thread));
+): boolean => {
+	return (
+		canManageThread(authz, channel) || (!thread.locked && isThreadOpener(authz, channel, thread))
+	);
+};
 
-export const canLockThread = (authz: ActorAuthz, channel?: ChannelState | null): boolean =>
-	canManageThread(authz, channel);
+export const canLockThread = (authz: ActorAuthz, channel?: ChannelState | null): boolean => {
+	return canManageThread(authz, channel);
+};
 
-export const anonymousAuthz = (actor: string, community: string): ActorAuthz => ({
-	actor,
-	community,
-	isOwner: false,
-	isBanned: false,
-	member: null,
-	roles: [],
-});
+export const anonymousAuthz = (actor: string, community: string): ActorAuthz => {
+	return {
+		actor,
+		community,
+		isOwner: false,
+		isBanned: false,
+		member: null,
+		roles: [],
+	};
+};

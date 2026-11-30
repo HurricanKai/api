@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createTtlCache, normalizeUrlCacheKey } from "./cache.js";
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) => {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+};
 
 describe("createTtlCache", () => {
 	it("round-trips a stored value", () => {
 		const cache = createTtlCache<{ title: string }>();
+
 		expect(cache.get("a")).toBeUndefined();
 		cache.set("a", { title: "hello" });
 		expect(cache.get("a")).toEqual({ title: "hello" });
@@ -13,6 +16,7 @@ describe("createTtlCache", () => {
 
 	it("expires an entry once its ttl has elapsed", async () => {
 		const cache = createTtlCache<{ n: number }>({ ttlMs: 20 });
+
 		cache.set("a", { n: 1 });
 		expect(cache.get("a")).toEqual({ n: 1 });
 
@@ -22,6 +26,7 @@ describe("createTtlCache", () => {
 
 	it("evicts the least recently used entry once over capacity", () => {
 		const cache = createTtlCache<{ n: number }>({ maxEntries: 2 });
+
 		cache.set("a", { n: 1 });
 		cache.set("b", { n: 2 });
 
@@ -36,6 +41,7 @@ describe("createTtlCache", () => {
 
 	it("supports explicit delete and clear", () => {
 		const cache = createTtlCache<{ n: number }>();
+
 		cache.set("a", { n: 1 });
 		cache.set("b", { n: 2 });
 

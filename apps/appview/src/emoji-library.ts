@@ -24,10 +24,14 @@ export const followKindOf = (
 	registry: EmojiRegistry = emojiRegistry,
 ): FollowKind | undefined => {
 	const parsed = parseEmojiUri(uri);
+
 	if (!parsed) return undefined;
+
 	const owned = registry.forCollection(parsed.collection);
+
 	if (owned?.kind === "item") return "emoji";
 	if (owned?.kind === "pack") return "pack";
+
 	return undefined;
 };
 
@@ -38,11 +42,14 @@ const communityPicture = (
 	viewer: string,
 ): string | undefined => {
 	if (!cid) return undefined;
+
 	const url = new URL("/xrpc/social.colibri.beta.blob.get", ctx.config.PUBLIC_URL);
+
 	url.searchParams.set("did", did);
 	url.searchParams.set("cid", cid);
 	url.searchParams.set("space", communitySpaces(did).profile);
 	url.searchParams.set("variant", "avatar");
+
 	return signBlobUrl(ctx.config.SIGNING_KEY, url.toString(), viewer, Math.floor(Date.now() / 1000));
 };
 
@@ -52,14 +59,19 @@ const loadOwners = async (
 	viewer: string,
 ): Promise<Map<string, EmojiOwner>> => {
 	const out = new Map<string, EmojiOwner>();
+
 	if (dids.length === 0) return out;
+
 	const table = ctx.database.tables.communities;
+
 	const communities = await ctx.database.db
 		.select()
 		.from(table)
 		.where(inArray(table.did, [...dids]));
+
 	for (const row of communities) {
 		const avatar = communityPicture(ctx, row.did, row.pictureCid, viewer);
+
 		out.set(row.did, {
 			did: row.did,
 			kind: "community",
@@ -68,11 +80,16 @@ const loadOwners = async (
 			...(avatar ? { avatar } : {}),
 		} as EmojiOwner);
 	}
+
 	const users = dids.filter((did) => !out.has(did));
+
 	if (users.length === 0) return out;
+
 	const profiles = await new ActorViews(ctx).hydrate(users).catch(() => new Map());
+
 	for (const did of users) {
 		const profile = profiles.get(did);
+
 		out.set(did, {
 			did,
 			kind: "user",
@@ -81,6 +98,7 @@ const loadOwners = async (
 			...(profile?.avatar ? { avatar: profile.avatar } : {}),
 		} as EmojiOwner);
 	}
+
 	return out;
 };
 
@@ -90,11 +108,14 @@ const reachable = async (
 	registry: EmojiRegistry,
 ): Promise<boolean> => {
 	if (await isEmojiTracked(ctx, owner)) return true;
+
 	try {
 		await ensureEmojiTracked(ctx, owner, registry);
+
 		return true;
 	} catch (error) {
 		ctx.log.debug({ err: error, owner }, "emoji.ownerUnreachable");
+
 		return false;
 	}
 };
@@ -112,22 +133,31 @@ const resolveFollow = (
 		owner,
 		createdAt: row.createdAt,
 	};
+
 	if (!catalog) return { ...base, state: "unreachable", emojis: [] } as FollowView;
+
 	if (kind === "emoji") {
 		const emoji = catalog.emojis.find((entry) => entry.uri === row.subject);
+
 		return (
 			emoji
 				? { ...base, state: "available", emojis: [emoji] }
 				: { ...base, state: "missing", emojis: [] }
 		) as FollowView;
 	}
+
 	const pack = catalog.packs.find((entry) => entry.uri === row.subject);
+
 	if (!pack) return { ...base, state: "missing", emojis: [] } as FollowView;
+
 	const byUri = new Map(catalog.emojis.map((emoji) => [emoji.uri, emoji]));
+
 	const emojis = pack.emojis.flatMap((uri) => {
 		const emoji = byUri.get(uri);
+
 		return emoji ? [emoji] : [];
 	});
+
 	return { ...base, state: "available", pack, emojis } as FollowView;
 };
 
@@ -137,6 +167,7 @@ export const loadLibrary = async (
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<LibraryView> => {
 	const table = ctx.database.tables.emojiFollows;
+
 	const [own, rows] = await Promise.all([
 		loadCatalog(ctx, did, registry),
 		ctx.database.db
@@ -148,9 +179,12 @@ export const loadLibrary = async (
 
 	const followed = rows.flatMap((row) => {
 		const kind = followKindOf(row.subject, registry);
+
 		return kind ? [{ row, kind }] : [];
 	});
+
 	const ownerDids = [...new Set(followed.map(({ row }) => row.subjectOwner))];
+
 	const [owners, catalogs] = await Promise.all([
 		loadOwners(ctx, ownerDids, did),
 		Promise.all(
@@ -170,13 +204,16 @@ export const loadLibrary = async (
 			catalogs.get(row.subjectOwner),
 		),
 	);
+
 	return { own, follows } as LibraryView;
 };
 
-export const emojiLibraryEvent = (library: LibraryView) => ({
-	$type: "social.colibri.beta.sync.defs#emojiLibraryEvent",
-	library,
-});
+export const emojiLibraryEvent = (library: LibraryView) => {
+	return {
+		$type: "social.colibri.beta.sync.defs#emojiLibraryEvent",
+		library,
+	};
+};
 
 export const announceLibrary = async (
 	ctx: AppContext,
@@ -184,16 +221,20 @@ export const announceLibrary = async (
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<LibraryView> => {
 	const library = await loadLibrary(ctx, did, registry);
+
 	ctx.announce.toUser(did, emojiLibraryEvent(library));
+
 	return library;
 };
 
 export const followersOf = async (ctx: AppContext, owner: string): Promise<string[]> => {
 	const table = ctx.database.tables.emojiFollows;
+
 	const rows = await ctx.database.db
 		.selectDistinct({ follower: table.follower })
 		.from(table)
 		.where(eq(table.subjectOwner, owner));
+
 	return rows.map((row) => row.follower);
 };
 
@@ -209,11 +250,13 @@ export const announceToFollowers = async (
 	}
 };
 
-export const emojiEvent = (catalog: CatalogView) => ({
-	$type: "social.colibri.beta.sync.defs#emojiEvent",
-	owner: catalog.owner,
-	catalog,
-});
+export const emojiEvent = (catalog: CatalogView) => {
+	return {
+		$type: "social.colibri.beta.sync.defs#emojiEvent",
+		owner: catalog.owner,
+		catalog,
+	};
+};
 
 export const announceEmoji = async (
 	ctx: AppContext,
@@ -222,8 +265,11 @@ export const announceEmoji = async (
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<CatalogView> => {
 	const catalog = await loadCatalog(ctx, owner, registry);
+
 	if (audience === "community") ctx.announce.toCommunity(owner, emojiEvent(catalog));
 	else await announceLibrary(ctx, owner, registry);
+
 	await announceToFollowers(ctx, owner, registry);
+
 	return catalog;
 };

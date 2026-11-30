@@ -16,8 +16,9 @@ export type BlobCacheKey = {
 	variant?: Variant;
 };
 
-export const blobCacheKey = ({ did, space, cid, variant }: BlobCacheKey): string =>
-	[did, space ?? "", cid, variant ?? ""].join(" ");
+export const blobCacheKey = ({ did, space, cid, variant }: BlobCacheKey): string => {
+	return [did, space ?? "", cid, variant ?? ""].join(" ");
+};
 
 export type BlobCacheOptions = {
 	maxBytes?: number;
@@ -37,7 +38,9 @@ export class BlobCache {
 
 	constructor(options: BlobCacheOptions = {}) {
 		const maxBytes = options.maxBytes ?? DEFAULT_CACHE_MAX_BYTES;
+
 		this.maxEntryBytes = Math.min(options.maxEntryBytes ?? DEFAULT_CACHE_MAX_ENTRY_BYTES, maxBytes);
+
 		this.store = new LRUCache<string, BlobCacheEntry>({
 			maxSize: maxBytes,
 			maxEntrySize: this.maxEntryBytes,
@@ -47,13 +50,16 @@ export class BlobCache {
 
 	get(key: BlobCacheKey): BlobCacheEntry | undefined {
 		const entry = this.store.get(blobCacheKey(key));
+
 		if (entry) this.hitCount += 1;
 		else this.missCount += 1;
+
 		return entry;
 	}
 
 	set(key: BlobCacheKey, entry: BlobCacheEntry): void {
 		if (entry.bytes.byteLength > this.maxEntryBytes) return;
+
 		this.store.set(blobCacheKey(key), entry);
 	}
 

@@ -70,16 +70,25 @@ export type VoiceRoster = {
 
 const frameName = (value: unknown): ClientFrameName | null => {
 	if (!value || typeof value !== "object") return null;
+
 	const type = (value as { $type?: unknown }).$type;
+
 	if (typeof type !== "string") return null;
+
 	const suffix = type.startsWith("social.colibri.beta.voice.defs#")
 		? type.slice(type.indexOf("#") + 1)
 		: null;
+
 	return suffix && suffix in clientFrames ? (suffix as ClientFrameName) : null;
 };
 
-const toInternalSource = (source: string): string => (source === "microphone" ? "mic" : source);
-const toWireSource = (source: string): string => (source === "mic" ? "microphone" : source);
+const toInternalSource = (source: string): string => {
+	return source === "microphone" ? "mic" : source;
+};
+
+const toWireSource = (source: string): string => {
+	return source === "mic" ? "microphone" : source;
+};
 
 const SHARING_SOURCES: ReadonlySet<string> = new Set(["camera", "screen"]);
 
@@ -115,17 +124,20 @@ const producerAllowed = (
 	if (source === "mic") return kind !== "audio" || capabilities.speak;
 	if (source === "camera") return capabilities.camera;
 	if (source === "screen") return capabilities.screenshare;
+
 	return true;
 };
 
 const refusedProducerMessage = (source: string): string => {
 	if (source === "camera") return "you lack the voice.camera permission in this channel";
 	if (source === "screen") return "you lack the voice.screenshare permission in this channel";
+
 	return "you lack the voice.speak permission in this channel";
 };
 
-const messageOf = (cause: unknown): string =>
-	cause instanceof Error ? cause.message : "the sfu rejected this request";
+const messageOf = (cause: unknown): string => {
+	return cause instanceof Error ? cause.message : "the sfu rejected this request";
+};
 
 export class VoiceServer {
 	private readonly wss = new WebSocketServer({
@@ -143,7 +155,9 @@ export class VoiceServer {
 
 	constructor(private readonly ctx: AppContext) {
 		this.communities = new CommunityViews(ctx, new ActorViews(ctx));
+
 		if (ctx.voice) this.wireVoiceEvents(ctx.voice);
+
 		this.stopWatchingAuthz = ctx.authzChanges.subscribe((change) => {
 			void this.revalidate(change.community).catch((error: unknown) => {
 				ctx.log.warn(
@@ -220,6 +234,7 @@ export class VoiceServer {
 			this.ctx.config.VOICE_MIGRATION_NOTICE_SECONDS * 1_000,
 			Math.max(0, deadline.getTime() - Date.now()),
 		);
+
 		const at = new Date(Date.now() + noticeMs);
 
 		for (const channel of channels) {
@@ -234,11 +249,13 @@ export class VoiceServer {
 
 	async disconnect(channel: string, did: string): Promise<void> {
 		for (const connection of this.joined(channel, did)) this.detach(connection, "moderator");
+
 		await this.ctx.voice?.leave(channel, did);
 	}
 
 	async move(channel: string, did: string, destination: string): Promise<void> {
 		const connections = this.joined(channel, did);
+
 		const placement =
 			connections.length > 0 ? await this.destinationPlacement(did, destination) : null;
 
@@ -249,8 +266,10 @@ export class VoiceServer {
 				...(placement ? { view: placement.view } : {}),
 				...(placement?.after ? { after: placement.after } : {}),
 			});
+
 			this.forgetChannel(connection);
 		}
+
 		await this.ctx.voice?.leave(channel, did);
 	}
 
@@ -284,6 +303,7 @@ export class VoiceServer {
 		category: CategoryScope | null,
 	): Promise<string | null> {
 		const { db, tables } = this.ctx.database;
+
 		const siblings = await db
 			.select()
 			.from(tables.channels)
@@ -296,10 +316,13 @@ export class VoiceServer {
 				),
 			)
 			.orderBy(asc(tables.channels.position));
+
 		const bySkey = new Map(siblings.map((row) => [row.skey, row]));
+
 		const order = destination.category
 			? await this.categoryOrder(destination.community, destination.category)
 			: siblings.map((row) => row.skey);
+
 		const index = order.indexOf(destination.skey);
 
 		for (const skey of order.slice(0, Math.max(0, index)).reverse()) {
@@ -315,6 +338,7 @@ export class VoiceServer {
 
 	private async categoryOrder(community: string, category: string): Promise<string[]> {
 		const { db, tables } = this.ctx.database;
+
 		const [row] = await db
 			.select({ channelOrder: tables.categories.channelOrder })
 			.from(tables.categories)
@@ -329,6 +353,7 @@ export class VoiceServer {
 			(connection) =>
 				connection.channel && parseSpaceRef(connection.channel).authority === community,
 		);
+
 		if (affected.length === 0) return;
 
 		const channels = new Map<string, ChannelState | null>();
@@ -336,16 +361,20 @@ export class VoiceServer {
 
 		for (const connection of affected) {
 			const space = connection.channel;
+
 			if (!space) continue;
 
 			if (!channels.has(space)) channels.set(space, await this.ctx.loader.channel(space));
+
 			const channel = channels.get(space) ?? null;
 
 			if (!rights.has(connection.did)) {
 				rights.set(connection.did, await this.ctx.loader.authz(community, connection.did));
 			}
+
 			const authz = rights.get(connection.did);
 			const connects = !!channel && !!authz && canConnect(authz, channel);
+
 			const throughGrant =
 				!!channel &&
 				!!authz &&
@@ -355,6 +384,7 @@ export class VoiceServer {
 			if (!channel || !authz || (!connects && !throughGrant)) {
 				this.detach(connection, channel ? "forbidden" : "channelGone");
 				await this.ctx.voice?.leave(space, connection.did);
+
 				continue;
 			}
 
@@ -406,20 +436,25 @@ export class VoiceServer {
 		http.on("upgrade", (request, socket, head) => {
 			fireAndForget(this.ctx.log, "voice.upgrade.failed", async () => {
 				const url = new URL(request.url ?? "/", "http://localhost");
+
 				if (url.pathname !== VOICE_PATH) return;
 
 				if (!this.ctx.voice) {
 					socket.write("HTTP/1.1 503 Service Unavailable\r\n\r\n");
 					socket.destroy();
+
 					return;
 				}
 
 				const did = await this.authenticate(request.headers, url);
+
 				if (!did) {
 					socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
 					socket.destroy();
+
 					return;
 				}
+
 				this.wss.handleUpgrade(request, socket, head, (ws) => this.accept(ws, did));
 			});
 		});
@@ -430,11 +465,15 @@ export class VoiceServer {
 
 	async close(): Promise<void> {
 		this.stopWatchingAuthz();
+
 		if (this.heartbeat) clearInterval(this.heartbeat);
+
 		for (const migration of this.migrations.values()) {
 			if (migration.timer) clearTimeout(migration.timer);
 		}
+
 		this.migrations.clear();
+
 		for (const connection of this.connections) {
 			if (connection.channel) {
 				this.send(connection, {
@@ -442,16 +481,20 @@ export class VoiceServer {
 					reason: "nodeClosed",
 				});
 			}
+
 			this.topics.forget(connection);
 			connection.socket.close(1001, "shutting down");
 		}
+
 		this.connections.clear();
 		await new Promise<void>((resolve) => this.wss.close(() => resolve()));
 	}
 
 	private async authenticate(headers: IncomingHttpHeaders, url: URL): Promise<string | null> {
 		const token = bearerToken(headers, url);
+
 		if (!token) return null;
+
 		const caller = await this.ctx.serviceAuth
 			.verify(token, "social.colibri.beta.voice.subscribeSignals")
 			.catch((error: unknown) => {
@@ -462,8 +505,10 @@ export class VoiceServer {
 					},
 					"ws.auth.rejected",
 				);
+
 				return null;
 			});
+
 		return caller?.did ?? null;
 	}
 
@@ -476,11 +521,13 @@ export class VoiceServer {
 			alive: true,
 			queue: Promise.resolve(),
 		};
+
 		this.connections.add(connection);
 
 		socket.on("pong", () => {
 			connection.alive = true;
 		});
+
 		socket.on("message", (raw) => this.enqueue(connection, raw.toString()));
 		socket.on("close", () => this.dropped(connection));
 		socket.on("error", () => socket.close());
@@ -488,6 +535,7 @@ export class VoiceServer {
 
 	private enqueue(connection: Connection, raw: string): void {
 		connection.alive = true;
+
 		connection.queue = connection.queue.then(() =>
 			this.receive(connection, raw).catch((cause: unknown) => {
 				this.ctx.log.error({ did: connection.did, reason: messageOf(cause) }, "voice.frame.failed");
@@ -498,8 +546,11 @@ export class VoiceServer {
 
 	private dropped(connection: Connection): void {
 		this.connections.delete(connection);
+
 		const channel = this.forgetChannel(connection);
+
 		this.topics.forget(connection);
+
 		if (channel) {
 			fireAndForget(
 				this.ctx.log,
@@ -512,9 +563,11 @@ export class VoiceServer {
 
 	private forgetChannel(connection: Connection): string | null {
 		const channel = connection.channel;
+
 		connection.channel = null;
 		connection.capabilities = null;
 		this.topics.unsubscribe(connection, this.topics.topicsOf(connection));
+
 		return channel;
 	}
 
@@ -529,11 +582,13 @@ export class VoiceServer {
 			$type: "social.colibri.beta.voice.defs#disconnected",
 			reason,
 		});
+
 		this.forgetChannel(connection);
 	}
 
 	private send(connection: Connection, frame: ServerFrame): void {
 		if (connection.socket.readyState !== connection.socket.OPEN) return;
+
 		connection.socket.send(JSON.stringify(frame));
 	}
 
@@ -548,6 +603,7 @@ export class VoiceServer {
 	private tell(channel: string, did: string, frame: ServerFrame): void {
 		for (const connection of [...this.topics.subscribersOf(channelTopic(channel))]) {
 			if (connection.did !== did) continue;
+
 			this.send(connection, frame);
 			this.forgetChannel(connection);
 		}
@@ -556,84 +612,108 @@ export class VoiceServer {
 	private broadcast(channel: string, frame: ServerFrame, exclude?: string): void {
 		for (const connection of this.topics.subscribersOf(channelTopic(channel))) {
 			if (exclude && connection.did === exclude) continue;
+
 			this.send(connection, frame);
 		}
 	}
 
 	private async receive(connection: Connection, raw: string): Promise<void> {
 		const voice = this.ctx.voice;
+
 		if (!voice) return;
 
 		let parsed: unknown;
+
 		try {
 			parsed = JSON.parse(raw);
 		} catch {
 			this.error(connection, "InvalidFrame", "frames must be JSON");
+
 			return;
 		}
 
 		const name = frameName(parsed);
+
 		if (!name) {
 			this.error(connection, "InvalidFrame", "unrecognised frame type");
+
 			return;
 		}
 
 		const result = clientFrames[name].safeParse(parsed);
+
 		if (!result.success) {
 			this.error(connection, "InvalidFrame", result.message ?? "frame does not match its lexicon");
+
 			return;
 		}
 
 		if (name !== "join" && !connection.channel) {
 			this.error(connection, "NotJoined", "join a channel before sending this frame");
+
 			return;
 		}
 
 		switch (name) {
 			case "join":
 				await this.handleJoin(connection, voice, result.value as never);
+
 				return;
 			case "leave":
 				await this.handleLeave(connection, voice);
+
 				return;
 			case "heartbeat":
 				this.send(connection, { $type: "social.colibri.beta.voice.defs#ack" });
+
 				return;
 			case "getRtpCapabilities":
 				await this.handleGetRtpCapabilities(connection, voice);
+
 				return;
 			case "createTransport":
 				await this.handleCreateTransport(connection, voice, result.value as never);
+
 				return;
 			case "connectTransport":
 				await this.handleConnectTransport(connection, voice, result.value as never);
+
 				return;
 			case "produce":
 				await this.handleProduce(connection, voice, result.value as never);
+
 				return;
 			case "closeProducer":
 				this.handleCloseProducer(connection, voice, result.value as never);
+
 				return;
 			case "consume":
 				await this.handleConsume(connection, voice, result.value as never);
+
 				return;
 			case "resumeConsumer":
 				await this.handleResumeConsumer(connection, voice, result.value as never);
+
 				return;
 			case "setConsumerPreference":
 				await this.handleSetConsumerPreference(connection, voice, result.value as never);
+
 				return;
 			case "setSelfState":
 				await this.handleSetSelfState(connection, voice, result.value as never);
+
 				return;
 			case "setSpeaking":
 				this.handleSetSpeaking(connection, voice, result.value as never);
+
 				return;
 			case "rttReport":
 				this.handleRttReport(connection, result.value as never);
+
 				return;
 			case "moveNow":
 				await this.handleMoveNow(connection);
+
 				return;
 			default:
 				return;
@@ -646,24 +726,30 @@ export class VoiceServer {
 		frame: { channel: string },
 	): Promise<void> {
 		const state = await this.ctx.loader.channel(frame.channel);
+
 		if (!state) {
 			this.error(connection, "ChannelNotFound", `no channel matches ${frame.channel}`);
+
 			return;
 		}
 
 		const parsed = parseSpaceRef(frame.channel);
+
 		if (parsed.spaceType !== SPACE_TYPES.channelVoice) {
 			this.error(connection, "NotVoiceChannel", `${frame.channel} is not a voice channel`);
+
 			return;
 		}
 
 		const authz = await this.ctx.loader.authz(parsed.authority, connection.did);
 		const connects = canConnect(authz, state);
+
 		const throughGrant =
 			!connects && (await this.ctx.voiceCalls.hasMoveGrant(connection.did, frame.channel));
 
 		if (!connects && !throughGrant) {
 			this.error(connection, "Forbidden", "you cannot speak in this channel");
+
 			return;
 		}
 
@@ -680,6 +766,7 @@ export class VoiceServer {
 				signalingUrl: candidateOf(claim.node).signalingUrl,
 				channel: frame.channel,
 			});
+
 			return;
 		}
 
@@ -690,6 +777,7 @@ export class VoiceServer {
 			connection.did,
 			await this.ctx.voiceCalls.moderationOf(parsed.authority, connection.did),
 		);
+
 		await voice.setRestriction(frame.channel, connection.did, restrictionOf(capabilities));
 
 		const elsewhere = await this.ctx.voiceCalls.participant(connection.did);
@@ -705,11 +793,13 @@ export class VoiceServer {
 		await this.supersedeOtherSessions(connection, voice, frame.channel);
 
 		const previous = this.forgetChannel(connection);
+
 		if (previous) await voice.leave(previous, connection.did);
 
 		connection.channel = frame.channel;
 		connection.capabilities = capabilities;
 		this.topics.subscribe(connection, [channelTopic(frame.channel)]);
+
 		const joinStarted = performance.now();
 
 		await tracer.startActiveSpan(
@@ -723,7 +813,9 @@ export class VoiceServer {
 				}
 			},
 		);
+
 		record("voiceJoinDuration", (performance.now() - joinStarted) / 1000);
+
 		this.send(connection, {
 			$type: "social.colibri.beta.voice.defs#joined",
 			channel: frame.channel,
@@ -734,8 +826,11 @@ export class VoiceServer {
 
 		for (const did of voice.listParticipants(frame.channel)) {
 			if (did === connection.did) continue;
+
 			this.send(connection, { $type: "social.colibri.beta.voice.defs#peerJoined", did });
+
 			const state = voice.getVoiceState(frame.channel, did);
+
 			this.send(connection, {
 				$type: "social.colibri.beta.voice.defs#moderationChanged",
 				did,
@@ -747,8 +842,10 @@ export class VoiceServer {
 		}
 
 		const producers = await voice.listProducers(frame.channel);
+
 		for (const producer of producers) {
 			if (producer.did === connection.did) continue;
+
 			this.send(connection, {
 				$type: "social.colibri.beta.voice.defs#producerInfo",
 				producerId: producer.producerId,
@@ -795,6 +892,7 @@ export class VoiceServer {
 			},
 			Math.max(0, at.getTime() - Date.now()),
 		);
+
 		migration.timer.unref?.();
 		this.migrations.set(channel, migration);
 		this.broadcast(channel, this.proposalFrame(migration));
@@ -830,6 +928,7 @@ export class VoiceServer {
 			{ channel, target: target.nodeId, reports: migration.reports.size, now },
 			"voice.migrating",
 		);
+
 		this.broadcast(channel, {
 			$type: "social.colibri.beta.voice.defs#migrateTo",
 			nodeId: target.nodeId,
@@ -846,6 +945,7 @@ export class VoiceServer {
 
 		if (!migration || migration.target) {
 			this.ack(connection);
+
 			return;
 		}
 
@@ -858,6 +958,7 @@ export class VoiceServer {
 
 		if (!this.migrations.has(connection.channel)) {
 			this.error(connection, "NoMigration", "this call is not moving");
+
 			return;
 		}
 
@@ -874,7 +975,9 @@ export class VoiceServer {
 			if (other === connection || other.did !== connection.did) continue;
 
 			const heldChannel = other.channel;
+
 			this.detach(other, "superseded");
+
 			if (!heldChannel) continue;
 
 			if (heldChannel === channel) {
@@ -887,12 +990,15 @@ export class VoiceServer {
 
 	private async handleLeave(connection: Connection, voice: VoiceSfu): Promise<void> {
 		const channel = this.forgetChannel(connection);
+
 		if (channel) await voice.leave(channel, connection.did);
 	}
 
 	private async handleGetRtpCapabilities(connection: Connection, voice: VoiceSfu): Promise<void> {
 		if (!connection.channel) return;
+
 		const payload = await voice.rtpCapabilities(connection.channel);
+
 		this.send(connection, { $type: "social.colibri.beta.voice.defs#rtpCapabilities", payload });
 	}
 
@@ -902,14 +1008,17 @@ export class VoiceServer {
 		frame: { direction: string },
 	): Promise<void> {
 		if (!connection.channel) return;
+
 		if (frame.direction !== "send" && frame.direction !== "recv") {
 			this.error(connection, "InvalidFrame", "direction must be send or recv");
+
 			return;
 		}
 
 		try {
 			const channel = connection.channel;
 			const direction = frame.direction;
+
 			const transport = await tracer.startActiveSpan(
 				"voice.createTransport",
 				{ attributes: { "voice.channel": channel, "voice.direction": direction } },
@@ -921,7 +1030,9 @@ export class VoiceServer {
 					}
 				},
 			);
+
 			const iceServers = [...(await this.ctx.turn.iceServers()), ...voice.iceServers];
+
 			this.send(connection, {
 				$type: "social.colibri.beta.voice.defs#transportOptions",
 				id: transport.id,
@@ -947,8 +1058,10 @@ export class VoiceServer {
 	): Promise<void> {
 		if (!connection.channel) {
 			this.error(connection, "NotJoined", "join a channel before connecting a transport");
+
 			return;
 		}
+
 		try {
 			await voice.connectTransport(
 				connection.channel,
@@ -956,6 +1069,7 @@ export class VoiceServer {
 				frame.transportId,
 				frame.dtlsParameters as never,
 			);
+
 			this.ack(connection);
 		} catch (cause) {
 			this.error(connection, "NotFound", messageOf(cause));
@@ -968,9 +1082,12 @@ export class VoiceServer {
 		frame: { transportId: string; kind: string; rtpParameters: unknown; source: string },
 	): Promise<void> {
 		if (!connection.channel) return;
+
 		const kind = frame.kind === "audio" || frame.kind === "video" ? frame.kind : null;
+
 		if (!kind) {
 			this.error(connection, "InvalidFrame", "kind must be audio or video");
+
 			return;
 		}
 
@@ -979,11 +1096,13 @@ export class VoiceServer {
 
 		if (capabilities && !producerAllowed(capabilities, kind, source)) {
 			this.error(connection, "Forbidden", refusedProducerMessage(source));
+
 			return;
 		}
 
 		if (kind === "audio" && voice.moderationOf(connection.channel, connection.did).serverMuted) {
 			this.error(connection, "Forbidden", "you are server-muted");
+
 			return;
 		}
 
@@ -993,6 +1112,7 @@ export class VoiceServer {
 				rtpParameters: frame.rtpParameters as never,
 				source,
 			});
+
 			this.send(connection, {
 				$type: "social.colibri.beta.voice.defs#producerInfo",
 				producerId: producer.id,
@@ -1013,8 +1133,10 @@ export class VoiceServer {
 	): void {
 		if (!connection.channel) {
 			this.error(connection, "NotJoined", "join a channel before closing a producer");
+
 			return;
 		}
+
 		voice.closeProducer(connection.channel, connection.did, frame.producerId);
 		this.ack(connection);
 	}
@@ -1025,11 +1147,13 @@ export class VoiceServer {
 		frame: { transportId: string; producerId: string; rtpCapabilities: unknown },
 	): Promise<void> {
 		if (!connection.channel) return;
+
 		try {
 			const consumer = await voice.consume(connection.channel, connection.did, frame.transportId, {
 				producerId: frame.producerId,
 				rtpCapabilities: frame.rtpCapabilities as never,
 			});
+
 			this.send(connection, {
 				$type: "social.colibri.beta.voice.defs#consumerOptions",
 				id: consumer.id,
@@ -1049,8 +1173,10 @@ export class VoiceServer {
 	): Promise<void> {
 		if (!connection.channel) {
 			this.error(connection, "NotJoined", "join a channel before resuming a consumer");
+
 			return;
 		}
+
 		try {
 			await voice.resume(connection.channel, connection.did, frame.consumerId);
 			this.ack(connection);
@@ -1066,14 +1192,17 @@ export class VoiceServer {
 	): Promise<void> {
 		if (!connection.channel) {
 			this.error(connection, "NotJoined", "join a channel before setting a consumer preference");
+
 			return;
 		}
+
 		try {
 			await voice.setConsumerPreference(connection.channel, connection.did, frame.consumerId, {
 				spatialLayer: frame.spatialLayer,
 				...(frame.temporalLayer === undefined ? {} : { temporalLayer: frame.temporalLayer }),
 				paused: frame.paused,
 			});
+
 			this.ack(connection);
 		} catch (cause) {
 			this.error(connection, "NotFound", messageOf(cause));
@@ -1087,14 +1216,17 @@ export class VoiceServer {
 	): Promise<void> {
 		if (!connection.channel) {
 			this.error(connection, "NotJoined", "join a channel before setting your own state");
+
 			return;
 		}
+
 		if (frame.muted !== undefined || frame.deafened !== undefined) {
 			await voice.setSelfState(connection.channel, connection.did, {
 				...(frame.muted === undefined ? {} : { muted: frame.muted }),
 				...(frame.deafened === undefined ? {} : { deafened: frame.deafened }),
 			});
 		}
+
 		this.ack(connection);
 	}
 
@@ -1104,6 +1236,7 @@ export class VoiceServer {
 		frame: { speaking: boolean },
 	): void {
 		if (!connection.channel) return;
+
 		try {
 			voice.setSpeaking(connection.channel, connection.did, frame.speaking);
 		} catch (cause) {
@@ -1117,36 +1250,46 @@ export class VoiceServer {
 			this.announce(channel, did, "join", voiceStateIn(voice, channel, did));
 			this.persist(voice, channel, did);
 		});
+
 		voice.on("participant-left", ({ channel, did, reason }) => {
 			this.broadcast(channel, { $type: "social.colibri.beta.voice.defs#peerLeft", did }, did);
+
 			if (reason) {
 				this.tell(channel, did, {
 					$type: "social.colibri.beta.voice.defs#disconnected",
 					reason,
 				});
 			}
+
 			if (this.migrations.get(channel)?.target) {
 				this.announceLeaveUnlessMoved(channel, did);
 			} else {
 				this.announce(channel, did, "leave");
 				this.queuePersist(did, () => this.ctx.voiceCalls.revokeMoveGrant(did, channel));
 			}
+
 			this.queuePersist(did, () => this.ctx.voiceCalls.left(did, channel));
 		});
+
 		voice.on("room-closed", ({ channel }) => {
 			const migration = this.migrations.get(channel);
+
 			if (migration?.timer) clearTimeout(migration.timer);
+
 			this.migrations.delete(channel);
+
 			fireAndForget(
 				this.ctx.log,
 				"voice.callEndFailed",
 				async () => {
 					if (voice.hasRoom(channel)) return;
+
 					await this.ctx.voiceCalls.end(channel);
 				},
 				{ channel },
 			);
 		});
+
 		voice.on("producer-added", ({ channel, did, producerId, kind, source, paused }) => {
 			this.broadcast(
 				channel,
@@ -1160,16 +1303,20 @@ export class VoiceServer {
 				},
 				did,
 			);
+
 			if (kind === "video") this.announceSharing(voice, channel, did, source);
 		});
+
 		voice.on("producer-removed", ({ channel, did, producerId, source }) => {
 			this.broadcast(
 				channel,
 				{ $type: "social.colibri.beta.voice.defs#producerRemoved", producerId, did },
 				did,
 			);
+
 			this.announceSharing(voice, channel, did, source);
 		});
+
 		voice.on("codec-unsupported", ({ channel, did, producerId }) => {
 			for (const connection of this.joined(channel, did)) {
 				this.send(connection, {
@@ -1178,14 +1325,17 @@ export class VoiceServer {
 				});
 			}
 		});
+
 		voice.on("speaking-changed", ({ channel, did, speaking }) => {
 			this.broadcast(channel, {
 				$type: "social.colibri.beta.voice.defs#speakingUpdate",
 				did,
 				speaking,
 			});
+
 			this.announceSpeaking(channel, did, speaking);
 		});
+
 		voice.on("voice-state-changed", ({ channel, did, muted, deafened, ...server }) => {
 			this.broadcast(channel, {
 				$type: "social.colibri.beta.voice.defs#moderationChanged",
@@ -1195,8 +1345,10 @@ export class VoiceServer {
 				serverMuted: server.serverMuted,
 				serverDeafened: server.serverDeafened,
 			});
+
 			this.announce(channel, did, "update", voiceStateIn(voice, channel, did));
 			this.persist(voice, channel, did);
+
 			if (server.origin === "server") {
 				const state = voice.moderationOf(channel, did);
 				const community = parseSpaceRef(channel).authority;
@@ -1215,6 +1367,7 @@ export class VoiceServer {
 		write: () => Promise<void>,
 	): void {
 		const previous = this.moderationSaves.get(key) ?? Promise.resolve();
+
 		const next = previous
 			.then(write)
 			.catch((error: unknown) =>
@@ -1222,6 +1375,7 @@ export class VoiceServer {
 			);
 
 		this.moderationSaves.set(key, next);
+
 		void next.then(() => {
 			if (this.moderationSaves.get(key) === next) this.moderationSaves.delete(key);
 		});
@@ -1229,11 +1383,13 @@ export class VoiceServer {
 
 	private queuePersist(did: string, write: () => Promise<void>): void {
 		const previous = this.persisting.get(did) ?? Promise.resolve();
+
 		const next = previous
 			.then(write)
 			.catch((error: unknown) => this.ctx.log.warn({ did, err: error }, "voice.persistFailed"));
 
 		this.persisting.set(did, next);
+
 		void next.then(() => {
 			if (this.persisting.get(did) === next) this.persisting.delete(did);
 		});
@@ -1264,6 +1420,7 @@ export class VoiceServer {
 
 	private announceSharing(voice: VoiceSfu, channel: string, did: string, source: string): void {
 		if (!SHARING_SOURCES.has(source) || voice.presenceOf(did) !== channel) return;
+
 		this.announce(channel, did, "update", voiceStateIn(voice, channel, did));
 		this.persist(voice, channel, did);
 	}
@@ -1297,8 +1454,10 @@ export class VoiceServer {
 		for (const connection of this.connections) {
 			if (!connection.alive) {
 				connection.socket.terminate();
+
 				continue;
 			}
+
 			connection.alive = false;
 			connection.socket.ping();
 		}

@@ -5,14 +5,15 @@ const SIGNING_KEY = "a".repeat(64);
 const NOW = 1_787_000_000;
 const TARGET = "https://example.test/cover.png";
 
-const signed = (kind: "image" | "video", target = TARGET, now = NOW) =>
-	new URL(
+const signed = (kind: "image" | "video", target = TARGET, now = NOW) => {
+	return new URL(
 		embedMediaUrl(
 			{ publicUrl: "https://appview.test", signingKey: SIGNING_KEY, nowSeconds: now },
 			kind,
 			target,
 		),
 	);
+};
 
 describe("embed media links", () => {
 	it("names the method for the kind and carries the target", () => {
@@ -27,6 +28,7 @@ describe("embed media links", () => {
 		const signature = url.searchParams.get("sig") as string;
 
 		expect(verifyEmbedToken(SIGNING_KEY, "image", TARGET, expiry, signature, NOW)).toBe(true);
+
 		expect(
 			verifyEmbedToken(SIGNING_KEY, "image", "https://evil.test/x.png", expiry, signature, NOW),
 		).toBe(false);

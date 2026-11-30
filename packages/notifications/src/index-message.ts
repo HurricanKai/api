@@ -27,34 +27,41 @@ type Facet = { features?: FacetFeature[] };
 
 const featuresOf = (raw: unknown): FacetFeature[] => {
 	const facet = raw as Facet;
+
 	return Array.isArray(facet?.features) ? facet.features : [];
 };
 
 export const extractMentionedDids = (facets: readonly unknown[]): string[] => {
 	const out: string[] = [];
 	const seen = new Set<string>();
+
 	for (const facet of facets) {
 		for (const feature of featuresOf(facet)) {
 			if (feature.$type !== FACET_MENTION_TYPE || typeof feature.did !== "string") continue;
 			if (seen.has(feature.did)) continue;
+
 			seen.add(feature.did);
 			out.push(feature.did);
 		}
 	}
+
 	return out;
 };
 
 export const extractMentionedRoles = (facets: readonly unknown[]): string[] => {
 	const out: string[] = [];
 	const seen = new Set<string>();
+
 	for (const facet of facets) {
 		for (const feature of featuresOf(facet)) {
 			if (feature.$type !== FACET_ROLE_TYPE || typeof feature.role !== "string") continue;
 			if (seen.has(feature.role)) continue;
+
 			seen.add(feature.role);
 			out.push(feature.role);
 		}
 	}
+
 	return out;
 };
 
@@ -70,6 +77,7 @@ const loadMemberPermissions = async (
 		.from(deps.tables.members)
 		.where(and(eq(deps.tables.members.community, community), eq(deps.tables.members.did, actor)))
 		.limit(1);
+
 	if (!memberRow || memberRow.roles.length === 0) return new Set();
 
 	const roleRows = await deps.db
@@ -81,9 +89,13 @@ const loadMemberPermissions = async (
 				inArray(deps.tables.roles.rkey, memberRow.roles),
 			),
 		);
+
 	const permissions = new Set<string>();
-	for (const role of roleRows)
+
+	for (const role of roleRows) {
 		for (const permission of role.permissions) permissions.add(permission);
+	}
+
 	return permissions;
 };
 
@@ -101,23 +113,32 @@ const expandRoleMentions = async (
 				inArray(deps.tables.roles.rkey, roleKeys),
 			),
 		);
+
 	if (roleRows.length === 0) return [];
+
 	const rolesByKey = new Map(roleRows.map((role) => [role.rkey, role]));
 
 	let authorPermissions: Set<string> | null = null;
+
 	const authorCanMentionAnyRole = async (): Promise<boolean> => {
 		if (message.author === message.community) return true;
+
 		authorPermissions ??= await loadMemberPermissions(deps, message.community, message.author);
+
 		return authorPermissions.has(MENTION_ROLES_PERMISSION);
 	};
 
 	const authorizedRoles: Array<{ rkey: string; name: string }> = [];
+
 	for (const roleKey of roleKeys) {
 		const role = rolesByKey.get(roleKey);
+
 		if (!role || role.isDefault) continue;
 		if (!role.mentionable && !(await authorCanMentionAnyRole())) continue;
+
 		authorizedRoles.push({ rkey: role.rkey, name: role.name });
 	}
+
 	if (authorizedRoles.length === 0) return [];
 
 	const memberRows = await deps.db
@@ -127,13 +148,18 @@ const expandRoleMentions = async (
 
 	const out: Array<{ did: string; roleName: string }> = [];
 	const seen = new Set<string>();
+
 	for (const member of memberRows) {
 		if (member.did === message.author || seen.has(member.did)) continue;
+
 		const matched = authorizedRoles.find((role) => member.roles.includes(role.rkey));
+
 		if (!matched) continue;
+
 		seen.add(member.did);
 		out.push({ did: member.did, roleName: matched.name });
 	}
+
 	return out;
 };
 
@@ -142,11 +168,13 @@ const allMemberDids = async (deps: NotificationDeps, community: string): Promise
 		.select({ did: deps.tables.members.did })
 		.from(deps.tables.members)
 		.where(eq(deps.tables.members.community, community));
+
 	return rows.map((row) => row.did);
 };
 
-const isThreadMessage = (message: IndexMessageInput) =>
-	isThreadSpaceType(spaceTypeOf(message.space) ?? "");
+const isThreadMessage = (message: IndexMessageInput) => {
+	return isThreadSpaceType(spaceTypeOf(message.space) ?? "");
+};
 
 const threadAudienceDids = async (deps: NotificationDeps, space: string): Promise<string[]> => {
 	const [followRows, posterRows, leftRows] = await Promise.all([
@@ -163,15 +191,18 @@ const threadAudienceDids = async (deps: NotificationDeps, space: string): Promis
 			.from(deps.tables.leftThreads)
 			.where(eq(deps.tables.leftThreads.space, space)),
 	]);
+
 	const left = new Set(leftRows.map((row) => row.did));
 	const stayingPosters = posterRows.filter((row) => !left.has(row.did));
+
 	return [...new Set([...followRows, ...stayingPosters].map((row) => row.did))];
 };
 
-const plainMessageAudience = (deps: NotificationDeps, message: IndexMessageInput) =>
-	isThreadMessage(message)
+const plainMessageAudience = (deps: NotificationDeps, message: IndexMessageInput) => {
+	return isThreadMessage(message)
 		? threadAudienceDids(deps, message.space)
 		: allMemberDids(deps, message.community);
+};
 
 const blockersOf = async (
 	deps: NotificationDeps,
@@ -194,6 +225,7 @@ const rejoinPingedThread = async (
 	pinged: readonly string[],
 ): Promise<void> => {
 	if (pinged.length === 0 || !isThreadMessage(message)) return;
+
 	const notifiedRows = await deps.db
 		.select({ recipient: deps.tables.notifications.recipient })
 		.from(deps.tables.notifications)
@@ -204,10 +236,13 @@ const rejoinPingedThread = async (
 				eq(deps.tables.notifications.messageRkey, message.rkey),
 			),
 		);
+
 	const notified = new Set(notifiedRows.map((row) => row.recipient));
 	const blockers = await blockersOf(deps, pinged, message.author);
 	const fresh = pinged.filter((did) => !notified.has(did) && !blockers.has(did));
+
 	if (fresh.length === 0) return;
+
 	await deps.db
 		.delete(deps.tables.leftThreads)
 		.where(
@@ -224,6 +259,7 @@ const filterRecipients = async (
 	recipients: readonly Recipient[],
 ): Promise<Recipient[]> => {
 	if (recipients.length === 0) return [];
+
 	const dids = recipients.map((recipient) => recipient.did);
 
 	const memberRows = await deps.db
@@ -235,6 +271,7 @@ const filterRecipients = async (
 				inArray(deps.tables.members.did, dids),
 			),
 		);
+
 	const memberDids = new Set(memberRows.map((row) => row.did));
 
 	const muteRows = await deps.db
@@ -246,6 +283,7 @@ const filterRecipients = async (
 				inArray(deps.tables.mutes.subject, [message.author, message.community, message.space]),
 			),
 		);
+
 	const mutedDids = new Set(muteRows.map((row) => row.did));
 	const blockers = await blockersOf(deps, dids, message.author);
 
@@ -256,6 +294,7 @@ const filterRecipients = async (
 		})
 		.from(deps.tables.actorSettings)
 		.where(inArray(deps.tables.actorSettings.did, dids));
+
 	const spaceLevelRows = await deps.db
 		.select({
 			did: deps.tables.spaceNotifications.did,
@@ -268,9 +307,11 @@ const filterRecipients = async (
 				eq(deps.tables.spaceNotifications.community, message.community),
 			),
 		);
+
 	const levels = new Map<string, NotificationLevel>(
 		settingsRows.map((row) => [row.did, row.level]),
 	);
+
 	for (const row of spaceLevelRows) levels.set(row.did, row.level);
 
 	const watching = await viewersOf(deps, dids, message.space);
@@ -285,24 +326,30 @@ const filterRecipients = async (
 				eq(deps.tables.notifications.messageRkey, message.rkey),
 			),
 		);
+
 	const alreadyNotified = new Set(alreadyNotifiedRows.map((row) => row.recipient));
 
 	const eligible = recipients.filter((recipient) => {
 		if (!memberDids.has(recipient.did)) return false;
 		if (mutedDids.has(recipient.did)) return false;
 		if (blockers.has(recipient.did)) return false;
+
 		const level = levels.get(recipient.did) ?? "all";
+
 		if (level === "nothing") return false;
 		if (recipient.kind === "message" && level === "mentionsAndReplies") return false;
 		if (watching.has(recipient.did)) return false;
 		if (alreadyNotified.has(recipient.did)) return false;
+
 		return true;
 	});
 
 	const readable: Recipient[] = [];
+
 	for (const recipient of eligible) {
 		if (await deps.mayRead(message.space, recipient.did)) readable.push(recipient);
 	}
+
 	return readable;
 };
 
@@ -346,13 +393,16 @@ export const indexMessage = async (
 
 	for (const did of extractMentionedDids(facets)) {
 		if (did === message.author || recipients.has(did)) continue;
+
 		recipients.set(did, { did, kind: "mention", mentionRole: null });
 	}
 
 	const roleKeys = extractMentionedRoles(facets);
+
 	if (roleKeys.length > 0) {
 		for (const { did, roleName } of await expandRoleMentions(deps, message, roleKeys)) {
 			if (recipients.has(did)) continue;
+
 			recipients.set(did, { did, kind: "mention", mentionRole: roleName });
 		}
 	}
@@ -378,6 +428,7 @@ export const indexMessage = async (
 	if (!message.edited) {
 		for (const did of await plainMessageAudience(deps, message)) {
 			if (did === message.author || recipients.has(did)) continue;
+
 			recipients.set(did, { did, kind: "message", mentionRole: null });
 		}
 	}
@@ -385,9 +436,11 @@ export const indexMessage = async (
 	if (recipients.size === 0) return [];
 
 	const filtered = await filterRecipients(deps, message, [...recipients.values()]);
+
 	if (filtered.length === 0) return [];
 
 	const now = deps.now();
+
 	const rows: IndexedNotificationRow[] = filtered.map((recipient) => ({
 		id: nextId(),
 		recipient: recipient.did,

@@ -5,12 +5,17 @@ import { WorkerPool } from "./worker-pool.js";
 function fakeWorkerFactory(options: { autoExit?: boolean } = {}) {
 	let pid = 10_000;
 	const workers: ReturnType<typeof createFakeWorker>[] = [];
+
 	const create = vi.fn(async () => {
 		pid += 1;
+
 		const worker = createFakeWorker(pid, options);
+
 		workers.push(worker);
+
 		return asWorker(worker);
 	});
+
 	return { create, workers };
 }
 
@@ -25,6 +30,7 @@ describe("WorkerPool", () => {
 	it("creates exactly workerCount workers", async () => {
 		const { create } = fakeWorkerFactory();
 		const pool = await WorkerPool.create({ workerCount: 3, createWorker: create });
+
 		expect(pool.size).toBe(3);
 		expect(create).toHaveBeenCalledTimes(3);
 	});
@@ -57,6 +63,7 @@ describe("WorkerPool", () => {
 
 		const died: unknown[] = [];
 		const restarted: unknown[] = [];
+
 		pool.on("worker-died", (event) => died.push(event));
 		pool.on("worker-restarted", (event) => restarted.push(event));
 
@@ -71,6 +78,7 @@ describe("WorkerPool", () => {
 
 	it("gives each worker a WebRtcServer on its own port", async () => {
 		const { create, workers } = fakeWorkerFactory();
+
 		const pool = await WorkerPool.create({
 			workerCount: 2,
 			createWorker: create,
@@ -78,6 +86,7 @@ describe("WorkerPool", () => {
 		});
 
 		expect(pool.ports).toEqual([40_000, 40_001]);
+
 		expect(workers[1]?.createWebRtcServer).toHaveBeenCalledWith({
 			listenInfos: [
 				{ ip: "0.0.0.0", announcedAddress: "203.0.113.1", port: 40_001, protocol: "udp" },
@@ -95,6 +104,7 @@ describe("WorkerPool", () => {
 
 	it("binds a replacement worker to the dead worker's port", async () => {
 		const { create, workers } = fakeWorkerFactory();
+
 		const pool = await WorkerPool.create({
 			workerCount: 2,
 			createWorker: create,
@@ -112,6 +122,7 @@ describe("WorkerPool", () => {
 				],
 			}),
 		);
+
 		expect(pool.size).toBe(2);
 	});
 
@@ -136,6 +147,7 @@ describe("WorkerPool", () => {
 	it("stops replacing workers once closed", async () => {
 		const { create } = fakeWorkerFactory();
 		const pool = await WorkerPool.create({ workerCount: 1, createWorker: create });
+
 		await pool.close();
 		expect(pool.size).toBe(0);
 	});
@@ -143,6 +155,7 @@ describe("WorkerPool", () => {
 	it("closes every worker exactly once", async () => {
 		const { create, workers } = fakeWorkerFactory();
 		const pool = await WorkerPool.create({ workerCount: 2, createWorker: create });
+
 		await pool.close();
 		expect(workers[0]?.close).toHaveBeenCalledTimes(1);
 		expect(workers[1]?.close).toHaveBeenCalledTimes(1);
@@ -151,6 +164,7 @@ describe("WorkerPool", () => {
 	it("does not close a second time", async () => {
 		const { create, workers } = fakeWorkerFactory();
 		const pool = await WorkerPool.create({ workerCount: 2, createWorker: create });
+
 		await pool.close();
 		await pool.close();
 		expect(workers[0]?.close).toHaveBeenCalledTimes(1);
@@ -162,6 +176,7 @@ describe("WorkerPool", () => {
 		const pool = await WorkerPool.create({ workerCount: 2, createWorker: create });
 
 		const closing = pool.close();
+
 		expect(await settled(closing)).toBe(false);
 
 		workers[0]?.exitSubprocess();
@@ -174,6 +189,7 @@ describe("WorkerPool", () => {
 	it("resolves immediately for a worker whose subprocess already exited", async () => {
 		const { create, workers } = fakeWorkerFactory({ autoExit: false });
 		const pool = await WorkerPool.create({ workerCount: 1, createWorker: create });
+
 		workers[0]?.exitSubprocess();
 
 		await expect(pool.close()).resolves.toBeUndefined();
@@ -181,8 +197,10 @@ describe("WorkerPool", () => {
 
 	it("kills a worker subprocess that never reports an exit", async () => {
 		const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+
 		try {
 			const { create, workers } = fakeWorkerFactory({ autoExit: false });
+
 			const pool = await WorkerPool.create({
 				workerCount: 1,
 				createWorker: create,
@@ -199,10 +217,12 @@ describe("WorkerPool", () => {
 
 	it("never signals an init process or itself", async () => {
 		const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+
 		try {
 			const create = vi.fn(async () =>
 				asWorker(createFakeWorker(process.pid, { autoExit: false })),
 			);
+
 			const pool = await WorkerPool.create({
 				workerCount: 1,
 				createWorker: create,

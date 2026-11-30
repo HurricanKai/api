@@ -122,6 +122,7 @@ export class ControlServer {
 						{ node: headerOf(request, NODE_ID_HEADER), code: linkErrorCode(error) },
 						"cluster.upgradeFailed",
 					);
+
 					socket.destroy();
 				});
 		});
@@ -363,6 +364,7 @@ export class ControlServer {
 		}
 
 		const range = parseRangeHeader(headerOf(request, "range") ?? undefined);
+
 		const object = await blobs.get(key, range ?? undefined).catch((error: unknown) => {
 			this.deps.log.warn({ code: "BlobStoreFailed", err: error, key }, "cluster.blobFailed");
 
@@ -492,6 +494,7 @@ export class ControlServer {
 			if (!link.alive) {
 				this.deps.log.warn({ node: nodeId }, "cluster.linkReaped");
 				link.socket.terminate();
+
 				continue;
 			}
 

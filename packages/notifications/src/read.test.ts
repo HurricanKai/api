@@ -61,6 +61,7 @@ const insertNotification = async (
 	}> = {},
 ) => {
 	const id = overrides.id ?? nextId();
+
 	await database.db.insert(database.tables.notifications).values({
 		id,
 		recipient: RECIPIENT,
@@ -74,12 +75,14 @@ const insertNotification = async (
 		indexedAt: overrides.indexedAt ?? "2026-08-23T00:00:00.000Z",
 		seenAt: overrides.seenAt ?? null,
 	});
+
 	return id;
 };
 
 beforeEach(async () => {
 	database = await openTestDatabase();
 	readable = null;
+
 	deps = {
 		db: database.db,
 		tables: database.tables,
@@ -119,11 +122,13 @@ describe("markSeen", () => {
 		await insertNotification({ kind: "reply", indexedAt: "2026-08-23T00:00:05.000Z" });
 
 		const remaining = await markSeen(deps, RECIPIENT, "2026-08-23T00:00:02.000Z");
+
 		expect(remaining).toBe(1);
 
 		const rows = await database.db.select().from(database.tables.notifications);
 		const earlier = rows.find((row) => row.indexedAt === "2026-08-23T00:00:00.000Z");
 		const later = rows.find((row) => row.indexedAt === "2026-08-23T00:00:05.000Z");
+
 		expect(earlier?.seenAt).toBe("2026-08-23T00:00:02.000Z");
 		expect(later?.seenAt).toBeNull();
 	});
@@ -141,6 +146,7 @@ describe("markSeenForMessage", () => {
 			"3lkmsg1",
 			"2026-08-23T00:01:00.000Z",
 		);
+
 		expect(remaining).toBe(1);
 	});
 });
@@ -148,7 +154,9 @@ describe("markSeenForMessage", () => {
 describe("unseenForChannel", () => {
 	it("lists unseen notifications scoped to one channel", async () => {
 		await insertNotification({ kind: "message" });
+
 		const rows = await unseenForChannel(deps, RECIPIENT, CHANNEL);
+
 		expect(rows).toHaveLength(1);
 	});
 });
@@ -161,6 +169,7 @@ describe("a blocked author", () => {
 			subject: AUTHOR,
 			createdAt: "2026-08-23T00:00:00.000Z",
 		});
+
 		await insertNotification({ kind: "mention" });
 		await insertNotification({ kind: "reply" });
 	});
@@ -205,21 +214,26 @@ describe("listNotifications", () => {
 		await insertNotification({ kind: "message" });
 
 		const page = await listNotifications(deps, RECIPIENT);
+
 		expect(page.notifications.map((row) => row.id).sort()).toEqual([mention, reply].sort());
 	});
 
 	it("paginates newest first with a cursor", async () => {
 		const ids: string[] = [];
+
 		for (let i = 0; i < 5; i++) {
 			ids.push(await insertNotification());
 		}
 
 		const first = await listNotifications(deps, RECIPIENT, { limit: 2 });
+
 		expect(first.notifications).toHaveLength(2);
 		expect(first.cursor).toBeDefined();
 
 		const second = await listNotifications(deps, RECIPIENT, { limit: 2, cursor: first.cursor });
+
 		expect(second.notifications).toHaveLength(2);
+
 		expect(second.notifications.map((row) => row.id)).not.toEqual(
 			first.notifications.map((row) => row.id),
 		);
@@ -242,6 +256,7 @@ describe("hidden messages", () => {
 		expect((await listNotifications(deps, RECIPIENT)).notifications).toHaveLength(0);
 
 		const rows = await database.db.select().from(database.tables.notifications);
+
 		expect(await hydrateNotifications(deps, rows, { hydrate: async () => new Map() })).toHaveLength(
 			0,
 		);
@@ -274,7 +289,9 @@ describe("hidden messages", () => {
 
 		const rows = await database.db.select().from(database.tables.notifications);
 		const [view] = await hydrateNotifications(deps, rows, { hydrate: async () => new Map() });
+
 		expect(view?.message?.text).toBe("hello world");
+
 		expect(view?.message?.labels).toEqual([
 			expect.objectContaining({ src: COMMUNITY, val: "spoiler" }),
 		]);
@@ -293,6 +310,7 @@ describe("hydrateNotifications", () => {
 			createdAt: "2026-08-23T00:00:00.000Z",
 			indexedAt: "2026-08-23T00:00:00.000Z",
 		});
+
 		await insertNotification({ kind: "mention", messageRkey: "3lkmsg1" });
 
 		const profile: ProfileView = {
@@ -302,7 +320,9 @@ describe("hydrateNotifications", () => {
 			isBot: false,
 			syncBluesky: false,
 		};
+
 		const rows = await database.db.select().from(database.tables.notifications);
+
 		const [view] = await hydrateNotifications(deps, rows, {
 			hydrate: async () => new Map([[AUTHOR, profile]]),
 		});
@@ -317,16 +337,20 @@ describe("hydrateNotifications", () => {
 		readable = new Set();
 
 		const rows = await database.db.select().from(database.tables.notifications);
+
 		expect(await hydrateNotifications(deps, rows, { hydrate: async () => new Map() })).toHaveLength(
 			0,
 		);
+
 		expect(await listNotifications(deps, RECIPIENT)).toMatchObject({ notifications: [] });
 	});
 
 	it("falls back to a stub profile when the actor hydrator doesn't resolve a DID", async () => {
 		await insertNotification({ kind: "message" });
+
 		const rows = await database.db.select().from(database.tables.notifications);
 		const [view] = await hydrateNotifications(deps, rows, { hydrate: async () => new Map() });
+
 		expect(view?.author.did).toBe(AUTHOR);
 		expect(view?.message).toBeUndefined();
 	});
@@ -348,6 +372,7 @@ describe("hydrateNotifications", () => {
 				name: "Remote Ruth",
 			},
 		});
+
 		await database.db.insert(database.tables.notifications).values({
 			id: nextId(),
 			recipient: RECIPIENT,
@@ -361,6 +386,7 @@ describe("hydrateNotifications", () => {
 			indexedAt: "2026-08-23T00:00:00.000Z",
 			seenAt: null,
 		});
+
 		const community: ProfileView = {
 			did: COMMUNITY,
 			handle: "community.test",
@@ -368,13 +394,16 @@ describe("hydrateNotifications", () => {
 			isBot: false,
 			syncBluesky: false,
 		};
+
 		const seen: { name?: string; recipient: string }[] = [];
 
 		const rows = await database.db.select().from(database.tables.notifications);
+
 		const [view] = await hydrateNotifications(deps, rows, {
 			hydrate: async () => new Map([[COMMUNITY, community]]),
 			resolveMessageAuthor: (message, profile, recipient) => {
 				seen.push({ name: message.bridged?.name, recipient });
+
 				return { ...profile, displayName: message.bridged?.name ?? profile.displayName };
 			},
 		});
@@ -386,6 +415,7 @@ describe("hydrateNotifications", () => {
 
 	it("keeps the notification author when it differs from the message author", async () => {
 		await insertMessage("3lkmsg1");
+
 		await database.db.insert(database.tables.notifications).values({
 			id: nextId(),
 			recipient: RECIPIENT,
@@ -399,13 +429,16 @@ describe("hydrateNotifications", () => {
 			indexedAt: "2026-08-23T00:00:00.000Z",
 			seenAt: null,
 		});
+
 		let calls = 0;
 
 		const rows = await database.db.select().from(database.tables.notifications);
+
 		const [view] = await hydrateNotifications(deps, rows, {
 			hydrate: async () => new Map(),
 			resolveMessageAuthor: (_message, profile) => {
 				calls += 1;
+
 				return profile;
 			},
 		});
@@ -448,6 +481,7 @@ describe("hydrateNotifications", () => {
 		});
 
 		const rows = await database.db.select().from(database.tables.notifications);
+
 		const views = await hydrateNotifications(deps, rows, {
 			hydrate: async () => new Map(),
 		});
@@ -485,6 +519,7 @@ describe("unseenForChannelPage", () => {
 		await insertLabel("3lkmsg1", "spoiler");
 
 		const page = await unseenForChannelPage(deps, RECIPIENT, CHANNEL);
+
 		const views = await hydrateNotifications(
 			deps,
 			page.rows,
@@ -493,6 +528,7 @@ describe("unseenForChannelPage", () => {
 		);
 
 		expect(views).toHaveLength(1);
+
 		expect(views[0]?.message?.labels).toEqual([
 			expect.objectContaining({ src: COMMUNITY, val: "spoiler" }),
 		]);
@@ -505,6 +541,7 @@ describe("unseenForChannelPage", () => {
 		}
 
 		const page = await unseenForChannelPage(deps, RECIPIENT, CHANNEL);
+
 		const views = await hydrateNotifications(
 			deps,
 			page.rows,
@@ -513,6 +550,7 @@ describe("unseenForChannelPage", () => {
 		);
 
 		expect(views).toHaveLength(3);
+
 		expect(views.map((view) => view.message?.text).sort()).toEqual([
 			"text 3lkmsg1",
 			"text 3lkmsg2",

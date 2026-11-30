@@ -28,9 +28,13 @@ let destroyed: Array<{ community: string; spaces: readonly string[] }>;
 let destroy: (community: string, spaces: readonly string[]) => Promise<void>;
 let connect: (community: string) => Promise<unknown>;
 
-const views = () => new CommunityViews(ctx, new ActorViews(ctx));
+const views = () => {
+	return new CommunityViews(ctx, new ActorViews(ctx));
+};
 
-const call = (caller: string) => handleDeleteCommunity(ctx, caller, COMMUNITY);
+const call = (caller: string) => {
+	return handleDeleteCommunity(ctx, caller, COMMUNITY);
+};
 
 const seed = async () => {
 	const { db, tables } = database;
@@ -89,6 +93,7 @@ const seed = async () => {
 
 const rowsLeft = async () => {
 	const { db, tables } = database;
+
 	return {
 		communities: (await db.select().from(tables.communities)).length,
 		members: (await db.select().from(tables.members)).length,
@@ -102,12 +107,15 @@ beforeEach(async () => {
 	announced = [];
 	authzChanges = [];
 	destroyed = [];
+
 	destroy = async (community, spaces) => {
 		destroyed.push({ community, spaces });
 	};
+
 	connect = async () => ({ pds: { service: HOST }, session: {} });
 
 	const loader = new CommunityLoader({ db: database.db, tables: database.tables });
+
 	const announcer: Announcer = {
 		...silentAnnouncer,
 		communityDeleted: (community) => announced.push({ kind: "communityDeleted", community }),
@@ -143,12 +151,15 @@ describe("community.delete", () => {
 		await call(OWNER);
 
 		expect(destroyed).toHaveLength(1);
+
 		expect(destroyed[0]?.spaces).toEqual(
 			[...Object.values(communitySpaces(COMMUNITY)), CHANNEL].sort(),
 		);
+
 		expect(announced).toEqual([{ kind: "communityDeleted", community: COMMUNITY }]);
 		expect(authzChanges).toHaveLength(1);
 		expect(authzChanges[0]?.community).toBe(COMMUNITY);
+
 		expect(await rowsLeft()).toEqual({
 			communities: 0,
 			members: 0,
@@ -163,6 +174,7 @@ describe("community.delete", () => {
 		await expect(handleGetCommunity(ctx, views(), COMMUNITY, OWNER)).rejects.toMatchObject({
 			customErrorName: "CommunityNotFound",
 		});
+
 		await expect(handleListCommunities(ctx, views(), OWNER)).resolves.toEqual({ communities: [] });
 	});
 
@@ -175,6 +187,7 @@ describe("community.delete", () => {
 
 		expect(announced).toEqual([]);
 		expect(authzChanges).toEqual([]);
+
 		expect(await rowsLeft()).toEqual({
 			communities: 1,
 			members: 2,

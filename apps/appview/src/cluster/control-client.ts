@@ -156,6 +156,7 @@ export class ControlClient {
 			() => void this.checkMain(socket, base),
 			this.deps.mainCheckMs ?? MAIN_CHECK_MS,
 		);
+
 		this.mainCheck.unref?.();
 	}
 
@@ -176,6 +177,7 @@ export class ControlClient {
 			this.deps.log.warn({ main: base, idleMs }, "cluster.linkIdle");
 			socket.terminate();
 		}, idleMs);
+
 		this.idleTimer.unref?.();
 	}
 

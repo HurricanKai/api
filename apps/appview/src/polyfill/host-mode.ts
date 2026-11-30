@@ -81,6 +81,7 @@ export const repoHostMode = async (
 	author: string,
 ): Promise<HostMode> => {
 	const repo = await repoMode(database, space, author);
+
 	if (repo !== null) return repo;
 
 	return (await actorMode(database, author)) ?? "native";
@@ -110,6 +111,7 @@ export const hostedAuthorsIn = async (
 			.where(
 				and(eq(tables.polyfillRepos.space, space), inArray(tables.polyfillRepos.author, batch)),
 			);
+
 		const actors = await db
 			.select({ did: tables.polyfillActors.did, mode: tables.polyfillActors.mode })
 			.from(tables.polyfillActors)
@@ -120,6 +122,7 @@ export const hostedAuthorsIn = async (
 
 		for (const author of batch) {
 			const mode = effectiveMode(repoModes.get(author) ?? null, actorModes.get(author) ?? null);
+
 			if (isAuthoritativeHere(mode)) hosted.push(author);
 		}
 	}

@@ -71,15 +71,19 @@ export class IdentityResolver {
 			didCache: new MemoryCache(options.staleSeconds * 1000, options.maxSeconds * 1000),
 			...(options.fetch ? { fetch: options.fetch } : {}),
 		});
+
 		this.store = options.store;
 		this.handleTtlMs = (options.handleTtlSeconds ?? DEFAULT_HANDLE_TTL_SECONDS) * 1000;
+
 		this.negativeHandleTtlMs =
 			(options.negativeHandleTtlSeconds ?? DEFAULT_NEGATIVE_HANDLE_TTL_SECONDS) * 1000;
+
 		this.handleConcurrency = options.handleConcurrency ?? DEFAULT_HANDLE_CONCURRENCY;
 	}
 
 	onResolved(observer: IdentityObserver): () => void {
 		this.observers.add(observer);
+
 		return () => this.observers.delete(observer);
 	}
 
@@ -102,6 +106,7 @@ export class IdentityResolver {
 		};
 
 		for (const observe of this.observers) observe(identity);
+
 		return identity;
 	}
 
@@ -109,18 +114,22 @@ export class IdentityResolver {
 		const did = await this.resolver.handle.resolve(handle).catch((cause) => {
 			throw new IdentityResolutionError(handle, `could not resolve ${handle}`, { cause });
 		});
+
 		if (!did) throw new IdentityResolutionError(handle, `${handle} does not resolve to a DID`);
+
 		return did;
 	}
 
 	async resolveVerifiedHandle(did: string): Promise<string | null> {
 		const resolved = await this.resolveVerifiedHandles([did]);
+
 		return resolved.get(did) ?? null;
 	}
 
 	async resolveVerifiedHandles(dids: readonly string[]): Promise<Map<string, string | null>> {
 		const unique = [...new Set(dids)];
 		const out = new Map<string, string | null>();
+
 		if (unique.length === 0) return out;
 
 		const cached = this.store ? await this.store.load(unique).catch(() => null) : null;
@@ -129,15 +138,20 @@ export class IdentityResolver {
 
 		for (const did of unique) {
 			const row = cached?.get(did);
+
 			if (row && row.handleVerified !== null) {
 				out.set(did, row.handleVerified ? row.handle : null);
+
 				if (!this.isFresh(row)) stale.push(did);
+
 				continue;
 			}
+
 			misses.push(did);
 		}
 
 		this.revalidate(stale);
+
 		if (misses.length === 0) return out;
 
 		const resolved = await mapWithConcurrency(misses, this.handleConcurrency, (did) =>
@@ -147,11 +161,13 @@ export class IdentityResolver {
 		for (const entry of resolved) out.set(entry.did, entry.verified ? entry.handle : null);
 
 		await this.remember(resolved);
+
 		return out;
 	}
 
 	async resolveAtIdentifier(identifier: string): Promise<AtprotoIdentity> {
 		const did = identifier.startsWith("did:") ? identifier : await this.resolveHandle(identifier);
+
 		return this.resolveDid(did);
 	}
 
@@ -172,9 +188,11 @@ export class IdentityResolver {
 
 	signingKeyFor = async (issuer: string, forceRefresh: boolean): Promise<string> => {
 		const did = issuer.split("#")[0] as string;
+
 		if (!did.startsWith("did:plc:") && !did.startsWith("did:web:")) {
 			throw new IdentityResolutionError(did, `${did} is not a did:plc or did:web identity`);
 		}
+
 		return this.resolver.did.resolveAtprotoKey(did, forceRefresh).catch((cause) => {
 			throw new IdentityResolutionError(did, `could not resolve ${did}`, { cause });
 		});
@@ -184,9 +202,11 @@ export class IdentityResolver {
 		const document = await this.resolver.did.resolve(did, forceRefresh).catch((cause) => {
 			throw new IdentityResolutionError(did, `could not resolve ${did}`, { cause });
 		});
+
 		const method = document?.verificationMethod?.find(
 			(entry) => entry.id === "#atproto_kem" || entry.id === `${did}#atproto_kem`,
 		);
+
 		const key = method?.publicKeyMultibase
 			? getDidKeyFromMultibase({
 					type: method.type,
@@ -208,6 +228,7 @@ export class IdentityResolver {
 		const document = await this.resolver.did.resolve(did, forceRefresh).catch((cause) => {
 			throw new IdentityResolutionError(did, `could not resolve ${did}`, { cause });
 		});
+
 		const service = document?.service?.find(
 			(entry) => entry.id === `#${fragment}` || entry.id === `${did}#${fragment}`,
 		);
@@ -229,12 +250,15 @@ export class IdentityResolver {
 
 	private async resolutionFailure(did: string, cause: unknown): Promise<IdentityResolutionError> {
 		const document = await this.resolver.did.resolve(did).catch(() => null);
+
 		if (document && !getPds(document)) return new MissingPdsError(did, { cause });
+
 		return new IdentityResolutionError(did, `could not resolve ${did}`, { cause });
 	}
 
 	private async verifyHandle(did: string): Promise<ResolvedHandle> {
 		const identity = await this.resolveDid(did).catch(() => null);
+
 		if (!identity?.handle) {
 			return {
 				did,
@@ -244,7 +268,9 @@ export class IdentityResolver {
 				signingKey: identity?.signingKey ?? null,
 			};
 		}
+
 		const claimed = await this.resolveHandle(identity.handle).catch(() => null);
+
 		return {
 			did,
 			handle: identity.handle,
@@ -256,8 +282,11 @@ export class IdentityResolver {
 
 	private revalidate(dids: readonly string[]): void {
 		const due = dids.filter((did) => !this.revalidating.has(did));
+
 		if (due.length === 0) return;
+
 		for (const did of due) this.revalidating.add(did);
+
 		void mapWithConcurrency(due, this.handleConcurrency, (did) => this.verifyHandle(did))
 			.then((resolved) => this.remember(resolved))
 			.catch(() => undefined)
@@ -268,7 +297,9 @@ export class IdentityResolver {
 
 	private async remember(entries: readonly ResolvedHandle[]): Promise<void> {
 		if (!this.store || entries.length === 0) return;
+
 		const fetchedAt = new Date();
+
 		await this.store
 			.save(
 				entries.map((entry) => ({
@@ -285,6 +316,7 @@ export class IdentityResolver {
 
 	private isFresh(row: CachedIdentity): boolean {
 		const ttl = row.handleVerified ? this.handleTtlMs : this.negativeHandleTtlMs;
+
 		return Date.now() - row.fetchedAt.getTime() < ttl;
 	}
 }

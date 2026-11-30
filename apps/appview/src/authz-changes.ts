@@ -33,6 +33,7 @@ export const createAuthzChanges = (): AuthzChanges => {
 		},
 		subscribe: (listener) => {
 			listeners.add(listener);
+
 			return () => {
 				listeners.delete(listener);
 			};

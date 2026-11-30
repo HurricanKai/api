@@ -4,62 +4,78 @@ import { facetsToSource, normalizeWhitespace, parseMarkdown } from "./markdown.j
 
 type Feature = ColibriRichTextFacet["features"][number];
 
-const kindOf = (feature: Feature): string => (feature.$type ?? "").split("#")[1] ?? "";
+const kindOf = (feature: Feature): string => {
+	return (feature.$type ?? "").split("#")[1] ?? "";
+};
 
-const summarize = (facets: Array<ColibriRichTextFacet>): Array<string> =>
-	facets.map(
+const summarize = (facets: Array<ColibriRichTextFacet>): Array<string> => {
+	return facets.map(
 		(facet) =>
 			`${facet.index.byteStart}-${facet.index.byteEnd}:${facet.features.map(kindOf).join("+")}`,
 	);
+};
 
 const buildFacet = (
 	byteStart: number,
 	byteEnd: number,
 	...features: Array<Feature>
-): ColibriRichTextFacet => ({
-	$type: "social.colibri.beta.richtext.facet",
-	index: {
-		$type: "social.colibri.beta.richtext.facet#byteSlice",
-		byteStart,
-		byteEnd,
-	},
-	features,
-});
+): ColibriRichTextFacet => {
+	return {
+		$type: "social.colibri.beta.richtext.facet",
+		index: {
+			$type: "social.colibri.beta.richtext.facet#byteSlice",
+			byteStart,
+			byteEnd,
+		},
+		features,
+	};
+};
 
 const BOLD: Feature = { $type: "social.colibri.beta.richtext.facet#bold" };
 const QUOTE: Feature = { $type: "social.colibri.beta.richtext.facet#quote" };
+
 const CODEBLOCK: Feature = {
 	$type: "social.colibri.beta.richtext.facet#codeblock",
 };
-const heading = (level: number): Feature => ({
-	$type: "social.colibri.beta.richtext.facet#heading",
-	level,
-});
-const list = (ordered: boolean): Feature => ({
-	$type: "social.colibri.beta.richtext.facet#list",
-	ordered,
-});
 
-const sliceFacet = (text: string, facet: ColibriRichTextFacet): string =>
-	new TextDecoder().decode(
+const heading = (level: number): Feature => {
+	return {
+		$type: "social.colibri.beta.richtext.facet#heading",
+		level,
+	};
+};
+
+const list = (ordered: boolean): Feature => {
+	return {
+		$type: "social.colibri.beta.richtext.facet#list",
+		ordered,
+	};
+};
+
+const sliceFacet = (text: string, facet: ColibriRichTextFacet): string => {
+	return new TextDecoder().decode(
 		new TextEncoder().encode(text).subarray(facet.index.byteStart, facet.index.byteEnd),
 	);
+};
 
 describe("quote lines", () => {
 	it("marks a single quoted line", () => {
 		const { text, facets } = parseMarkdown("> hello", []);
+
 		expect(text).toBe("hello");
 		expect(summarize(facets)).toEqual(["0-5:quote"]);
 	});
 
 	it("merges consecutive quoted lines into one quote", () => {
 		const { text, facets } = parseMarkdown("> one\n> two", []);
+
 		expect(text).toBe("one\ntwo");
 		expect(summarize(facets)).toEqual(["0-7:quote"]);
 	});
 
 	it("ends a quote at the first unquoted line instead of absorbing it", () => {
 		const { text, facets } = parseMarkdown("> one\nplain\n> two", []);
+
 		expect(text).toBe("one\nplain\ntwo");
 		expect(summarize(facets)).toEqual(["0-3:quote", "10-13:quote"]);
 		expect(facets.map((f) => sliceFacet(text, f))).toEqual(["one", "two"]);
@@ -67,42 +83,49 @@ describe("quote lines", () => {
 
 	it("keeps quotes separated by a blank line separate", () => {
 		const { text, facets } = parseMarkdown("> one\n\n> two", []);
+
 		expect(text).toBe("one\n\ntwo");
 		expect(summarize(facets)).toEqual(["0-3:quote", "5-8:quote"]);
 	});
 
 	it("requires whitespace or end of line after the marker", () => {
 		const { text, facets } = parseMarkdown(">hello", []);
+
 		expect(text).toBe(">hello");
 		expect(facets).toEqual([]);
 	});
 
 	it("treats a marker alone on a line as an empty quoted line", () => {
 		const { text, facets } = parseMarkdown("> one\n>\n> two", []);
+
 		expect(text).toBe("one\n\ntwo");
 		expect(summarize(facets)).toEqual(["0-8:quote"]);
 	});
 
 	it("starts a quote after unquoted text", () => {
 		const { text, facets } = parseMarkdown("intro\n> quoted", []);
+
 		expect(text).toBe("intro\nquoted");
 		expect(summarize(facets)).toEqual(["6-12:quote"]);
 	});
 
 	it("allows up to three spaces before the marker", () => {
 		const { text, facets } = parseMarkdown("   > indented", []);
+
 		expect(text).toBe("indented");
 		expect(summarize(facets)).toEqual(["0-8:quote"]);
 	});
 
 	it("keeps a carriage return from splitting one quote in two", () => {
 		const { text, facets } = parseMarkdown("> one\r\n> two", []);
+
 		expect(text).toBe("one\r\ntwo");
 		expect(summarize(facets)).toEqual(["0-8:quote"]);
 	});
 
 	it("does not treat a marker inside a code block as a quote", () => {
 		const { text, facets } = parseMarkdown("```\n> not a quote\n```", []);
+
 		expect(text).toBe("> not a quote");
 		expect(summarize(facets)).toEqual(["0-13:codeblock"]);
 	});
@@ -111,44 +134,52 @@ describe("quote lines", () => {
 describe("blocks nested in a quote", () => {
 	it("keeps a heading sharing the quote's range as its own facet", () => {
 		const { text, facets } = parseMarkdown("> # title", []);
+
 		expect(text).toBe("title");
 		expect(summarize(facets)).toEqual(["0-5:quote", "0-5:heading"]);
 	});
 
 	it("keeps a heading on a later quoted line", () => {
 		const { text, facets } = parseMarkdown("> intro\n> # title", []);
+
 		expect(text).toBe("intro\ntitle");
 		expect(summarize(facets)).toEqual(["0-11:quote", "6-11:heading"]);
 	});
 
 	it("keeps list items inside the quote's range", () => {
 		const { text, facets } = parseMarkdown("> - one\n> - two", []);
+
 		expect(text).toBe("one\ntwo");
 		expect(summarize(facets)).toEqual(["0-3:list", "0-7:quote", "4-7:list"]);
 	});
 
 	it("detects subtext on a quoted line", () => {
 		const { text, facets } = parseMarkdown("> -# small", []);
+
 		expect(text).toBe("small");
 		expect(summarize(facets)).toEqual(["0-5:quote", "0-5:subtext"]);
 	});
 
 	it("covers a fenced block inside a quote with both facets", () => {
 		const { text, facets } = parseMarkdown("> ```\n> code\n> ```", []);
+
 		expect(text).toBe("code");
 		expect(summarize(facets)).toEqual(["0-4:quote", "0-4:codeblock"]);
 	});
 
 	it("drops a fence that opens inside a quote and closes outside it", () => {
 		const { facets } = parseMarkdown("> ```js\n> a\nb\n> ```", []);
+
 		for (const facet of facets) {
 			expect(facet.index.byteEnd).toBeGreaterThan(facet.index.byteStart);
 		}
+
 		expect(summarize(facets).some((f) => f.endsWith("codeblock"))).toBe(false);
 	});
 
 	it("does not merge a list across a quote boundary", () => {
 		const { text, facets } = parseMarkdown("- one\n> - two", []);
+
 		expect(text).toBe("one\ntwo");
 		expect(summarize(facets)).toEqual(["0-3:list", "4-7:quote", "4-7:list"]);
 	});
@@ -157,12 +188,14 @@ describe("blocks nested in a quote", () => {
 describe("inline marks and quotes", () => {
 	it("keeps an inline mark that spans a quote boundary", () => {
 		const { text, facets } = parseMarkdown("**one\n> two**", []);
+
 		expect(text).toBe("one\ntwo");
 		expect(summarize(facets)).toEqual(["0-7:bold", "4-7:quote"]);
 	});
 
 	it("keeps an inline mark inside a quote", () => {
 		const { text, facets } = parseMarkdown("> **bold**", []);
+
 		expect(text).toBe("bold");
 		expect(summarize(facets)).toEqual(["0-4:quote", "0-4:bold"]);
 	});
@@ -171,26 +204,31 @@ describe("inline marks and quotes", () => {
 describe("facetsToSource", () => {
 	it("re-emits a marker on every line of a quote", () => {
 		const { text, facets } = parseMarkdown("> one\n> two", []);
+
 		expect(facetsToSource(text, facets).source).toBe("> one\n> two");
 	});
 
 	it("does not add markers to lines that were never quoted", () => {
 		const { text, facets } = parseMarkdown("> one\nplain\n> two", []);
+
 		expect(facetsToSource(text, facets).source).toBe("> one\nplain\n> two");
 	});
 
 	it("keeps a trailing empty quoted line", () => {
 		const { text, facets } = parseMarkdown("> one\n>", []);
+
 		expect(facetsToSource(text, facets).source).toBe("> one\n> ");
 	});
 
 	it("prefixes every line of a fence nested in a quote", () => {
 		const { text, facets } = parseMarkdown("> ```\n> code\n> ```", []);
+
 		expect(facetsToSource(text, facets).source).toBe("> ```\n> code\n> ```");
 	});
 
 	it("leaves an unquoted fence unprefixed", () => {
 		const { text, facets } = parseMarkdown("```\ncode\n```", []);
+
 		expect(facetsToSource(text, facets).source).toBe("```\ncode\n```");
 	});
 
@@ -204,6 +242,7 @@ describe("facetsToSource", () => {
 			},
 			features: [{ $type: "social.colibri.beta.richtext.facet#codeblock" }],
 		};
+
 		expect(facetsToSource("abc", [facet]).source).toBe("abc");
 	});
 });
@@ -217,6 +256,7 @@ describe("custom emoji", () => {
 	it("keeps the fallback text and reports the emoji as an atom", () => {
 		const text = "hi :blob_cat: there";
 		const result = facetsToSource(text, [buildFacet(3, 13, emoji)]);
+
 		expect(result.source).toBe(text);
 		expect(result.atoms).toEqual([{ start: 3, end: 13, feature: emoji }]);
 	});
@@ -224,6 +264,7 @@ describe("custom emoji", () => {
 	it("keeps a Unicode fallback whole", () => {
 		const text = "go 🐈 go";
 		const end = new TextEncoder().encode("go 🐈").length;
+
 		expect(facetsToSource(text, [buildFacet(3, end, emoji)]).source).toBe(text);
 	});
 });
@@ -244,6 +285,7 @@ describe("block prefixes", () => {
 		expect(
 			facetsToSource("x", [buildFacet(0, 1, list(false)), buildFacet(0, 1, list(true))]).source,
 		).toBe("- x");
+
 		expect(
 			facetsToSource("x", [buildFacet(0, 1, heading(1)), buildFacet(0, 1, heading(2))]).source,
 		).toBe("# x");
@@ -334,6 +376,7 @@ describe("round trip", () => {
 	it.each(cases)("is stable for %j", (source) => {
 		const first = parseMarkdown(source, []);
 		const second = parseMarkdown(facetsToSource(first.text, first.facets).source, []);
+
 		expect(second).toEqual(first);
 	});
 
@@ -345,16 +388,18 @@ describe("round trip", () => {
 });
 
 describe("nested lists", () => {
-	const indentsOf = (source: string): Array<number> =>
-		parseMarkdown(source, [])
+	const indentsOf = (source: string): Array<number> => {
+		return parseMarkdown(source, [])
 			.facets.flatMap((facet) => facet.features)
 			.filter((feature) => kindOf(feature) === "list")
 			.map((feature) =>
 				"indent" in feature && feature.indent !== undefined ? Number(feature.indent) : 0,
 			);
+	};
 
 	const roundTrip = (source: string): string => {
 		const parsed = parseMarkdown(source, []);
+
 		return facetsToSource(parsed.text, parsed.facets).source;
 	};
 
@@ -366,6 +411,7 @@ describe("nested lists", () => {
 		const features = parseMarkdown("- a\n- b", [])
 			.facets.flatMap((facet) => facet.features)
 			.filter((feature) => kindOf(feature) === "list");
+
 		for (const feature of features) expect(feature).not.toHaveProperty("indent");
 	});
 
@@ -392,8 +438,9 @@ describe("nested lists", () => {
 });
 
 describe("normalizeWhitespace", () => {
-	const normalized = (source: string): string =>
-		normalizeWhitespace(parseMarkdown(source, [])).text;
+	const normalized = (source: string): string => {
+		return normalizeWhitespace(parseMarkdown(source, [])).text;
+	};
 
 	it("strips trailing whitespace on every line", () => {
 		expect(normalized("a   \nb\t\t\nc")).toBe("a\nb\nc");
@@ -417,6 +464,7 @@ describe("normalizeWhitespace", () => {
 
 	it("leaves blank lines and trailing spaces inside a fence alone", () => {
 		const source = "```js\nconst a = 1;\n\n\n\nconst b = 2;   \n```";
+
 		expect(normalized(source)).toBe("const a = 1;\n\n\n\nconst b = 2;   ");
 	});
 
@@ -427,6 +475,7 @@ describe("normalizeWhitespace", () => {
 	it("keeps facets aligned with the text it kept", () => {
 		const parsed = parseMarkdown("# H\n\n\n**bold**   ", []);
 		const result = normalizeWhitespace(parsed);
+
 		expect(result.text).toBe("H\nbold");
 		expect(summarize(result.facets)).toEqual(["0-1:heading", "2-6:bold"]);
 	});
@@ -441,23 +490,28 @@ describe("parseMarkdown link policy", () => {
 			[],
 			rejectAll,
 		);
+
 		expect(text).toBe("[https://good.example](https://bad.example)");
 		expect(facets).toEqual([]);
 	});
 
 	it("passes the label and the target to the policy", () => {
 		const seen: Array<[string, string]> = [];
+
 		parseMarkdown("see [the docs](https://good.example/a)", [], {
 			allowLink: (label, uri) => {
 				seen.push([label, uri]);
+
 				return true;
 			},
 		});
+
 		expect(seen).toEqual([["the docs", "https://good.example/a"]]);
 	});
 
 	it("leaves other tokens alone when a link is rejected", () => {
 		const { text, facets } = parseMarkdown("**b** [a](https://x.example)", [], rejectAll);
+
 		expect(text).toBe("b [a](https://x.example)");
 		expect(facets.flatMap((f) => f.features.map(kindOf))).toEqual(["bold"]);
 	});
@@ -466,6 +520,7 @@ describe("parseMarkdown link policy", () => {
 		const { text, facets } = parseMarkdown("[a](https://x.example)", [], {
 			allowLink: () => true,
 		});
+
 		expect(text).toBe("a");
 		expect(facets.flatMap((f) => f.features.map(kindOf))).toEqual(["link"]);
 	});

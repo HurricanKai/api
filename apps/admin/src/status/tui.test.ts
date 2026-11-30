@@ -8,7 +8,10 @@ const CANCEL = Symbol("cancel");
 const scripted = (answers: unknown[]): Prompts & { notes: string[] } => {
 	const queue = [...answers];
 	const notes: string[] = [];
-	const next = async () => (queue.length > 0 ? queue.shift() : CANCEL);
+
+	const next = async () => {
+		return queue.length > 0 ? queue.shift() : CANCEL;
+	};
 
 	return {
 		notes,
@@ -36,6 +39,7 @@ const deps = (kuma: ReturnType<typeof fakeKuma>): StatusDeps => {
 describe("runStatusTui", () => {
 	it("opens an incident, posts an update and resolves it", async () => {
 		const kuma = fakeKuma();
+
 		const prompts = scripted([
 			"incidents",
 			-1,

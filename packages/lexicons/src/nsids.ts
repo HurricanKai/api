@@ -17,11 +17,13 @@ export type ChannelSpaceType = (typeof CHANNEL_SPACE_TYPES)[number];
 
 const CHANNEL_SPACE_TYPE_SET: ReadonlySet<string> = new Set(CHANNEL_SPACE_TYPES);
 
-export const isChannelSpaceType = (value: string): value is ChannelSpaceType =>
-	CHANNEL_SPACE_TYPE_SET.has(value);
+export const isChannelSpaceType = (value: string): value is ChannelSpaceType => {
+	return CHANNEL_SPACE_TYPE_SET.has(value);
+};
 
-export const isThreadSpaceType = (value: string): value is typeof SPACE_TYPES.channelThread =>
-	value === SPACE_TYPES.channelThread;
+export const isThreadSpaceType = (value: string): value is typeof SPACE_TYPES.channelThread => {
+	return value === SPACE_TYPES.channelThread;
+};
 
 export const COMMUNITY_SPACE_TYPES = [
 	SPACE_TYPES.communityProfile,
@@ -96,11 +98,13 @@ export const SPACE_URI_PREFIX = "at:space/";
 
 const LEGACY_SPACE_URI = /^at:\/\/([^/]+)\/space\/(.*)$/;
 
-export const spaceUri = (authority: string, spaceType: string, skey: string) =>
-	`${SPACE_URI_PREFIX}${authority}/${spaceType}/${skey}`;
+export const spaceUri = (authority: string, spaceType: string, skey: string) => {
+	return `${SPACE_URI_PREFIX}${authority}/${spaceType}/${skey}`;
+};
 
 export const canonicalSpaceUri = (uri: string): string => {
 	const legacy = LEGACY_SPACE_URI.exec(uri);
+
 	return legacy ? `${SPACE_URI_PREFIX}${legacy[1]}/${legacy[2]}` : uri;
 };
 
@@ -111,21 +115,26 @@ export type CommunitySpaces = {
 	moderation: string;
 };
 
-export const communitySpaces = (community: string): CommunitySpaces => ({
-	profile: spaceUri(community, SPACE_TYPES.communityProfile, SELF),
-	configuration: spaceUri(community, SPACE_TYPES.communityConfiguration, SELF),
-	members: spaceUri(community, SPACE_TYPES.communityMembers, SELF),
-	moderation: spaceUri(community, SPACE_TYPES.communityModeration, SELF),
-});
+export const communitySpaces = (community: string): CommunitySpaces => {
+	return {
+		profile: spaceUri(community, SPACE_TYPES.communityProfile, SELF),
+		configuration: spaceUri(community, SPACE_TYPES.communityConfiguration, SELF),
+		members: spaceUri(community, SPACE_TYPES.communityMembers, SELF),
+		moderation: spaceUri(community, SPACE_TYPES.communityModeration, SELF),
+	};
+};
 
-export const preferencesSpace = (actor: string) =>
-	spaceUri(actor, SPACE_TYPES.actorPreferences, SELF);
+export const preferencesSpace = (actor: string) => {
+	return spaceUri(actor, SPACE_TYPES.actorPreferences, SELF);
+};
 
-export const channelSpace = (community: string, type: ChannelSpaceType, skey: string) =>
-	spaceUri(community, type, skey);
+export const channelSpace = (community: string, type: ChannelSpaceType, skey: string) => {
+	return spaceUri(community, type, skey);
+};
 
-export const threadSpace = (community: string, skey: string) =>
-	spaceUri(community, SPACE_TYPES.channelThread, skey);
+export const threadSpace = (community: string, skey: string) => {
+	return spaceUri(community, SPACE_TYPES.channelThread, skey);
+};
 
 export const canonicalSpaceUris = <T>(value: T): T => {
 	if (typeof value === "string") return canonicalSpaceUri(value) as T;
@@ -133,6 +142,7 @@ export const canonicalSpaceUris = <T>(value: T): T => {
 	if (typeof value !== "object" || value === null) return value;
 
 	const prototype = Object.getPrototypeOf(value);
+
 	if (prototype !== Object.prototype && prototype !== null) return value;
 
 	return Object.fromEntries(
@@ -142,6 +152,8 @@ export const canonicalSpaceUris = <T>(value: T): T => {
 
 export const spaceTypeOf = (uri: string): string | undefined => {
 	const canonical = canonicalSpaceUri(uri);
+
 	if (!canonical.startsWith(SPACE_URI_PREFIX)) return undefined;
+
 	return canonical.slice(SPACE_URI_PREFIX.length).split("/")[1];
 };

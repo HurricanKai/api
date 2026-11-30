@@ -22,13 +22,17 @@ export type OptionalCaller = AuthResult & {
 
 const bearer = (headers: IncomingHttpHeaders): string | null => {
 	const value = headers.authorization;
+
 	if (!value || Array.isArray(value)) return null;
+
 	return value.startsWith("Bearer ") ? value.slice("Bearer ".length) : null;
 };
 
 const nsidFromPath = (url: string | undefined): string | null => {
 	if (!url) return null;
+
 	const match = /\/xrpc\/([^?/]+)/.exec(url);
+
 	return match?.[1] ?? null;
 };
 
@@ -69,10 +73,14 @@ export const authVerifiers = (ctx: AppContext) => {
 
 	const verifyService: MethodAuthVerifier<Caller> = async (context) => {
 		const token = bearer(context.req.headers);
+
 		if (!token) throw new AuthRequiredError("this method requires service auth", "AuthRequired");
+
 		const lxm = nsidFromPath(context.req.url);
+
 		try {
 			const caller = await ctx.serviceAuth.verify(token, lxm);
+
 			return { credentials: caller };
 		} catch (error) {
 			throw new AuthRequiredError(
@@ -108,6 +116,7 @@ export const authVerifiers = (ctx: AppContext) => {
 
 	const optional: MethodAuthVerifier<OptionalCaller> = async (context) => {
 		if (!bearer(context.req.headers)) return { credentials: { did: null, lxm: null } };
+
 		return verify(context);
 	};
 

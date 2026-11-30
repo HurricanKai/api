@@ -68,6 +68,7 @@ export const createAnsibleRunner = (options: AnsibleRunnerOptions): AnsibleRunne
 		try {
 			return await new Promise<PlaybookResult>((settle) => {
 				const tail: string[] = [];
+
 				const child = spawn(
 					options.command ?? "ansible-playbook",
 					[
@@ -86,6 +87,7 @@ export const createAnsibleRunner = (options: AnsibleRunnerOptions): AnsibleRunne
 						env: { ...process.env, ANSIBLE_CONFIG: resolve(options.directory, "ansible.cfg") },
 					},
 				);
+
 				let pending = "";
 
 				const take = (chunk: Buffer) => {
@@ -107,10 +109,12 @@ export const createAnsibleRunner = (options: AnsibleRunnerOptions): AnsibleRunne
 
 				child.stdout.on("data", take);
 				child.stderr.on("data", take);
+
 				child.on("error", (error) => {
 					options.log.warn({ playbook, host, err: error }, "ansible.failedToStart");
 					settle({ ok: false, code: null, tail: [...tail, error.message] });
 				});
+
 				child.on("close", (code) => {
 					if (pending.trim() !== "") take(Buffer.from("\n"));
 

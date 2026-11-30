@@ -172,6 +172,7 @@ export const createVoiceCalls = (deps: VoiceCallsDeps): VoiceCalls => {
 					ne(tables.nodes.id, self),
 				),
 			);
+
 		const voiceNodes = rows.filter((row) => hasVoice(row.roles)).map(toNode);
 		const local = voiceNodes.filter((node) => node.region === deps.region);
 		const remote = voiceNodes.filter((node) => node.region !== deps.region);
@@ -253,6 +254,7 @@ export const createVoiceCalls = (deps: VoiceCallsDeps): VoiceCalls => {
 
 	const dropUnusedMoveGrants = async () => {
 		const cutoff = new Date(now().getTime() - UNUSED_MOVE_GRANT_MS).toISOString();
+
 		const old = await primary
 			.select()
 			.from(tables.voiceMoveGrants)
@@ -368,7 +370,9 @@ export const createVoiceCalls = (deps: VoiceCallsDeps): VoiceCalls => {
 						gt(tables.nodes.heartbeatAt, heartbeatSince()),
 					),
 				);
+
 			const keep = [self, ...live.map((row) => row.id)];
+
 			const stale = await primary
 				.select()
 				.from(tables.voiceParticipants)

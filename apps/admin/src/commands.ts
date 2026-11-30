@@ -56,6 +56,7 @@ export const parseRoles = (value: string): NodeRole[] => {
 				.filter(Boolean),
 		),
 	];
+
 	const unknown = roles.filter((role) => !(NODE_ROLES as readonly string[]).includes(role));
 
 	if (roles.length === 0 || unknown.length > 0) {
@@ -123,6 +124,7 @@ export const nodeList = async (admin: Admin): Promise<void> => {
 	}
 
 	const now = admin.now();
+
 	const rows = nodes.map((node: NodeRow) => [
 		node.id === main?.id ? `${node.id} *` : node.id,
 		node.region,
@@ -276,6 +278,7 @@ export const nodeShutdown = async (
 
 	const node = await requireNode(admin, options.id);
 	const main = await admin.registry.mainNode();
+
 	const handover =
 		main?.id === node.id
 			? await planSwitchover(admin, {
@@ -283,9 +286,11 @@ export const nodeShutdown = async (
 					warnHint: `Fix the WARN lines above, then run it again. To skip them, move the primary first with \`colibri-admin db switchover --force\`.`,
 				})
 			: null;
+
 	const drain = options.grace
 		? `for up to ${options.grace}`
 		: "for up to DRAIN_GRACE_MINUTES (120 minutes by default)";
+
 	const action = options.retire ? `retire ${node.id}` : `put ${node.id} into maintenance`;
 
 	await admin.confirm({
@@ -425,6 +430,7 @@ const planSwitchover = async (
 		id: randomUUID(),
 		node: options.node ?? "",
 	});
+
 	const [target = "", ...lines] = check.message.split("\n");
 	const report = lines.join("\n");
 
@@ -527,6 +533,7 @@ export const dbStatus = async (admin: Admin): Promise<void> => {
 	}
 
 	const byId = new Map(nodes.map((node) => [node.id, node]));
+
 	const rows = status.nodes.map((entry) => {
 		const node = byId.get(entry.id);
 
@@ -628,6 +635,7 @@ export const networkDown = async (admin: Admin, grace: string | undefined): Prom
 	const nodes = (await admin.registry.list()).filter((node) => node.state !== "retired");
 	const sockets = nodes.reduce((total, node) => total + node.connections, 0);
 	const calls = nodes.reduce((total, node) => total + node.activeCalls, 0);
+
 	const drain = grace
 		? `for up to ${grace}`
 		: "for up to DRAIN_GRACE_MINUTES (120 minutes by default)";
@@ -652,6 +660,7 @@ export const networkDown = async (admin: Admin, grace: string | undefined): Prom
 
 export const networkUp = async (admin: Admin): Promise<void> => {
 	const parked = await admin.registry.networkParkedNodes();
+
 	const others = (await admin.registry.list()).filter(
 		(node) => node.state === "maintenance" && !parked.includes(node.id),
 	);
@@ -758,9 +767,11 @@ export const configImport = async (
 	const entries = Object.entries(parseEnv(await admin.readFile(options.file))).filter(
 		(entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "",
 	);
+
 	const shared = entries.filter(([key]) => isSharedKey(key));
 	const skipped = entries.filter(([key]) => !isSharedKey(key)).map(([key]) => key);
 	const stored = await admin.config.values();
+
 	const replaced = shared
 		.filter(([key, value]) => stored[key] !== undefined && stored[key] !== value)
 		.map(([key]) => key);
@@ -801,6 +812,7 @@ export const hostsParked = async (admin: Admin): Promise<void> => {
 	}
 
 	const now = admin.now();
+
 	const rows = hosts.map((host) => [
 		host.host,
 		host.reason,

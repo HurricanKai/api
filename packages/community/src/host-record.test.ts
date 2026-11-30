@@ -10,6 +10,7 @@ const NOW = new Date("2026-11-26T12:00:00.000Z");
 
 const hostWith = (read: () => Promise<unknown>) => {
 	const putRepoRecord = vi.fn(async () => ({ uri: "at://x", cid: "bafycid" }));
+
 	const host = {
 		pds: { getPublicRecord: vi.fn(read), putRepoRecord } as unknown as PdsClient,
 		session: { did: COMMUNITY, handle: "space.example", run: vi.fn() },
@@ -18,16 +19,18 @@ const hostWith = (read: () => Promise<unknown>) => {
 	return { host, putRepoRecord };
 };
 
-const notFound = () =>
-	Promise.reject(
+const notFound = () => {
+	return Promise.reject(
 		new XrpcError(400, "RecordNotFound", "Could not locate record", "com.atproto.repo.getRecord"),
 	);
+};
 
 describe("ensureHostRecord", () => {
 	it("writes the record when the repo has none", async () => {
 		const { host, putRepoRecord } = hostWith(notFound);
 
 		await expect(ensureHostRecord(host, OURS, NOW)).resolves.toBe(true);
+
 		expect(putRepoRecord).toHaveBeenCalledWith(host.session, {
 			collection: "social.colibri.beta.community.host",
 			rkey: "self",
@@ -65,6 +68,7 @@ describe("ensureHostRecord", () => {
 		await expect(ensureHostRecord(host, OURS, NOW)).rejects.toMatchObject({
 			code: "UpstreamFailure",
 		});
+
 		expect(putRepoRecord).not.toHaveBeenCalled();
 	});
 });

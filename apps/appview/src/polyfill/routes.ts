@@ -61,6 +61,7 @@ const guarded = async <T>(run: () => Promise<T>): Promise<T> => {
 
 export const polyfillDepsFor = (ctx: AppContext): PolyfillDeps => {
 	const blobIndex = ctx.polyfillBlobs.index;
+
 	const pdsOf = async (did: string) => {
 		return (await ctx.identity.resolveDid(did)).pds ?? null;
 	};
@@ -113,6 +114,7 @@ export const registerPolyfillRoutes = ({
 		handler: ({ input, auth: caller }) => {
 			return guarded(async () => {
 				const writes = input.body.writes;
+
 				const outcome = await applyPolyfillWrites(deps, caller.credentials.did, {
 					space: input.body.space,
 					writes: writes.map(toWrite),

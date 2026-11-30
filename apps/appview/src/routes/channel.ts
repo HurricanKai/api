@@ -21,13 +21,17 @@ export const handleListSummaries = async (
 	if (!(await ctx.loader.community(community))) {
 		throw new InvalidRequestError("no community exists with that DID", "CommunityNotFound");
 	}
+
 	const authz = await ctx.loader.authz(community, callerDid);
+
 	if (authz.isBanned) {
 		throw new InvalidRequestError("you are banned from this community", "Forbidden");
 	}
+
 	if (!isMember(authz)) {
 		throw new InvalidRequestError("you are not a member of this community", "Forbidden");
 	}
+
 	return { summaries: await channels.summaries(community, callerDid, authz) };
 };
 
@@ -37,24 +41,30 @@ export const registerChannelRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 	const actors = new ActorViews(ctx);
 	const communities = new CommunityViews(ctx, actors);
 	const channels = new ChannelViews(ctx, actors);
-	const republishLate = (target: LatePreviewTarget, unresolved: string[]) =>
-		republishWhenPreviewsSettle(
+
+	const republishLate = (target: LatePreviewTarget, unresolved: string[]) => {
+		return republishWhenPreviewsSettle(
 			ctx,
 			channels,
 			(space, message) => ctx.announce.message(space, "update", message),
 			target,
 			unresolved,
 		);
+	};
+
 	const threads = new ThreadViews(ctx, channels);
 
 	const requireReadableChannel = async (space: string, viewer: string) => {
 		const parsed = parseSpaceRef(space);
 		const states = await ctx.loader.spaceStates(parsed.uri, parsed.spaceType);
+
 		if (!states.channel) {
 			throw new InvalidRequestError(`no channel matches ${space}`, "ChannelNotFound");
 		}
+
 		const community = parsed.authority;
 		const authz = await ctx.loader.authz(community, viewer);
+
 		const decision = decideSpaceAccess({
 			spaceType: parsed.spaceType,
 			authz,
@@ -62,6 +72,7 @@ export const registerChannelRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 			channel: states.channel,
 			thread: states.thread,
 		});
+
 		const bridged = !decision.authorized && (await ctx.bridges.mayRead(viewer, parsed.uri));
 
 		if (!decision.authorized && !bridged) {
@@ -75,17 +86,21 @@ export const registerChannelRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 		auth: auth.required,
 		handler: async ({ params, auth: caller }) => {
 			const state = await communities.channelState(params.channel);
+
 			if (!state) {
 				throw new InvalidRequestError(`no channel matches ${params.channel}`, "ChannelNotFound");
 			}
+
 			const community = parseSpaceRef(params.channel).authority;
 			const authz = await ctx.loader.authz(community, caller.credentials.did);
+
 			if (
 				!canRead(authz, state.state) &&
 				!(await ctx.bridges.mayRead(caller.credentials.did, params.channel))
 			) {
 				throw new InvalidRequestError("the requester may not read this channel", "Forbidden");
 			}
+
 			return {
 				encoding: "application/json" as const,
 				body: { channel: communities.channel(state.row, authz, state.scope) },
@@ -99,6 +114,7 @@ export const registerChannelRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 			const startedAt = Date.now();
 			const viewer = caller.credentials.did;
 			const { authz, bridged } = await requireReadableChannel(params.channel, viewer);
+
 			const result = await channels.messages(
 				params.channel,
 				viewer,
@@ -111,15 +127,19 @@ export const registerChannelRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 				},
 				{ embedWaitMs: 0, onLatePreviews: republishLate },
 			);
+
 			const anchored = await threads.anchoredIn(
 				params.channel,
 				result.messages.map((message) => ({ author: message.author.did, rkey: message.rkey })),
 			);
+
 			const granted = bridged ? await threads.bridgeReadable(anchored, viewer) : undefined;
 			const views = await threads.views(anchored, authz, viewer, { granted });
 			const timing = { ms: Date.now() - startedAt, messages: result.messages.length };
+
 			if (timing.ms > SLOW_PAGE_MS) ctx.log.warn(timing, "channel.listMessagesSlow");
 			else ctx.log.debug(timing, "channel.listMessages");
+
 			return {
 				encoding: "application/json" as const,
 				body: { ...result, ...(views.length > 0 ? { threads: views } : {}) },
@@ -131,6 +151,7 @@ export const registerChannelRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 		auth: auth.required,
 		handler: async ({ params, auth: caller }) => {
 			await requireReadableChannel(params.channel, caller.credentials.did);
+
 			const result = await channels.reactions(
 				params.channel,
 				params.messageAuthor,
@@ -138,12 +159,14 @@ export const registerChannelRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 				caller.credentials.did,
 				{ emoji: params.emoji, limit: params.limit, cursor: params.cursor },
 			);
+
 			if (!result) {
 				throw new InvalidRequestError(
 					`no message ${params.messageRkey} by ${params.messageAuthor} in ${params.channel}`,
 					"MessageNotFound",
 				);
 			}
+
 			return { encoding: "application/json" as const, body: result };
 		},
 	});
@@ -155,6 +178,7 @@ export const registerChannelRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 				community: params.community,
 				limit: params.limit,
 			});
+
 			return { encoding: "application/json" as const, body: { statuses } };
 		},
 	});

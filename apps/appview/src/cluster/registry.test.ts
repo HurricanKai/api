@@ -36,12 +36,14 @@ describe("join tokens", () => {
 
 		expect(joined?.id).toBe("eu-2");
 		expect(await registry.redeem(token, ADDRESS)).toBeNull();
+
 		expect(await registry.node("eu-2")).toMatchObject({
 			region: "eu",
 			roles: ["api"],
 			state: "joining",
 			tailnetUrl: "http://eu-2:3100",
 		});
+
 		expect(await registry.verify("eu-2", joined?.secret ?? "")).toBe(true);
 		expect(await registry.verify("eu-2", "guess")).toBe(false);
 	});

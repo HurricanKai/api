@@ -27,12 +27,14 @@ const put = (
 	collection: string,
 	rkey: string,
 	value: Record<string, unknown>,
-): SpaceChange => ({
-	space,
-	author,
-	puts: [{ collection, rkey, cid: "bafytest", value: { $type: collection, ...value } }],
-	deletes: [],
-});
+): SpaceChange => {
+	return {
+		space,
+		author,
+		puts: [{ collection, rkey, cid: "bafytest", value: { $type: collection, ...value } }],
+		deletes: [],
+	};
+};
 
 const synced = async (change: SpaceChange) => {
 	for (const entry of change.puts) {
@@ -46,11 +48,12 @@ const synced = async (change: SpaceChange) => {
 			indexedAt: NOW,
 		});
 	}
+
 	await applyChange(deps, change);
 };
 
-const registerSpace = (uri: string, spaceType: string, skey: string) =>
-	database.db.insert(database.tables.spaces).values({
+const registerSpace = (uri: string, spaceType: string, skey: string) => {
+	return database.db.insert(database.tables.spaces).values({
 		uri,
 		authority: COMMUNITY,
 		spaceType,
@@ -59,40 +62,51 @@ const registerSpace = (uri: string, spaceType: string, skey: string) =>
 		host: "https://pds.test",
 		createdAt: NOW,
 	});
+};
 
-const channelRecord = (value: Record<string, unknown> = {}) =>
-	put(CHANNEL, COMMUNITY, "social.colibri.beta.channel", SELF, { name: "general", ...value });
+const channelRecord = (value: Record<string, unknown> = {}) => {
+	return put(CHANNEL, COMMUNITY, "social.colibri.beta.channel", SELF, {
+		name: "general",
+		...value,
+	});
+};
 
-const memberRecord = (did: string, roles: string[] = []) =>
-	put(SPACES.members, COMMUNITY, "social.colibri.beta.member", did, {
+const memberRecord = (did: string, roles: string[] = []) => {
+	return put(SPACES.members, COMMUNITY, "social.colibri.beta.member", did, {
 		subject: did,
 		joinedAt: NOW,
 		roles,
 	});
+};
 
-const moderationRecord = (rkey: string, action: "ban" | "unban", subject: string) =>
-	put(SPACES.moderation, COMMUNITY, "social.colibri.beta.moderation", rkey, {
+const moderationRecord = (rkey: string, action: "ban" | "unban", subject: string) => {
+	return put(SPACES.moderation, COMMUNITY, "social.colibri.beta.moderation", rkey, {
 		action,
 		subject,
 		createdBy: COMMUNITY,
 		createdAt: NOW,
 	});
+};
 
-const message = (author: string, rkey: string, text = "hello") =>
-	put(CHANNEL, author, "social.colibri.beta.message", rkey, { text, createdAt: NOW });
+const message = (author: string, rkey: string, text = "hello") => {
+	return put(CHANNEL, author, "social.colibri.beta.message", rkey, { text, createdAt: NOW });
+};
 
-const reaction = (author: string, rkey: string) =>
-	put(CHANNEL, author, "social.colibri.beta.reaction", rkey, {
+const reaction = (author: string, rkey: string) => {
+	return put(CHANNEL, author, "social.colibri.beta.reaction", rkey, {
 		emoji: "👍",
 		target: { did: MEMBER, rkey: "3mry5ybrkzc22" },
 	});
+};
 
-const messageAuthors = async () =>
-	(await database.db.select().from(database.tables.messages)).map((row) => row.author);
+const messageAuthors = async () => {
+	return (await database.db.select().from(database.tables.messages)).map((row) => row.author);
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
 	skipped = [];
+
 	deps = {
 		db: database.db,
 		tables: database.tables,
@@ -100,6 +114,7 @@ beforeEach(async () => {
 		admit: admitCommunityWrites(database.tables),
 		onSkipped: (ref, reason) => skipped.push({ ref, reason }),
 	};
+
 	await registerSpace(CHANNEL, SPACE_TYPES.channelText, "3lkchannel001");
 });
 
@@ -147,6 +162,7 @@ describe("admitCommunityWrites", () => {
 				permissionOverrides: [{ member: MEMBER, allow: [], deny: ["message.send"] }],
 			}),
 		);
+
 		await synced(memberRecord(MEMBER));
 
 		const change = message(MEMBER, "3mry5ybrkzc22");
@@ -164,6 +180,7 @@ describe("admitCommunityWrites", () => {
 				permissionOverrides: [{ member: MEMBER, allow: [], deny: ["message.react"] }],
 			}),
 		);
+
 		await synced(memberRecord(MEMBER));
 		await synced(reaction(MEMBER, "3lkreact001"));
 		await synced(message(MEMBER, "3mry5ybrkzc22"));
@@ -174,13 +191,16 @@ describe("admitCommunityWrites", () => {
 
 	it("admits a reaction and refuses a message in a voice chat that denies message.send", async () => {
 		const voice = channelSpace(COMMUNITY, SPACE_TYPES.channelVoice, "3lkvoice001");
+
 		await registerSpace(voice, SPACE_TYPES.channelVoice, "3lkvoice001");
+
 		await synced(
 			put(voice, COMMUNITY, "social.colibri.beta.channel", SELF, {
 				name: "lounge",
 				permissionOverrides: [{ member: MEMBER, allow: ["voice.chat"], deny: ["message.send"] }],
 			}),
 		);
+
 		await synced(memberRecord(MEMBER));
 
 		const change = put(voice, MEMBER, "social.colibri.beta.message", "3mry5ybrkzc22", {
@@ -194,6 +214,7 @@ describe("admitCommunityWrites", () => {
 				target: { did: MEMBER, rkey: "3mry5ybrkzc22" },
 			}).puts,
 		);
+
 		await synced(change);
 
 		expect(await messageAuthors()).toEqual([]);
@@ -227,6 +248,7 @@ describe("admitCommunityWrites", () => {
 	it("checks a refused future message against the current time on every replay", async () => {
 		const future = "2026-09-25T00:00:00.000Z";
 		const rkey = tidAt(future, "future");
+
 		await synced(channelRecord());
 		await synced(memberRecord(MEMBER));
 		await synced(message(MEMBER, rkey));
@@ -234,6 +256,7 @@ describe("admitCommunityWrites", () => {
 
 		await applyChange(deps, memberRecord(MEMBER));
 		expect(await messageAuthors()).toEqual([]);
+
 		expect(skipped.map((entry) => entry.reason)).toEqual([
 			"message record key is dated in the future",
 			"message record key is dated in the future",

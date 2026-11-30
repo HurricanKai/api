@@ -29,6 +29,7 @@ export const createPeerLimiter = (options: {
 		take: (peer) => {
 			const at = now();
 			const bucket = buckets.get(peer) ?? { tokens: options.burst, at };
+
 			const tokens = Math.min(
 				options.burst,
 				bucket.tokens + ((at - bucket.at) / 1000) * options.rate,

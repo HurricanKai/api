@@ -73,10 +73,13 @@ const BRIDGE_ERROR_NAMES: Record<BridgeError["failure"], string> = {
 export const bridgeFailureToXrpc = (error: unknown): unknown => {
 	if (error instanceof CommunityCredentialError) return credentialsUnavailable(error);
 	if (!(error instanceof BridgeError)) return error;
+
 	const name = BRIDGE_ERROR_NAMES[error.failure];
+
 	if (error.failure === "rateLimited") {
 		return new XRPCError(ResponseType.RateLimitExceeded, error.message, name);
 	}
+
 	return new InvalidRequestError(error.message, name);
 };
 
@@ -90,6 +93,7 @@ const translated = async <T>(work: () => Promise<T>): Promise<T> => {
 
 const pastOrNow = (value: string | undefined): string => {
 	const now = new Date().toISOString();
+
 	return value && value < now ? value : now;
 };
 
@@ -107,101 +111,117 @@ const communityNameOf = async (ctx: AppContext, did: string): Promise<string | u
 		.from(ctx.database.tables.communities)
 		.where(eq(ctx.database.tables.communities.did, did))
 		.limit(1);
+
 	return row?.name || undefined;
 };
 
-const backfillView = (row: BridgeBackfill) => ({
-	channel: asSpaceRef(row.channel),
-	requestedAt: asDatetime(row.requestedAt),
-	state: row.state,
-	imported: row.imported,
-	from: asDatetime(row.from),
-	until: asDatetime(row.until),
-	reached: asDatetimeOrUndefined(row.reached ?? undefined),
-	updatedAt: asDatetime(row.updatedAt),
-});
+const backfillView = (row: BridgeBackfill) => {
+	return {
+		channel: asSpaceRef(row.channel),
+		requestedAt: asDatetime(row.requestedAt),
+		state: row.state,
+		imported: row.imported,
+		from: asDatetime(row.from),
+		until: asDatetime(row.until),
+		reached: asDatetimeOrUndefined(row.reached ?? undefined),
+		updatedAt: asDatetime(row.updatedAt),
+	};
+};
 
 const linkBody = (link: {
 	channel: string;
 	remoteRoom: string;
 	remoteName: string;
 	backfill?: { since?: string; requestedAt: string };
-}) => ({
-	channel: link.channel,
-	remoteRoom: link.remoteRoom,
-	remoteName: link.remoteName,
-	...(link.backfill
-		? {
-				backfill: {
-					...(link.backfill.since ? { since: link.backfill.since } : {}),
-					requestedAt: link.backfill.requestedAt,
-				},
-			}
-		: {}),
-});
+}) => {
+	return {
+		channel: link.channel,
+		remoteRoom: link.remoteRoom,
+		remoteName: link.remoteName,
+		...(link.backfill
+			? {
+					backfill: {
+						...(link.backfill.since ? { since: link.backfill.since } : {}),
+						requestedAt: link.backfill.requestedAt,
+					},
+				}
+			: {}),
+	};
+};
 
 export const registrationView = (
 	row: BridgeRegistration,
 	bridgeHandle?: string,
 	backfills: BridgeBackfill[] = [],
 	communityName?: string,
-): RegistrationView => ({
-	id: asTid(row.id),
-	community: asDid(row.community),
-	...(communityName ? { communityName } : {}),
-	bridge: asDid(row.bridge),
-	bridgeHandle: asHandleOrUndefined(bridgeHandle),
-	platform: row.platform,
-	remoteSpace: row.remoteSpace,
-	remoteSpaceName: row.remoteSpaceName,
-	links: row.links.map((link) => ({
-		channel: asSpaceRef(link.channel),
-		remoteRoom: link.remoteRoom,
-		remoteName: link.remoteName,
-		...(link.backfill
-			? {
-					backfill: {
-						since: asDatetimeOrUndefined(link.backfill.since),
-						requestedAt: asDatetime(link.backfill.requestedAt),
-					},
-				}
-			: {}),
-	})),
-	channels: row.channels.map(asSpaceRef),
-	backfills: backfills.map(backfillView),
-	enabled: row.enabled,
-	mirrorModeration: row.mirrorModeration,
-	createdBy: asDid(row.createdBy),
-	createdAt: asDatetime(row.createdAt),
-	updatedAt: asDatetimeOrUndefined(row.updatedAt ?? undefined),
-});
+): RegistrationView => {
+	return {
+		id: asTid(row.id),
+		community: asDid(row.community),
+		...(communityName ? { communityName } : {}),
+		bridge: asDid(row.bridge),
+		bridgeHandle: asHandleOrUndefined(bridgeHandle),
+		platform: row.platform,
+		remoteSpace: row.remoteSpace,
+		remoteSpaceName: row.remoteSpaceName,
+		links: row.links.map((link) => ({
+			channel: asSpaceRef(link.channel),
+			remoteRoom: link.remoteRoom,
+			remoteName: link.remoteName,
+			...(link.backfill
+				? {
+						backfill: {
+							since: asDatetimeOrUndefined(link.backfill.since),
+							requestedAt: asDatetime(link.backfill.requestedAt),
+						},
+					}
+				: {}),
+		})),
+		channels: row.channels.map(asSpaceRef),
+		backfills: backfills.map(backfillView),
+		enabled: row.enabled,
+		mirrorModeration: row.mirrorModeration,
+		createdBy: asDid(row.createdBy),
+		createdAt: asDatetime(row.createdAt),
+		updatedAt: asDatetimeOrUndefined(row.updatedAt ?? undefined),
+	};
+};
 
-const pairingView = (row: BridgePairing, bridgeHandle?: string): PairingView => ({
-	bridge: asDid(row.bridge),
-	bridgeHandle: asHandleOrUndefined(bridgeHandle),
-	platform: row.platform,
-	remoteSpace: row.remoteSpace,
-	remoteSpaceName: row.remoteSpaceName,
-	expiresAt: asDatetime(row.expiresAt),
-});
+const pairingView = (row: BridgePairing, bridgeHandle?: string): PairingView => {
+	return {
+		bridge: asDid(row.bridge),
+		bridgeHandle: asHandleOrUndefined(bridgeHandle),
+		platform: row.platform,
+		remoteSpace: row.remoteSpace,
+		remoteSpaceName: row.remoteSpaceName,
+		expiresAt: asDatetime(row.expiresAt),
+	};
+};
 
-const remoteRoomView = (row: BridgeRemoteRoom): RemoteRoom => ({
-	id: row.remoteRoom,
-	name: row.name,
-	...(row.kind ? { kind: row.kind } : {}),
-	...(row.parent ? { parent: row.parent } : {}),
-});
+const remoteRoomView = (row: BridgeRemoteRoom): RemoteRoom => {
+	return {
+		id: row.remoteRoom,
+		name: row.name,
+		...(row.kind ? { kind: row.kind } : {}),
+		...(row.parent ? { parent: row.parent } : {}),
+	};
+};
 
 const views = async (ctx: AppContext, rows: BridgeRegistration[]): Promise<RegistrationView[]> => {
 	const handles = new Map<string, string | undefined>();
+
 	for (const bridge of new Set(rows.map((row) => row.bridge))) {
 		handles.set(bridge, await handleOf(ctx, bridge));
 	}
+
 	const names = new Map<string, string | undefined>();
+
 	for (const community of new Set(rows.map((row) => row.community))) {
 		names.set(community, await communityNameOf(ctx, community));
 	}
+
 	const views: RegistrationView[] = [];
+
 	for (const row of rows) {
 		views.push(
 			registrationView(
@@ -212,6 +232,7 @@ const views = async (ctx: AppContext, rows: BridgeRegistration[]): Promise<Regis
 			),
 		);
 	}
+
 	return views;
 };
 
@@ -219,7 +240,9 @@ const requireManager = async (ctx: AppContext, community: string, caller: string
 	if (!(await ctx.loader.community(community))) {
 		throw new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
 	}
+
 	const authz = await ctx.loader.authz(community, caller);
+
 	if (!has(authz, "community.manage")) {
 		throw new InvalidRequestError(
 			"the requesting user lacks the community.manage permission",
@@ -231,25 +254,35 @@ const requireManager = async (ctx: AppContext, community: string, caller: string
 const readCappedBlob = async (
 	source: AsyncIterable<Uint8Array> | Uint8Array,
 ): Promise<Uint8Array> => {
-	const tooLarge = () =>
-		new InvalidRequestError("the file is larger than bridges may upload", "BlobTooLarge");
+	const tooLarge = () => {
+		return new InvalidRequestError("the file is larger than bridges may upload", "BlobTooLarge");
+	};
+
 	if (source instanceof Uint8Array) {
 		if (source.byteLength > MAX_BRIDGE_BLOB_BYTES) throw tooLarge();
+
 		return source;
 	}
+
 	const chunks: Uint8Array[] = [];
 	let total = 0;
+
 	for await (const chunk of source) {
 		total += chunk.byteLength;
+
 		if (total > MAX_BRIDGE_BLOB_BYTES) throw tooLarge();
+
 		chunks.push(chunk);
 	}
+
 	const out = new Uint8Array(total);
 	let offset = 0;
+
 	for (const chunk of chunks) {
 		out.set(chunk, offset);
 		offset += chunk.byteLength;
 	}
+
 	return out;
 };
 
@@ -310,22 +343,27 @@ export const bridgeChannelView = (
 	return { ...view, viewer: { canRead: channel.open, canPost: channel.open } };
 };
 
-const key = (input: { community: string; registration: string }): RegistrationKey => ({
-	community: input.community,
-	registration: input.registration,
-});
+const key = (input: { community: string; registration: string }): RegistrationKey => {
+	return {
+		community: input.community,
+		registration: input.registration,
+	};
+};
 
-const remoteAuthor = (author: { id: string; name: string; avatar?: unknown }): RemoteAuthor => ({
-	id: author.id,
-	name: author.name,
-	...(author.avatar ? { avatar: toJsonForm(author.avatar) as never } : {}),
-});
+const remoteAuthor = (author: { id: string; name: string; avatar?: unknown }): RemoteAuthor => {
+	return {
+		id: author.id,
+		name: author.name,
+		...(author.avatar ? { avatar: toJsonForm(author.avatar) as never } : {}),
+	};
+};
 
 export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => {
 	const actors = new ActorViews(ctx);
 	const channels = new ChannelViews(ctx, actors);
 	const threads = new ThreadViews(ctx, channels);
 	const communities = new CommunityViews(ctx, actors);
+
 	const moderation = new Moderation({
 		db: ctx.database.db,
 		tables: ctx.database.tables,
@@ -341,7 +379,9 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 
 	const announceMessage = async (channel: string, author: string, rkey: string) => {
 		const message = await channels.message(channel, null, { author, rkey });
+
 		if (!message) return;
+
 		ctx.announce.message(channel, message.updatedAt ? "update" : "create", message);
 	};
 
@@ -393,6 +433,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 			const pairing = await translated(() =>
 				ctx.bridges.createPairing(caller.credentials.did, input.body),
 			);
+
 			return {
 				encoding: "application/json" as const,
 				body: { code: pairing.code, expiresAt: asDatetime(pairing.expiresAt) },
@@ -404,6 +445,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.required,
 		handler: async ({ params }) => {
 			const pairing = await translated(() => ctx.bridges.pairing(params.code));
+
 			return {
 				encoding: "application/json" as const,
 				body: { pairing: pairingView(pairing, await handleOf(ctx, pairing.bridge)) },
@@ -415,10 +457,13 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.required,
 		handler: async ({ input, auth: caller }) => {
 			await requireManager(ctx, input.body.community, caller.credentials.did);
+
 			const registration = await translated(() =>
 				ctx.bridges.redeemPairing(input.body.community, caller.credentials.did, input.body.code),
 			);
+
 			announceToBridge(registration, "update");
+
 			return {
 				encoding: "application/json" as const,
 				body: {
@@ -458,7 +503,9 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.required,
 		handler: async ({ params, auth: caller }) => {
 			await requireManager(ctx, params.community, caller.credentials.did);
+
 			const rows = await translated(() => ctx.bridges.listRegistrations(params.community));
+
 			return {
 				encoding: "application/json" as const,
 				body: { registrations: await views(ctx, rows) },
@@ -470,6 +517,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.required,
 		handler: async ({ input, auth: caller }) => {
 			await requireManager(ctx, input.body.community, caller.credentials.did);
+
 			const registration = await translated(() =>
 				ctx.bridges.update(key(input.body), {
 					...(input.body.links
@@ -484,7 +532,9 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 						: { mirrorModeration: input.body.mirrorModeration }),
 				}),
 			);
+
 			announceToBridge(registration, "update");
+
 			return {
 				encoding: "application/json" as const,
 				body: {
@@ -503,9 +553,12 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.required,
 		handler: async ({ input, auth: caller }) => {
 			await requireManager(ctx, input.body.community, caller.credentials.did);
+
 			const registration = await translated(() => ctx.bridges.registration(key(input.body)));
+
 			await translated(() => ctx.bridges.revoke(key(input.body)));
 			announceToBridge(registration, "delete");
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -516,7 +569,9 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 			const registration = await translated(() =>
 				ctx.bridges.leave(caller.credentials.did, key(input.body)),
 			);
+
 			announceToBridge(registration, "delete");
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -525,6 +580,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
+
 			const replaced = await translated(() =>
 				ctx.bridges.replaceAvatar(caller.credentials.did, {
 					...key(body),
@@ -532,13 +588,17 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 					...(body.avatar ? { avatar: toJsonForm(body.avatar) as never } : {}),
 				}),
 			);
+
 			for (const message of replaced.messages) {
 				await announceMessage(message.space, body.community, message.rkey);
 			}
+
 			for (const space of replaced.threads) {
 				const row = await threads.row(space);
+
 				if (row) await announceThread(ctx, row, "update");
 			}
+
 			return {
 				encoding: "application/json" as const,
 				body: { updated: replaced.messages.length + replaced.threads.length },
@@ -550,8 +610,10 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.required,
 		handler: async ({ params, auth: caller }) => {
 			await requireManager(ctx, params.community, caller.credentials.did);
+
 			const rows = await translated(() => ctx.bridges.remoteRooms(key(params)));
 			const updatedAt = rows[0]?.updatedAt;
+
 			return {
 				encoding: "application/json" as const,
 				body: {
@@ -566,6 +628,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ auth: caller }) => {
 			const rows = await ctx.bridges.registrationsHeldBy(caller.credentials.did);
+
 			return {
 				encoding: "application/json" as const,
 				body: { registrations: await views(ctx, rows) },
@@ -625,13 +688,17 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ params, input, auth: caller }) => {
 			const bytes = await readCappedBlob(input.body as AsyncIterable<Uint8Array> | Uint8Array);
+
 			if (bytes.byteLength === 0) {
 				throw new InvalidRequestError("the upload was empty", "InvalidRequest");
 			}
+
 			const mimeType = await sniffMimeType(bytes).catch(() => "application/octet-stream");
+
 			const blob = await translated(() =>
 				ctx.bridges.uploadBlob(caller.credentials.did, key(params), bytes, mimeType),
 			);
+
 			return { encoding: "application/json" as const, body: { blob: toLexForm(blob) as never } };
 		},
 	});
@@ -640,6 +707,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
+
 			const { rkey } = await translated(() =>
 				ctx.bridges.postMessage(caller.credentials.did, {
 					...key(body),
@@ -655,7 +723,9 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 					...(body.createdAt ? { createdAt: body.createdAt } : {}),
 				}),
 			);
+
 			await announceMessage(body.channel, body.community, rkey);
+
 			return { encoding: "application/json" as const, body: { rkey } };
 		},
 	});
@@ -664,6 +734,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
+
 			const results = await translated(() =>
 				ctx.bridges.importMessages(caller.credentials.did, {
 					...key(body),
@@ -685,6 +756,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 					})),
 				}),
 			);
+
 			return { encoding: "application/json" as const, body: { results } };
 		},
 	});
@@ -713,6 +785,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
+
 			await translated(() =>
 				ctx.bridges.editMessage(caller.credentials.did, {
 					...key(body),
@@ -722,7 +795,9 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 					...(body.facets ? { facets: [...body.facets] } : {}),
 				}),
 			);
+
 			await announceMessage(body.channel, body.community, body.rkey);
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -731,6 +806,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
+
 			await translated(() =>
 				ctx.bridges.deleteMessage(caller.credentials.did, {
 					...key(body),
@@ -738,10 +814,12 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 					rkey: body.rkey,
 				}),
 			);
+
 			ctx.announce.toChannel(
 				body.channel,
 				messageGone(body.channel, { did: body.community, rkey: body.rkey }),
 			);
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -750,6 +828,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
+
 			const { rkey, target, uri } = await translated(() =>
 				ctx.bridges.addReaction(caller.credentials.did, {
 					...key(body),
@@ -760,7 +839,9 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 					emoji: body.emoji,
 				}),
 			);
+
 			const registration = await translated(() => ctx.bridges.registration(key(body)));
+
 			announceReaction("create", body.channel, registration, {
 				target,
 				...(uri ? { uri } : {}),
@@ -768,6 +849,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 				emoji: body.emoji,
 				author: body.author,
 			});
+
 			return { encoding: "application/json" as const, body: { rkey } };
 		},
 	});
@@ -776,6 +858,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
+
 			const removed = await translated(() =>
 				ctx.bridges.removeReaction(caller.credentials.did, {
 					...key(body),
@@ -783,11 +866,14 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 					rkey: body.rkey,
 				}),
 			);
+
 			const registration = await translated(() => ctx.bridges.registration(key(body)));
+
 			announceReaction("delete", body.channel, registration, {
 				...removed,
 				reaction: { did: body.community, rkey: body.rkey },
 			});
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -797,18 +883,22 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
 			const anchor = body.anchor ? { did: body.anchor.did, rkey: body.anchor.rkey } : undefined;
+
 			const registration = await translated(() =>
 				ctx.bridges.threadOpener(caller.credentials.did, key(body), body.channel, anchor),
 			);
+
 			const bridged = ctx.bridges.attributionFor(
 				registration,
 				remoteAuthor(body.author),
 				body.remoteThread,
 			);
+
 			const space = await translated(() =>
 				ctx.bridges.serialize(body.community, async () => {
 					const host = await ctx.credentials.connect(body.community);
 					const created = await ctx.provisioner.createThreadSpace(host, body.community);
+
 					await ctx.writer.put(body.community, {
 						space: created.space,
 						collection: COLLECTIONS.thread,
@@ -826,11 +916,15 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 							bridged,
 						}),
 					});
+
 					return created.space;
 				}),
 			);
+
 			const row = await threads.row(space);
+
 			if (row) await announceThread(ctx, row, "create");
+
 			return { encoding: "application/json" as const, body: { thread: asSpaceRef(space) } };
 		},
 	});
@@ -839,13 +933,17 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
+
 			const { record } = await translated(() =>
 				ctx.bridges.ownThread(caller.credentials.did, key(body), body.thread),
 			);
+
 			const existing = await threads.row(body.thread);
+
 			if (!existing) {
 				throw new InvalidRequestError("no thread exists in that space", "ThreadNotFound");
 			}
+
 			await translated(() =>
 				ctx.bridges.serialize(body.community, () =>
 					ctx.writer.put(body.community, {
@@ -867,8 +965,11 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 					}),
 				),
 			);
+
 			const row = await threads.row(existing.space);
+
 			if (row) await announceThread(ctx, row, "update");
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -877,18 +978,25 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
+
 			await translated(() => ctx.bridges.ownThread(caller.credentials.did, key(body), body.thread));
+
 			const existing = await threads.row(body.thread);
+
 			if (!existing) {
 				throw new InvalidRequestError("no thread exists in that space", "ThreadNotFound");
 			}
+
 			await translated(() =>
 				ctx.bridges.serialize(body.community, async () => {
 					const host = await ctx.credentials.connect(body.community);
+
 					await ctx.provisioner.deleteThread(host, existing.space);
 				}),
 			);
+
 			announceThreadDeleted(ctx, existing);
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -897,11 +1005,13 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
+
 			const subject = {
 				did: body.subject.did,
 				collection: COLLECTIONS.message,
 				rkey: body.subject.rkey,
 			};
+
 			await translated(() =>
 				ctx.bridges.hideable(caller.credentials.did, {
 					...key(body),
@@ -909,6 +1019,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 					subject: { did: body.subject.did, rkey: body.subject.rkey },
 				}),
 			);
+
 			await translated(() =>
 				ctx.bridges.serialize(body.community, () =>
 					moderation.applyLabel(body.community, body.channel, subject, LABEL_VALUES.hidden, {
@@ -916,10 +1027,12 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 					}),
 				),
 			);
+
 			ctx.announce.toChannel(
 				body.channel,
 				labelEvent("create", body.channel, body.community, subject, LABEL_VALUES.hidden),
 			);
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});

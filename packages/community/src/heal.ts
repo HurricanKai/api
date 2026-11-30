@@ -11,17 +11,20 @@ export type HealDeps = {
 	writer: CommunityWriter;
 };
 
-const missingPermissions = (granted: ReadonlyArray<string>): string[] =>
-	PERMISSIONS.filter((permission) => !granted.includes(permission));
+const missingPermissions = (granted: ReadonlyArray<string>): string[] => {
+	return PERMISSIONS.filter((permission) => !granted.includes(permission));
+};
 
 export const healOwnerPermissions = async (
 	deps: HealDeps,
 	community: string,
 ): Promise<string[]> => {
 	const roles = await deps.loader.roles(community);
+
 	const stale = roles.filter(
 		(role) => role.protected && missingPermissions(role.permissions).length > 0,
 	);
+
 	if (stale.length === 0) return [];
 
 	const space = deps.writer.spaces(community).members;
@@ -29,6 +32,7 @@ export const healOwnerPermissions = async (
 
 	for (const role of stale) {
 		const current = await deps.writer.currentRecord(community, space, COLLECTIONS.role, role.rkey);
+
 		const base = current ?? {
 			name: role.name,
 			position: role.position,
@@ -43,6 +47,7 @@ export const healOwnerPermissions = async (
 			rkey: role.rkey,
 			record: { ...base, $type: COLLECTIONS.role, permissions: [...PERMISSIONS] },
 		});
+
 		healed.push(role.rkey);
 	}
 
@@ -93,26 +98,30 @@ const saveOfferedDefaults = async (deps: DefaultRoleDeps, community: string): Pr
 		});
 };
 
-export const lowestRolePosition = (roles: ReadonlyArray<Pick<RoleState, "position">>): number =>
-	Math.min(0, ...roles.map((role) => role.position - 1));
+export const lowestRolePosition = (roles: ReadonlyArray<Pick<RoleState, "position">>): number => {
+	return Math.min(0, ...roles.map((role) => role.position - 1));
+};
 
-export const defaultRoleRecord = (position: number): Record<string, unknown> => ({
-	$type: COLLECTIONS.role,
-	name: DEFAULT_ROLE_NAME,
-	permissions: [...DEFAULT_ROLE_PERMISSIONS],
-	position,
-	hoisted: false,
-	mentionable: false,
-	protected: false,
-	default: true,
-});
+export const defaultRoleRecord = (position: number): Record<string, unknown> => {
+	return {
+		$type: COLLECTIONS.role,
+		name: DEFAULT_ROLE_NAME,
+		permissions: [...DEFAULT_ROLE_PERMISSIONS],
+		position,
+		hoisted: false,
+		mentionable: false,
+		protected: false,
+		default: true,
+	};
+};
 
 const sameKeys = (left: readonly string[] | null, right: readonly string[]): boolean => {
 	return !!left && left.length === right.length && right.every((key) => left.includes(key));
 };
 
-const claimsVisibility = (record: Record<string, unknown> | null): boolean =>
-	!!record && (record.hoisted === true || record.mentionable === true);
+const claimsVisibility = (record: Record<string, unknown> | null): boolean => {
+	return !!record && (record.hoisted === true || record.mentionable === true);
+};
 
 type ProvidedDefaultRole = {
 	role: string;
@@ -129,14 +138,17 @@ const provideDefaultRole = async (
 ): Promise<ProvidedDefaultRole> => {
 	const roles = await deps.loader.roles(community);
 	const existing = roles.find((role) => role.isDefault);
+
 	if (!existing) {
 		const role = nextTid();
+
 		await deps.writer.put(community, {
 			space,
 			collection: COLLECTIONS.role,
 			rkey: role,
 			record: defaultRoleRecord(lowestRolePosition(roles)),
 		});
+
 		return { role, created: true, normalized: false, granted: [] };
 	}
 
@@ -146,9 +158,11 @@ const provideDefaultRole = async (
 		COLLECTIONS.role,
 		existing.rkey,
 	);
+
 	const held = Array.isArray(current?.permissions)
 		? current.permissions.filter((key): key is string => typeof key === "string")
 		: existing.permissions;
+
 	const granted = DEFAULT_ROLE_PERMISSIONS.filter(
 		(permission) => !offered.includes(permission) && !held.includes(permission),
 	);
@@ -176,6 +190,7 @@ const provideDefaultRole = async (
 			default: true,
 		},
 	});
+
 	return { role: existing.rkey, created: false, normalized: true, granted };
 };
 
@@ -185,6 +200,7 @@ export const ensureDefaultRole = async (
 ): Promise<DefaultRoleBackfill | null> => {
 	const space = deps.writer.spaces(community).members;
 	const offered = await deps.loader.offeredDefaults(community);
+
 	const { role, created, normalized, granted } = await provideDefaultRole(
 		deps,
 		community,
@@ -203,8 +219,10 @@ export const ensureDefaultRole = async (
 
 	let updated = 0;
 	let failedMembers = 0;
+
 	for (const member of members) {
 		if (member.roles.includes(role)) continue;
+
 		try {
 			await deps.writer.put(community, {
 				space,
@@ -218,6 +236,7 @@ export const ensureDefaultRole = async (
 					...(member.nickname ? { nickname: member.nickname } : {}),
 				},
 			});
+
 			updated++;
 		} catch {
 			failedMembers++;
@@ -225,5 +244,6 @@ export const ensureDefaultRole = async (
 	}
 
 	if (!created && !normalized && updated === 0 && failedMembers === 0) return null;
+
 	return { role, created, normalized, granted, members: updated, failedMembers };
 };

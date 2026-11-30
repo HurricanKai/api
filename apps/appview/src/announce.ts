@@ -119,27 +119,36 @@ export const busAnnouncer = (bus: Pick<EventBus<EventMessage>, "publish">): Anno
 
 type Lifecycle = "create" | "update" | "delete";
 
-export const threadFrameForBridges =
-	(ctx: AppContext, threads: ThreadViews, row: ThreadRow, event: "create" | "update") =>
-	async (did: string): Promise<ServerFrame | null> => {
+export const threadFrameForBridges = (
+	ctx: AppContext,
+	threads: ThreadViews,
+	row: ThreadRow,
+	event: "create" | "update",
+) => {
+	return async (did: string): Promise<ServerFrame | null> => {
 		if (!(await ctx.bridges.mayRead(did, row.space))) return null;
+
 		const authz = await ctx.loader.authz(row.community, row.community);
 		const view = await threads.view(row, authz, row.community);
+
 		return view ? threadEvent(event, row.community, { channel: row.channel, thread: view }) : null;
 	};
+};
 
 export const channelEvent = (
 	event: Lifecycle,
 	community: string,
 	space: string,
 	channel?: social.colibri.beta.community.defs.ChannelView,
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#channelEvent",
-	event,
-	community,
-	space,
-	...(channel ? { channel } : {}),
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#channelEvent",
+		event,
+		community,
+		space,
+		...(channel ? { channel } : {}),
+	};
+};
 
 export const threadEvent = (
 	event: "create" | "update" | "delete" | "activity",
@@ -150,26 +159,30 @@ export const threadEvent = (
 		space?: string;
 		lastActivityAt?: string;
 	},
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#threadEvent",
-	event,
-	community,
-	...(detail.channel ? { channel: detail.channel } : {}),
-	...(detail.thread ? { thread: detail.thread } : {}),
-	...(detail.space ? { space: detail.space } : {}),
-	...(detail.lastActivityAt ? { lastActivityAt: detail.lastActivityAt } : {}),
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#threadEvent",
+		event,
+		community,
+		...(detail.channel ? { channel: detail.channel } : {}),
+		...(detail.thread ? { thread: detail.thread } : {}),
+		...(detail.space ? { space: detail.space } : {}),
+		...(detail.lastActivityAt ? { lastActivityAt: detail.lastActivityAt } : {}),
+	};
+};
 
 export const messageEvent = (
 	event: "create" | "update",
 	channel: string,
 	message: social.colibri.beta.channel.defs.MessageView,
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#messageEvent",
-	event,
-	channel,
-	message,
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#messageEvent",
+		event,
+		channel,
+		message,
+	};
+};
 
 export const messageGone = (
 	channel: string,
@@ -186,59 +199,73 @@ export const messageGone = (
 	};
 };
 
-export const categoryEvent = (event: Lifecycle, community: string, rkey: string): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#categoryEvent",
-	event,
-	community,
-	rkey,
-});
+export const categoryEvent = (event: Lifecycle, community: string, rkey: string): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#categoryEvent",
+		event,
+		community,
+		rkey,
+	};
+};
 
-export const roleEvent = (event: Lifecycle, community: string, rkey: string): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#roleEvent",
-	event,
-	community,
-	rkey,
-});
+export const roleEvent = (event: Lifecycle, community: string, rkey: string): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#roleEvent",
+		event,
+		community,
+		rkey,
+	};
+};
 
-export const communityEvent = (event: "update" | "delete", community: string): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#communityEvent",
-	event,
-	community,
-});
+export const communityEvent = (event: "update" | "delete", community: string): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#communityEvent",
+		event,
+		community,
+	};
+};
 
 export const memberEvent = (
 	event: "join" | "update",
 	community: string,
 	member: social.colibri.beta.community.defs.MemberView,
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#memberEvent",
-	event,
-	community,
-	member,
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#memberEvent",
+		event,
+		community,
+		member,
+	};
+};
 
-export const memberGoneEvent = (community: string, subject: string): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#memberEvent",
-	event: "leave",
-	community,
-	subject,
-});
+export const memberGoneEvent = (community: string, subject: string): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#memberEvent",
+		event: "leave",
+		community,
+		subject,
+	};
+};
 
 export const presenceEvent = (
 	did: string,
 	presence: social.colibri.beta.actor.defs.Presence,
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#presenceEvent",
-	did,
-	presence,
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#presenceEvent",
+		did,
+		presence,
+	};
+};
 
 export const preferencesEvent = (
 	preferences: social.colibri.beta.actor.defs.Preferences,
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#preferencesEvent",
-	preferences,
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#preferencesEvent",
+		preferences,
+	};
+};
 
 export const seenEvent = (
 	unread: number,
@@ -248,74 +275,88 @@ export const seenEvent = (
 		message?: { did: string; rkey: string };
 		clearedAt?: string;
 	},
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#seenEvent",
-	unread,
-	seenAt: where.seenAt,
-	...(where.clearedAt ? { clearedAt: where.clearedAt } : {}),
-	...(where.channel ? { channel: where.channel } : {}),
-	...(where.message ? { message: { did: where.message.did, rkey: where.message.rkey } } : {}),
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#seenEvent",
+		unread,
+		seenAt: where.seenAt,
+		...(where.clearedAt ? { clearedAt: where.clearedAt } : {}),
+		...(where.channel ? { channel: where.channel } : {}),
+		...(where.message ? { message: { did: where.message.did, rkey: where.message.rkey } } : {}),
+	};
+};
 
 export const readCursorEvent = (
 	community: string,
 	cursors: readonly { channel: string; cursor: string }[],
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#readCursorEvent",
-	community,
-	cursors: cursors.map(({ channel, cursor }) => ({ channel, cursor })),
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#readCursorEvent",
+		community,
+		cursors: cursors.map(({ channel, cursor }) => ({ channel, cursor })),
+	};
+};
 
 export const notificationEvent = (
 	notification: social.colibri.beta.notification.defs.NotificationView,
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#notificationEvent",
-	notification,
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#notificationEvent",
+		notification,
+	};
+};
 
 export const applicationEvent = (
 	event: "create" | "approve" | "dismiss" | "undismiss",
 	community: string,
 	subject: string,
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#applicationEvent",
-	event,
-	community,
-	subject,
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#applicationEvent",
+		event,
+		community,
+		subject,
+	};
+};
 
 export const invitationEvent = (
 	event: "create" | "delete",
 	community: string,
 	code: string,
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#invitationEvent",
-	event,
-	community,
-	code,
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#invitationEvent",
+		event,
+		community,
+		code,
+	};
+};
 
 export const bridgeUpdateEvent = (
 	event: "rooms" | "backfill",
 	community: string,
 	registration: string,
 	channel?: string,
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#bridgeUpdateEvent",
-	event,
-	community,
-	registration,
-	...(channel ? { channel } : {}),
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#bridgeUpdateEvent",
+		event,
+		community,
+		registration,
+		...(channel ? { channel } : {}),
+	};
+};
 
 export const moderationEvent = (
 	community: string,
 	entry: social.colibri.beta.community.defs.ModerationView,
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#moderationEvent",
-	community,
-	entry,
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#moderationEvent",
+		community,
+		entry,
+	};
+};
 
 export const labelEvent = (
 	event: "create" | "negate",
@@ -323,14 +364,16 @@ export const labelEvent = (
 	src: string,
 	subject: { did: string; collection: string; rkey: string },
 	val: string,
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#labelEvent",
-	event,
-	space,
-	subject,
-	val,
-	src,
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#labelEvent",
+		event,
+		space,
+		subject,
+		val,
+		src,
+	};
+};
 
 export const communityProgressEvent = (progress: {
 	step: string;
@@ -338,10 +381,12 @@ export const communityProgressEvent = (progress: {
 	total: number;
 	community?: string;
 	message?: string;
-}): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#communityProgressEvent",
-	...progress,
-});
+}): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#communityProgressEvent",
+		...progress,
+	};
+};
 
 export const announceToCommunities = async (
 	ctx: AppContext,
@@ -354,6 +399,7 @@ export const announceToCommunities = async (
 		.where(eq(ctx.database.tables.members.did, did));
 
 	ctx.announce.toUser(did, frame);
+
 	for (const membership of memberships) {
 		ctx.announce.toCommunity(membership.community, frame);
 	}

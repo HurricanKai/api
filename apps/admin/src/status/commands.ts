@@ -122,6 +122,7 @@ export const updateIncident = async (
 	input: { id: number; message: string; title?: string; style?: string },
 ): Promise<KumaIncident> => {
 	const current = await findIncident(deps, input.id);
+
 	const updated = await deps.kuma.editIncident(deps.slug, current.id, {
 		title: input.title ?? current.title,
 		content: prependUpdate(current.content, input.message, deps.now()),
@@ -189,6 +190,7 @@ export const scheduleMaintenance = async (
 		.split(",")
 		.map((node) => node.trim())
 		.filter((node) => node !== "");
+
 	const known = new Set((await deps.nodes()).map((node) => node.id));
 	const unknown = wanted.filter((node) => !known.has(node));
 
@@ -197,10 +199,13 @@ export const scheduleMaintenance = async (
 	}
 
 	const keys = new Set(wanted.map(nodeKey));
+
 	const monitors = (await deps.kuma.monitors())
 		.filter((monitor) => keys.has(monitor.description ?? ""))
 		.map((monitor) => monitor.id);
+
 	const page = await deps.kuma.statusPage(deps.slug);
+
 	const id = await deps.kuma.scheduleMaintenance(
 		{ title: input.title, description: input.message ?? "", start, end },
 		{ statusPage: typeof page?.id === "number" ? page.id : null, monitors },

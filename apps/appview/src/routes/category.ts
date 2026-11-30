@@ -20,18 +20,23 @@ import { authorizeOverrideWrite, currentOverrides } from "./permission-overrides
 import { currentCategoryOrder, writeCommunitySettings } from "./settings.js";
 import type { RouteDeps } from "./types.js";
 
-const communityNotFound = () =>
-	new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
+const communityNotFound = () => {
+	return new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
+};
 
-const categoryNotFound = () =>
-	new InvalidRequestError("no category exists at that record key", "CategoryNotFound");
+const categoryNotFound = () => {
+	return new InvalidRequestError("no category exists at that record key", "CategoryNotFound");
+};
 
-const forbidden = (permission: string) =>
-	new InvalidRequestError(`you lack the ${permission} permission`, "Forbidden");
+const forbidden = (permission: string) => {
+	return new InvalidRequestError(`you lack the ${permission} permission`, "Forbidden");
+};
 
 const requireCommunity = async (ctx: AppContext, community: string) => {
 	const row = await ctx.loader.community(community);
+
 	if (!row) throw communityNotFound();
+
 	return row;
 };
 
@@ -42,7 +47,9 @@ const requirePermission = async (
 	permission: "category.create" | "category.update" | "category.delete",
 ) => {
 	const authz = await ctx.loader.authz(community, actor);
+
 	if (!has(authz, permission)) throw forbidden(permission);
+
 	return authz;
 };
 
@@ -62,9 +69,11 @@ const applyPermissions = async (
 	if (!input.permissionOverrides) return fields;
 
 	const roles = await ctx.loader.roles(community);
+
 	const previous = currentOverrides(fields.overrides ?? null, fields, roles, {
 		postingKeys: CATEGORY_POSTING_KEYS,
 	});
+
 	const overrides = await authorizeOverrideWrite(
 		ctx,
 		community,
@@ -87,6 +96,7 @@ const loadCategoryRow = async (ctx: AppContext, community: string, rkey: string)
 			),
 		)
 		.limit(1);
+
 	return row ?? null;
 };
 
@@ -100,9 +110,11 @@ export const handleCreateCategory = async (
 ): Promise<{ category: CategoryView }> => {
 	try {
 		await requireCommunity(ctx, community);
+
 		const authz = await requirePermission(ctx, community, actor, "category.create");
 		const rkey = nextTid();
 		const order = await currentCategoryOrder(ctx, community);
+
 		const fields = await applyPermissions(
 			ctx,
 			community,
@@ -126,6 +138,7 @@ export const handleCreateCategory = async (
 			rkey,
 			record: categoryRecord(fields),
 		});
+
 		await writeCommunitySettings(ctx, writer, community, { categoryOrder: [...order, rkey] });
 		ctx.announce.toCommunity(community, categoryEvent("create", community, rkey));
 
@@ -153,8 +166,10 @@ export const handleUpdateCategory = async (
 ): Promise<{ category: CategoryView }> => {
 	try {
 		await requireCommunity(ctx, community);
+
 		const authz = await requirePermission(ctx, community, actor, "category.update");
 		const existing = await loadCategoryRow(ctx, community, rkey);
+
 		if (!existing) throw categoryNotFound();
 
 		const fields = await applyPermissions(
@@ -202,6 +217,7 @@ export const handleDeleteCategory = async (
 		await requirePermission(ctx, community, actor, "category.delete");
 
 		const existing = await loadCategoryRow(ctx, community, rkey);
+
 		if (!existing) throw categoryNotFound();
 
 		const order = await currentCategoryOrder(ctx, community);
@@ -211,9 +227,11 @@ export const handleDeleteCategory = async (
 			collection: COLLECTIONS.category,
 			rkey,
 		});
+
 		await writeCommunitySettings(ctx, writer, community, {
 			categoryOrder: order.filter((entry) => entry !== rkey),
 		});
+
 		ctx.announce.toCommunity(community, categoryEvent("delete", community, rkey));
 
 		return {};
@@ -224,10 +242,12 @@ export const handleDeleteCategory = async (
 
 const permissionInput = <T extends { name?: string } & CategoryPermissionInput>(
 	body: T,
-): Pick<T, "name"> & CategoryPermissionInput => ({
-	name: body.name,
-	permissionOverrides: body.permissionOverrides,
-});
+): Pick<T, "name"> & CategoryPermissionInput => {
+	return {
+		name: body.name,
+		permissionOverrides: body.permissionOverrides,
+	};
+};
 
 export const registerCategoryRoutes = ({ server, ctx, auth }: RouteDeps): void => {
 	const actors = new ActorViews(ctx);

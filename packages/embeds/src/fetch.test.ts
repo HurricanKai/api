@@ -24,7 +24,9 @@ class DelayedEndDispatcher extends Dispatcher {
 		handler: Dispatcher.DispatchHandler,
 	): boolean {
 		const controller = new FakeController();
+
 		handler.onRequestStart?.(controller, {});
+
 		if (options.path === "/start") {
 			handler.onResponseStart?.(controller, 302, { location: "http://1.1.1.1/final" }, "Found");
 			handler.onResponseData?.(controller, Buffer.from("Redirecting..."));
@@ -32,7 +34,9 @@ class DelayedEndDispatcher extends Dispatcher {
 			handler.onResponseStart?.(controller, 200, { "content-type": "text/plain" }, "OK");
 			handler.onResponseData?.(controller, Buffer.from("hello"));
 		}
+
 		setImmediate(() => handler.onResponseEnd?.(controller, {}));
+
 		return true;
 	}
 
@@ -55,12 +59,16 @@ class StreamingDelayedEndDispatcher extends Dispatcher {
 		handler: Dispatcher.DispatchHandler,
 	): boolean {
 		const controller = new FakeController();
+
 		handler.onRequestStart?.(controller, {});
 		handler.onResponseStart?.(controller, 200, { "content-type": "text/plain" }, "OK");
+
 		for (const chunk of this.chunks) {
 			handler.onResponseData?.(controller, Buffer.from(chunk));
 		}
+
 		setImmediate(() => handler.onResponseEnd?.(controller, {}));
+
 		return true;
 	}
 
@@ -76,7 +84,9 @@ class StreamingDelayedEndDispatcher extends Dispatcher {
 function fakeResolver(map: Record<string, string>) {
 	return async (hostname: string) => {
 		const address = map[hostname];
+
 		if (!address) throw new Error(`no fake dns entry for ${hostname}`);
+
 		return [{ address, family: 4 as const }];
 	};
 }
@@ -93,6 +103,7 @@ afterEach(async () => {
 function newMockAgent(): MockAgent {
 	agent = new MockAgent();
 	agent.disableNetConnect();
+
 	return agent;
 }
 
@@ -119,11 +130,13 @@ describe("assertFetchable", () => {
 
 	it("allows a literal public address", async () => {
 		const url = await assertFetchable("http://93.184.216.34/page");
+
 		expect(url.hostname).toBe("93.184.216.34");
 	});
 
 	it("rejects a hostname whose only resolved address is blocked", async () => {
 		const resolveHost = fakeResolver({ "internal.test": "127.0.0.1" });
+
 		await expect(assertFetchable("http://internal.test/", { resolveHost })).rejects.toMatchObject({
 			code: "NotFetchable",
 		});
@@ -132,17 +145,20 @@ describe("assertFetchable", () => {
 	it("allows a hostname that resolves to a public address", async () => {
 		const resolveHost = fakeResolver({ "public.test": "8.8.8.8" });
 		const url = await assertFetchable("http://public.test/", { resolveHost });
+
 		expect(url.hostname).toBe("public.test");
 	});
 
 	it("rejects a hostname when any resolved address is blocked, even if another is public", async () => {
 		const resolveHost = async (hostname: string) => {
 			expect(hostname).toBe("multi.test");
+
 			return [
 				{ address: "8.8.8.8", family: 4 as const },
 				{ address: "127.0.0.1", family: 4 as const },
 			];
 		};
+
 		await expect(assertFetchable("http://multi.test/", { resolveHost })).rejects.toMatchObject({
 			code: "NotFetchable",
 		});
@@ -152,6 +168,7 @@ describe("assertFetchable", () => {
 describe("guardedFetch redirect handling", () => {
 	it("refuses to follow a redirect from a public address to a loopback address", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("http://93.184.216.34")
 			.intercept({ path: "/start", method: "GET" })
@@ -164,16 +181,19 @@ describe("guardedFetch redirect handling", () => {
 
 	it("follows a redirect between two allowed public addresses", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("http://93.184.216.34")
 			.intercept({ path: "/start", method: "GET" })
 			.reply(302, "", { headers: { location: "http://1.1.1.1/final" } });
+
 		mockAgent
 			.get("http://1.1.1.1")
 			.intercept({ path: "/final", method: "GET" })
 			.reply(200, "hello", { headers: { "content-type": "text/plain" } });
 
 		const result = await guardedFetch("http://93.184.216.34/start", { dispatcher: mockAgent });
+
 		expect(result.statusCode).toBe(200);
 		expect(result.url.href).toBe("http://1.1.1.1/final");
 		expect(result.body.toString("utf8")).toBe("hello");
@@ -182,6 +202,7 @@ describe("guardedFetch redirect handling", () => {
 	it("sends English locale headers that a caller can override", async () => {
 		const mockAgent = newMockAgent();
 		const pool = mockAgent.get("http://93.184.216.34");
+
 		pool
 			.intercept({
 				path: "/default",
@@ -189,6 +210,7 @@ describe("guardedFetch redirect handling", () => {
 				headers: { "accept-language": "en-US,en;q=0.9" },
 			})
 			.reply(200, "hello");
+
 		pool
 			.intercept({ path: "/override", method: "GET", headers: { "accept-language": "fi" } })
 			.reply(200, "moi");
@@ -196,6 +218,7 @@ describe("guardedFetch redirect handling", () => {
 		const defaulted = await guardedFetch("http://93.184.216.34/default", {
 			dispatcher: mockAgent,
 		});
+
 		const overridden = await guardedFetch("http://93.184.216.34/override", {
 			dispatcher: mockAgent,
 			headers: { "accept-language": "fi" },
@@ -208,6 +231,7 @@ describe("guardedFetch redirect handling", () => {
 	it("gives up after the redirect cap is exceeded", async () => {
 		const mockAgent = newMockAgent();
 		const pool = mockAgent.get("http://93.184.216.34");
+
 		for (let i = 0; i < 10; i++) {
 			pool
 				.intercept({ path: `/hop${i}`, method: "GET" })
@@ -223,9 +247,12 @@ describe("guardedFetch redirect handling", () => {
 		const dispatcher = new DelayedEndDispatcher();
 
 		const onUncaught = vi.fn();
+
 		process.once("uncaughtException", onUncaught);
+
 		try {
 			const result = await guardedFetch("http://93.184.216.34/start", { dispatcher });
+
 			expect(result.statusCode).toBe(200);
 			expect(result.body.toString("utf8")).toBe("hello");
 			await new Promise((resolve) => setImmediate(resolve));
@@ -240,6 +267,7 @@ describe("guardedFetch response size cap", () => {
 	it("stops reading and truncates once the cap is exceeded", async () => {
 		const mockAgent = newMockAgent();
 		const big = Buffer.alloc(2_000_000, "a");
+
 		mockAgent
 			.get("http://93.184.216.34")
 			.intercept({ path: "/big", method: "GET" })
@@ -256,6 +284,7 @@ describe("guardedFetch response size cap", () => {
 
 	it("does not truncate a response within the cap", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("http://93.184.216.34")
 			.intercept({ path: "/small", method: "GET" })
@@ -272,6 +301,7 @@ describe("guardedFetch response size cap", () => {
 
 	it("stops early via stopStreaming without marking the result as truncated", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("http://93.184.216.34")
 			.intercept({ path: "/marker", method: "GET" })
@@ -291,7 +321,9 @@ describe("guardedFetch response size cap", () => {
 		const dispatcher = new StreamingDelayedEndDispatcher(["aaaaaaaaaa", "bbbbbbbbbb"]);
 
 		const onUncaught = vi.fn();
+
 		process.once("uncaughtException", onUncaught);
+
 		try {
 			const result = await guardedFetch("http://93.184.216.34/big", {
 				dispatcher,
@@ -311,7 +343,9 @@ describe("guardedFetch response size cap", () => {
 		const dispatcher = new StreamingDelayedEndDispatcher(["before-", "STOP", "-after"]);
 
 		const onUncaught = vi.fn();
+
 		process.once("uncaughtException", onUncaught);
+
 		try {
 			const result = await guardedFetch("http://93.184.216.34/marker", {
 				dispatcher,

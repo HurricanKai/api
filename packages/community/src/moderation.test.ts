@@ -25,9 +25,12 @@ const fakeWriter = (): CommunityWriter => {
 		spaces: (community: string) => communitySpaces(community),
 		put: async (community: string, write: RecordWrite) => {
 			writes.push({ community, write });
+
 			const rkey = write.rkey ?? `generated-${writes.length}`;
+
 			if (write.collection === "social.colibri.beta.member") {
 				const record = write.record as { subject: string; roles?: string[]; joinedAt: string };
+
 				await database.db
 					.insert(database.tables.members)
 					.values({
@@ -42,6 +45,7 @@ const fakeWriter = (): CommunityWriter => {
 						set: { roles: record.roles ?? [] },
 					});
 			}
+
 			if (write.collection === "social.colibri.beta.moderation") {
 				const record = write.record as {
 					action: "ban" | "unban" | "kick";
@@ -50,6 +54,7 @@ const fakeWriter = (): CommunityWriter => {
 					createdAt: string;
 					reason?: string;
 				};
+
 				await database.db.insert(database.tables.moderationLog).values({
 					community,
 					rkey,
@@ -60,6 +65,7 @@ const fakeWriter = (): CommunityWriter => {
 					createdAt: record.createdAt,
 				});
 			}
+
 			return { uri: `at://${community}/${write.collection}/${rkey}`, rkey };
 		},
 		remove: async (
@@ -67,8 +73,10 @@ const fakeWriter = (): CommunityWriter => {
 			params: { space: string; collection: string; rkey: string },
 		) => {
 			removals.push({ community, collection: params.collection, rkey: params.rkey });
+
 			if (params.collection === "social.colibri.beta.member") {
 				const { and, eq } = await import("drizzle-orm");
+
 				await database.db
 					.delete(database.tables.members)
 					.where(
@@ -82,11 +90,17 @@ const fakeWriter = (): CommunityWriter => {
 		createSpaceFor: async () => ({ space: "at://space" }),
 		deleteSpaceFor: async () => undefined,
 	};
+
 	return writer as unknown as CommunityWriter;
 };
 
-const addRole = (rkey: string, position: number, isProtected = false, permissions: string[] = []) =>
-	database.db.insert(database.tables.roles).values({
+const addRole = (
+	rkey: string,
+	position: number,
+	isProtected = false,
+	permissions: string[] = [],
+) => {
+	return database.db.insert(database.tables.roles).values({
 		community: COMMUNITY,
 		rkey,
 		name: rkey,
@@ -98,9 +112,10 @@ const addRole = (rkey: string, position: number, isProtected = false, permission
 		protected: isProtected,
 		channelOverrides: [],
 	});
+};
 
-const addDefaultRole = (rkey: string) =>
-	database.db.insert(database.tables.roles).values({
+const addDefaultRole = (rkey: string) => {
+	return database.db.insert(database.tables.roles).values({
 		community: COMMUNITY,
 		rkey,
 		name: "Members",
@@ -108,21 +123,25 @@ const addDefaultRole = (rkey: string) =>
 		position: 0,
 		isDefault: true,
 	});
+};
 
-const rolesOf = async (did: string): Promise<string[] | undefined> =>
-	(await loader.authz(COMMUNITY, did)).member?.roles;
+const rolesOf = async (did: string): Promise<string[] | undefined> => {
+	return (await loader.authz(COMMUNITY, did)).member?.roles;
+};
 
-const addMember = (did: string, roles: string[]) =>
-	database.db.insert(database.tables.members).values({
+const addMember = (did: string, roles: string[]) => {
+	return database.db.insert(database.tables.members).values({
 		community: COMMUNITY,
 		did,
 		roles,
 		joinedAt: NOW.toISOString(),
 		nickname: null,
 	});
+};
 
 const addCommunity = (requiresApproval: boolean) => {
 	const spaces = communitySpaces(COMMUNITY);
+
 	return database.db.insert(database.tables.communities).values({
 		did: COMMUNITY,
 		name: "Test",
@@ -139,8 +158,8 @@ const addCommunity = (requiresApproval: boolean) => {
 
 const INVITE = "invite-code";
 
-const addInvitation = (maxUses: number | null = null) =>
-	database.db.insert(database.tables.invitations).values({
+const addInvitation = (maxUses: number | null = null) => {
+	return database.db.insert(database.tables.invitations).values({
 		code: INVITE,
 		community: COMMUNITY,
 		createdBy: OWNER,
@@ -150,18 +169,22 @@ const addInvitation = (maxUses: number | null = null) =>
 		createdAt: NOW.toISOString(),
 		expiresAt: null,
 	});
+};
 
 const usesOf = async (code: string): Promise<number | undefined> => {
 	const { eq } = await import("drizzle-orm");
+
 	const [row] = await database.db
 		.select()
 		.from(database.tables.invitations)
 		.where(eq(database.tables.invitations.code, code));
+
 	return row?.uses;
 };
 
 const applicationOf = async (did: string) => {
 	const { and, eq } = await import("drizzle-orm");
+
 	const [row] = await database.db
 		.select()
 		.from(database.tables.applications)
@@ -171,11 +194,13 @@ const applicationOf = async (did: string) => {
 				eq(database.tables.applications.did, did),
 			),
 		);
+
 	return row;
 };
 
 const requireApproval = async (): Promise<void> => {
 	const { eq } = await import("drizzle-orm");
+
 	await database.db
 		.update(database.tables.communities)
 		.set({ requiresApproval: true })
@@ -187,7 +212,9 @@ beforeEach(async () => {
 	writes = [];
 	removals = [];
 	loader = new CommunityLoader({ db: database.db, tables: database.tables });
+
 	const writer = fakeWriter();
+
 	membership = new Membership({
 		db: database.db,
 		tables: database.tables,
@@ -195,6 +222,7 @@ beforeEach(async () => {
 		writer,
 		now: () => NOW,
 	});
+
 	moderation = new Moderation({
 		db: database.db,
 		tables: database.tables,
@@ -226,8 +254,11 @@ describe("default roles", () => {
 			status: "joined",
 			roles: ["members"],
 		});
+
 		expect(await rolesOf(OUTSIDER)).toEqual(["members"]);
+
 		const authz = await loader.authz(COMMUNITY, OUTSIDER);
+
 		expect(authz.roles.map((role) => role.rkey)).toEqual(["members"]);
 	});
 
@@ -253,6 +284,7 @@ describe("default roles", () => {
 			"mod",
 			"members",
 		]);
+
 		expect(await rolesOf(OUTSIDER)).toEqual(["mod", "members"]);
 
 		expect(await membership.setRoles(COMMUNITY, OWNER, OUTSIDER, [])).toEqual(["members"]);
@@ -279,6 +311,7 @@ describe("default roles", () => {
 			"mod",
 			"members",
 		]);
+
 		expect(await rolesOf(OUTSIDER)).toEqual(["mod", "members"]);
 	});
 });
@@ -286,7 +319,9 @@ describe("default roles", () => {
 describe("joining", () => {
 	it("admits straight away when the community is open", async () => {
 		expect(await membership.join(COMMUNITY, OUTSIDER)).toEqual({ status: "joined", roles: [] });
+
 		const authz = await loader.authz(COMMUNITY, OUTSIDER);
+
 		expect(authz.member).not.toBeNull();
 	});
 
@@ -344,6 +379,7 @@ describe("joining", () => {
 		await expect(membership.join(COMMUNITY, OUTSIDER, INVITE)).rejects.toMatchObject({
 			failure: "invitationNotFound",
 		});
+
 		expect(await applicationOf(OUTSIDER)).toBeUndefined();
 	});
 
@@ -354,6 +390,7 @@ describe("joining", () => {
 			status: "joined",
 			roles: [],
 		});
+
 		expect((await loader.authz(COMMUNITY, OUTSIDER)).member).not.toBeNull();
 		expect(await usesOf(INVITE)).toBe(1);
 	});
@@ -381,6 +418,7 @@ describe("joining", () => {
 
 	it("dismisses and restores a real application", async () => {
 		const { and, eq } = await import("drizzle-orm");
+
 		await requireApproval();
 		await membership.join(COMMUNITY, OUTSIDER);
 
@@ -394,6 +432,7 @@ describe("joining", () => {
 						eq(database.tables.applications.did, OUTSIDER),
 					),
 				);
+
 			return row?.dismissedAt ?? null;
 		};
 
@@ -427,7 +466,9 @@ describe("leaving", () => {
 describe("transferring ownership", () => {
 	it("hands the owner role to the subject and takes it from the caller", async () => {
 		await membership.setRoles(COMMUNITY, OWNER, OWNER, ["owner", "mod"]);
+
 		const result = await membership.transferOwnership(COMMUNITY, OWNER, MEMBER);
+
 		expect(result).toEqual({ owner: ["owner"], previousOwner: ["mod"] });
 		expect((await loader.authz(COMMUNITY, MEMBER)).member?.roles).toEqual(["owner"]);
 		expect((await loader.authz(COMMUNITY, OWNER)).member?.roles).toEqual(["mod"]);
@@ -464,6 +505,7 @@ describe("transferring ownership", () => {
 
 	it("refuses a banned subject", async () => {
 		await moderation.ban(COMMUNITY, OWNER, MEMBER);
+
 		await expect(membership.transferOwnership(COMMUNITY, OWNER, MEMBER)).rejects.toMatchObject({
 			failure: "banned",
 		});
@@ -471,6 +513,7 @@ describe("transferring ownership", () => {
 
 	it("refuses a subject who already owns the community", async () => {
 		await addMember("did:plc:second", ["owner"]);
+
 		await expect(
 			membership.transferOwnership(COMMUNITY, OWNER, "did:plc:second"),
 		).rejects.toMatchObject({ failure: "alreadyOwner" });
@@ -478,6 +521,7 @@ describe("transferring ownership", () => {
 
 	it("lets the community itself hand its owner role to a member", async () => {
 		const result = await membership.transferOwnership(COMMUNITY, COMMUNITY, MEMBER);
+
 		expect(result).toEqual({ owner: ["owner"], previousOwner: [] });
 	});
 });
@@ -542,6 +586,7 @@ describe("banning", () => {
 		await moderation.ban(COMMUNITY, OWNER, MEMBER, "spam");
 
 		const authz = await loader.authz(COMMUNITY, MEMBER);
+
 		expect(authz.member).toBeNull();
 		expect(authz.isBanned).toBe(true);
 		expect(removals.some((entry) => entry.rkey === MEMBER)).toBe(true);
@@ -554,6 +599,7 @@ describe("banning", () => {
 
 	it("refuses banning twice", async () => {
 		await moderation.ban(COMMUNITY, OWNER, MEMBER);
+
 		await expect(moderation.ban(COMMUNITY, OWNER, MEMBER)).rejects.toMatchObject({
 			failure: "alreadyBanned",
 		});
@@ -564,7 +610,9 @@ describe("banning", () => {
 		await moderation.unban(COMMUNITY, OWNER, MEMBER);
 
 		expect((await loader.authz(COMMUNITY, MEMBER)).isBanned).toBe(false);
+
 		const entries = await database.db.select().from(database.tables.moderationLog);
+
 		expect(entries).toHaveLength(2);
 	});
 
@@ -580,6 +628,7 @@ describe("banning", () => {
 		await moderation.unban(COMMUNITY, OWNER, MEMBER);
 
 		const { bans } = await moderation.listBans(COMMUNITY);
+
 		expect(bans.map((entry) => entry.subject)).toEqual([OUTSIDER]);
 	});
 
@@ -589,14 +638,17 @@ describe("banning", () => {
 		await moderation.ban(COMMUNITY, OWNER, OUTSIDER);
 
 		const first = await moderation.listBans(COMMUNITY, { limit: 2 });
+
 		expect(first.bans).toHaveLength(2);
 		expect(first.cursor).toBe(first.bans.at(-1)?.rkey);
 
 		const second = await moderation.listBans(COMMUNITY, { limit: 2, cursor: first.cursor });
+
 		expect(second.bans).toHaveLength(1);
 		expect(second.cursor).toBeUndefined();
 
 		const seen = [...first.bans, ...second.bans].map((entry) => entry.subject);
+
 		expect(new Set(seen)).toEqual(new Set([MEMBER, MOD, OUTSIDER]));
 	});
 });
@@ -607,7 +659,9 @@ describe("labels", () => {
 
 	it("writes a label into the space the content lives in", async () => {
 		await moderation.applyLabel(COMMUNITY, space, subject, "hidden", { reason: "spam" });
+
 		const written = writes.at(-1);
+
 		expect(written?.write.space).toBe(space);
 		expect(written?.write.collection).toBe("social.colibri.beta.label");
 		expect(written?.write.record).toMatchObject({ val: "hidden", subject });
@@ -644,20 +698,25 @@ describe("what a logged action reports back", () => {
 		const logged = await moderation.ban(COMMUNITY, OWNER, MEMBER, "spam");
 
 		const written = writes.at(-1)?.write;
+
 		expect(logged).toEqual({
 			rkey: `generated-${writes.length}`,
 			action: "ban",
 			createdAt: NOW.toISOString(),
 		});
+
 		expect(written?.record).toMatchObject({ action: "ban", subject: MEMBER, reason: "spam" });
 	});
 
 	it("reports a kick and an unban the same way", async () => {
 		const kicked = await moderation.kick(COMMUNITY, OWNER, MEMBER);
+
 		expect(kicked.action).toBe("kick");
 
 		await moderation.ban(COMMUNITY, OWNER, OUTSIDER);
+
 		const unbanned = await moderation.unban(COMMUNITY, OWNER, OUTSIDER);
+
 		expect(unbanned.action).toBe("unban");
 		expect(unbanned.rkey).not.toBe(kicked.rkey);
 	});

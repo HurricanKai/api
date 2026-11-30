@@ -35,6 +35,7 @@ const fakeCloudflare = () => {
 	const records: Stored[] = [];
 	const pools: Stored[] = [];
 	const monitors: Stored[] = [];
+
 	const balancer: Stored = {
 		id: "lb1",
 		name: "api.colibri.test",
@@ -42,8 +43,12 @@ const fakeCloudflare = () => {
 		fallback_pool: "manual",
 		steering_policy: "off",
 	};
+
 	const calls: string[] = [];
-	const ok = (result: unknown) => new Response(JSON.stringify({ success: true, result }));
+
+	const ok = (result: unknown) => {
+		return new Response(JSON.stringify({ success: true, result }));
+	};
 
 	const request = (async (input: string | URL | Request, init?: RequestInit) => {
 		const url = new URL(String(input));
@@ -131,6 +136,7 @@ describe("parseGeoRegions", () => {
 			eu: ["WEU", "EEU"],
 			us: ["ENAM"],
 		});
+
 		expect(parseGeoRegions(undefined)).toEqual({});
 	});
 
@@ -177,6 +183,7 @@ describe("regionPoolsFor", () => {
 			["jp", "p-jp"],
 			["au", "p-au"],
 		]);
+
 		const steered = regionPoolsFor(pools, {}, "eu");
 
 		expect(Object.keys(steered).sort()).toEqual([...CLOUDFLARE_REGIONS].sort());
@@ -210,10 +217,12 @@ describe("desiredOrigins", () => {
 		);
 
 		expect([...origins.keys()]).toEqual(["eu"]);
+
 		expect(origins.get("eu")?.map((origin) => [origin.name, origin.enabled])).toEqual([
 			["eu-1", true],
 			["eu-2", false],
 		]);
+
 		expect(origins.get("eu")?.[0]?.header).toEqual({ Host: ["eu-1.nodes.colibri.test"] });
 	});
 });
@@ -266,6 +275,7 @@ describe("node records", () => {
 		await expect(cloudflare.putNodeRecord("x", "www.colibri.test", "2.2.2.2")).rejects.toThrow(
 			/doesn't manage/,
 		);
+
 		expect(await cloudflare.removeNodeRecord("www.colibri.test")).toBe(false);
 		expect(api.records).toHaveLength(1);
 	});
@@ -281,6 +291,7 @@ describe("syncPools", () => {
 		expect(api.monitors).toEqual([
 			expect.objectContaining({ description: MONITOR_DESCRIPTION, path: "/health" }),
 		]);
+
 		expect(api.pools.map((pool) => pool.name)).toEqual(["colibri-eu", "colibri-us"]);
 
 		const [eu, us] = api.pools.map((pool) => pool.id);
@@ -312,12 +323,14 @@ describe("syncPools", () => {
 		await cloudflare.syncPools([node("eu-1", { state: "draining" }), node("eu-2")]);
 
 		expect(api.pools.map((pool) => pool.name)).toEqual(["colibri-eu"]);
+
 		const origins = (api.pools[0]?.origins ?? []) as { name: string; enabled: boolean }[];
 
 		expect(origins.map((origin) => [origin.name, origin.enabled])).toEqual([
 			["eu-1", false],
 			["eu-2", true],
 		]);
+
 		const eu = api.pools[0]?.id;
 
 		expect(api.balancer.region_pools).toEqual({ WEU: [eu], EEU: [eu] });

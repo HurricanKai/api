@@ -32,6 +32,7 @@ export const spaceRegistry = ({
 	return {
 		register: async ({ uri, community, host }) => {
 			const { authority, spaceType, skey } = parseSpaceRef(uri);
+
 			const row = {
 				uri,
 				authority,

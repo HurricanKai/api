@@ -18,7 +18,9 @@ export type Sealed = {
 
 const bytes = (value: Buffer | Uint8Array): Uint8Array<ArrayBuffer> => {
 	const copy = new Uint8Array(new ArrayBuffer(value.byteLength));
+
 	copy.set(value);
+
 	return copy;
 };
 
@@ -27,20 +29,24 @@ export class SecretBox {
 
 	static async fromBase64(encoded: string): Promise<SecretBox> {
 		let raw: Buffer;
+
 		try {
 			raw = Buffer.from(encoded, "base64");
 		} catch {
 			throw new MasterKeyError("the credential encryption key is not valid base64");
 		}
+
 		if (raw.byteLength !== KEY_BYTES) {
 			throw new MasterKeyError(
 				`the credential encryption key must be ${KEY_BYTES} bytes, got ${raw.byteLength}`,
 			);
 		}
+
 		const key = await webcrypto.subtle.importKey("raw", bytes(raw), ALGORITHM, false, [
 			"encrypt",
 			"decrypt",
 		]);
+
 		return new SecretBox(key);
 	}
 
@@ -50,11 +56,13 @@ export class SecretBox {
 
 	async seal(plaintext: string): Promise<Sealed> {
 		const nonce = randomBytes(NONCE_BYTES);
+
 		const ciphertext = await webcrypto.subtle.encrypt(
 			{ name: ALGORITHM, iv: bytes(nonce) },
 			this.key,
 			bytes(Buffer.from(plaintext, "utf8")),
 		);
+
 		return {
 			ciphertextBase64: Buffer.from(ciphertext).toString("base64"),
 			nonceBase64: nonce.toString("base64"),
@@ -67,6 +75,7 @@ export class SecretBox {
 			this.key,
 			bytes(Buffer.from(sealed.ciphertextBase64, "base64")),
 		);
+
 		return Buffer.from(plaintext).toString("utf8");
 	}
 }
@@ -76,7 +85,9 @@ const PASSWORD_ALPHABET = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ2345
 export const generatePassword = (length = 40): string => {
 	const bytes = randomBytes(length);
 	let out = "";
+
 	for (const byte of bytes) out += PASSWORD_ALPHABET[byte % PASSWORD_ALPHABET.length];
+
 	return out;
 };
 
@@ -86,8 +97,10 @@ const HANDLE_ALPHABET = `${HANDLE_LETTERS}23456789`;
 export const generateHandlePrefix = (length = 16): string => {
 	const bytes = randomBytes(length);
 	let out = HANDLE_LETTERS[(bytes[0] as number) % HANDLE_LETTERS.length] as string;
+
 	for (let i = 1; i < length; i++) {
 		out += HANDLE_ALPHABET[(bytes[i] as number) % HANDLE_ALPHABET.length];
 	}
+
 	return out;
 };

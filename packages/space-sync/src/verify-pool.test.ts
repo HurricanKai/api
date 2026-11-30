@@ -43,26 +43,31 @@ const ALICE = "did:plc:alice";
 
 let emptyCommit: ProvenCommit;
 
-const request = (author: string): AdvanceRequest => ({
-	space: SPACE,
-	author,
-	setHashBase64: null,
-	ops: [],
-	commit: emptyCommit,
-});
+const request = (author: string): AdvanceRequest => {
+	return {
+		space: SPACE,
+		author,
+		setHashBase64: null,
+		ops: [],
+		commit: emptyCommit,
+	};
+};
 
 const provenEmptyCommit = async (): Promise<ProvenCommit> => {
 	const kem = await P256Keypair.create();
 	const { keyShare, sharedSecret } = await encapsulate(kem.did() as DidString);
+
 	const commit = new RepoCommit().toCommit({
 		space: SPACE as SpaceRefString,
 		repo: ALICE as DidString,
 		rev: "3mwcj3b6uak22" as TidString,
 	});
+
 	const macRequest = parseMacRequest(
 		formatMacRequest(COMMIT_MAC_PROFILE, keyShare),
 		COMMIT_MAC_PROFILE,
 	);
+
 	if (!macRequest) throw new Error("the MAC request did not parse");
 
 	const { headers } = createCommitMacHeaders(commit, { ...macRequest, sharedSecret });
@@ -75,8 +80,10 @@ let pool: VerifierPool | null = null;
 
 beforeAll(async () => {
 	emptyCommit = await provenEmptyCommit();
+
 	const directory = await mkdtemp(join(tmpdir(), "verify-pool-"));
 	const file = join(directory, "fake-worker.mjs");
+
 	await writeFile(file, FAKE_WORKER, "utf8");
 	entry = pathToFileURL(file);
 });
@@ -113,6 +120,7 @@ describe("VerifierPool", () => {
 
 	it("replaces a worker that died and keeps taking jobs", async () => {
 		const died: Error[] = [];
+
 		pool = new VerifierPool({ size: 1, entry, onWorkerDied: (error) => void died.push(error) });
 
 		await expect(pool.advance(request("die"))).rejects.toThrow();
@@ -123,7 +131,9 @@ describe("VerifierPool", () => {
 
 	it("returns record CIDs that still stringify after crossing the thread boundary", async () => {
 		pool = new VerifierPool({ size: 1, entry });
+
 		const cid = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
+
 		const record = {
 			attachments: [
 				{ blob: { $type: "blob", mimeType: "image/png", size: 4, ref: parseCid(cid) } },
@@ -142,6 +152,7 @@ describe("VerifierPool", () => {
 
 	it("rejects jobs once it is closed", async () => {
 		const closing = new VerifierPool({ size: 1, entry });
+
 		await closing.close();
 
 		await expect(closing.advance(request("did:plc:alice"))).rejects.toThrow("not accepting jobs");

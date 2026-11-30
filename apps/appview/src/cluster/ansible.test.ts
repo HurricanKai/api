@@ -12,6 +12,7 @@ beforeEach(() => {
 	directory = mkdtempSync(join(tmpdir(), "colibri-runner-"));
 	command = join(directory, "fake-ansible-playbook");
 	record = join(directory, "calls");
+
 	writeFileSync(
 		command,
 		[
@@ -24,6 +25,7 @@ beforeEach(() => {
 			"sleep 0.05",
 		].join("\n"),
 	);
+
 	chmodSync(command, 0o755);
 });
 

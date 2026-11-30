@@ -70,6 +70,7 @@ export const fallbackBlobBucket = (deps: FallbackBucketDeps): BlobBucket => {
 			return await withTimeout(deps.direct.get(key, range), timeoutMs);
 		} catch (error) {
 			skipDirectUntil = now() + cooldownMs;
+
 			deps.log.warn(
 				{
 					code: error instanceof ColibriError ? error.code : "BlobStoreUnreachable",

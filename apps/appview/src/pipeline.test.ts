@@ -18,6 +18,7 @@ import type { ChannelFrame, EventServer, ServerFrame } from "./ws/events.js";
 
 const stalledIndexing = { enabled: false };
 const indexing = { onStart: () => {} };
+
 const pushed = vi.hoisted(() => ({
 	deleted: [] as unknown[],
 	deletedFor: [] as unknown[][],
@@ -29,6 +30,7 @@ const pushed = vi.hoisted(() => ({
 
 vi.mock("@colibri-social/notifications", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@colibri-social/notifications")>();
+
 	return {
 		...actual,
 		indexMessage: (...args: Parameters<typeof actual.indexMessage>) => {
@@ -44,6 +46,7 @@ vi.mock("@colibri-social/notifications", async (importOriginal) => {
 		) => {
 			pushed.deleted.push(message);
 			pushed.deletedFor.push(recipients);
+
 			return 0;
 		},
 		deliverNotification: async (
@@ -63,6 +66,7 @@ vi.mock("@colibri-social/notifications", async (importOriginal) => {
 			options?: { suppressed?: (recipients: string[]) => Promise<ReadonlySet<string>> },
 		) => {
 			pushed.edited.push({ message, sender, suppressed: options?.suppressed });
+
 			return 0;
 		},
 	};
@@ -109,8 +113,8 @@ let deliveryRuns: number;
 let ctx: AppContext;
 
 const laggingReplica = (replica: TestDatabase, caughtUp: () => boolean) => {
-	const reads = (target: TestDatabase["db"]) =>
-		new Proxy(target, {
+	const reads = (target: TestDatabase["db"]) => {
+		return new Proxy(target, {
 			get: (inner, key) => {
 				const source = key === "select" && !caughtUp() ? replica.db : inner;
 				const value = Reflect.get(source, key);
@@ -118,12 +122,16 @@ const laggingReplica = (replica: TestDatabase, caughtUp: () => boolean) => {
 				return typeof value === "function" ? value.bind(source) : value;
 			},
 		});
+	};
 
 	return { ...database, db: reads(database.db) };
 };
 
-const framesOfType = (suffix: string) =>
-	published.filter((entry) => entry.frame.$type === `social.colibri.beta.sync.defs#${suffix}`);
+const framesOfType = (suffix: string) => {
+	return published.filter(
+		(entry) => entry.frame.$type === `social.colibri.beta.sync.defs#${suffix}`,
+	);
+};
 
 const putMessageRow = async (rkey: string, text = "hello", attachments?: unknown[]) => {
 	await database.db.insert(database.tables.messages).values({
@@ -139,13 +147,14 @@ const putMessageRow = async (rkey: string, text = "hello", attachments?: unknown
 	});
 };
 
-const putAttachedMessageRow = (rkey: string) =>
-	putMessageRow(rkey, "look at this", [
+const putAttachedMessageRow = (rkey: string) => {
+	return putMessageRow(rkey, "look at this", [
 		{
 			blob: { ref: { $link: ATTACHMENT_CID }, mimeType: "image/png", size: 1234 },
 			name: "cat.png",
 		},
 	]);
+};
 
 const putForwardedMessageRow = async (rkey: string, mentioned: string, attachments?: unknown[]) => {
 	await database.db.insert(database.tables.messages).values({
@@ -167,11 +176,12 @@ const putForwardedMessageRow = async (rkey: string, mentioned: string, attachmen
 	});
 };
 
-const notificationsFor = (recipient: string) =>
-	database.db
+const notificationsFor = (recipient: string) => {
+	return database.db
 		.select()
 		.from(database.tables.notifications)
 		.where(eq(database.tables.notifications.recipient, recipient));
+};
 
 const putLabelRow = async (subjectRkey: string, val: string, negated = false) => {
 	await database.db.insert(database.tables.labels).values({
@@ -187,48 +197,54 @@ const putLabelRow = async (subjectRkey: string, val: string, negated = false) =>
 	});
 };
 
-const messageChange = (rkey: string): RepoChange => ({
-	space: SPACE,
-	author: AUTHOR,
-	puts: [
-		{
-			collection: COLLECTIONS.message,
-			rkey,
-			cid: "bafyreictest",
-			value: { $type: COLLECTIONS.message, text: "hello", createdAt: NOW },
-		},
-	],
-	deletes: [],
-});
+const messageChange = (rkey: string): RepoChange => {
+	return {
+		space: SPACE,
+		author: AUTHOR,
+		puts: [
+			{
+				collection: COLLECTIONS.message,
+				rkey,
+				cid: "bafyreictest",
+				value: { $type: COLLECTIONS.message, text: "hello", createdAt: NOW },
+			},
+		],
+		deletes: [],
+	};
+};
 
-const mentionFacet = (did: string) => ({
-	index: { byteStart: 0, byteEnd: 1 },
-	features: [{ $type: "social.colibri.beta.richtext.facet#mention", did }],
-});
+const mentionFacet = (did: string) => {
+	return {
+		index: { byteStart: 0, byteEnd: 1 },
+		features: [{ $type: "social.colibri.beta.richtext.facet#mention", did }],
+	};
+};
 
-const forwardedMessageChange = (rkey: string, mentioned: string): RepoChange => ({
-	space: SPACE,
-	author: AUTHOR,
-	puts: [
-		{
-			collection: COLLECTIONS.message,
-			rkey,
-			cid: "bafyreictestforward",
-			value: {
-				$type: COLLECTIONS.message,
-				text: "",
-				createdAt: NOW,
-				forward: {
-					source: { space: OTHER_SPACE, did: OTHER_AUTHOR, rkey: "3lkmsgsource" },
+const forwardedMessageChange = (rkey: string, mentioned: string): RepoChange => {
+	return {
+		space: SPACE,
+		author: AUTHOR,
+		puts: [
+			{
+				collection: COLLECTIONS.message,
+				rkey,
+				cid: "bafyreictestforward",
+				value: {
+					$type: COLLECTIONS.message,
+					text: "",
 					createdAt: NOW,
-					text: "the original",
-					facets: [mentionFacet(mentioned)],
+					forward: {
+						source: { space: OTHER_SPACE, did: OTHER_AUTHOR, rkey: "3lkmsgsource" },
+						createdAt: NOW,
+						text: "the original",
+						facets: [mentionFacet(mentioned)],
+					},
 				},
 			},
-		},
-	],
-	deletes: [],
-});
+		],
+		deletes: [],
+	};
+};
 
 const REMOTE_READER = "did:plc:remotereaderxxxxxxxxxxxx";
 
@@ -256,25 +272,27 @@ const queuedOf = (method: string) => {
 	);
 };
 
-const labelChange = (subjectRkey: string, val: string, neg: boolean): RepoChange => ({
-	space: SPACE,
-	author: LABELER,
-	puts: [
-		{
-			collection: COLLECTIONS.label,
-			rkey: nextTid(),
-			cid: "bafyreictestlabel",
-			value: {
-				$type: COLLECTIONS.label,
-				subject: { did: AUTHOR, collection: COLLECTIONS.message, rkey: subjectRkey },
-				val,
-				neg,
-				createdAt: NOW,
+const labelChange = (subjectRkey: string, val: string, neg: boolean): RepoChange => {
+	return {
+		space: SPACE,
+		author: LABELER,
+		puts: [
+			{
+				collection: COLLECTIONS.label,
+				rkey: nextTid(),
+				cid: "bafyreictestlabel",
+				value: {
+					$type: COLLECTIONS.label,
+					subject: { did: AUTHOR, collection: COLLECTIONS.message, rkey: subjectRkey },
+					val,
+					neg,
+					createdAt: NOW,
+				},
 			},
-		},
-	],
-	deletes: [],
-});
+		],
+		deletes: [],
+	};
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -309,6 +327,7 @@ beforeEach(async () => {
 			fetchPreview: (uri) =>
 				new Promise<LinkEmbed>((resolve) => {
 					releasePreview = () => resolve({ uri, siteName: "Tenor" });
+
 					if (instantPreview) releasePreview();
 				}),
 		}),
@@ -328,6 +347,7 @@ beforeEach(async () => {
 			on: (event: string, listener: (arg: never) => void) => {
 				if (event === "changed") emit = listener as (change: RepoChange) => void;
 				if (event === "spaceDeleted") emitSpaceDeleted = listener as (uri: string) => void;
+
 				return () => {};
 			},
 			notifySpaceDeleted: (uri: string) => forgotten.push(uri),
@@ -386,6 +406,7 @@ beforeEach(async () => {
 			}),
 		communityDeleted: (community: string) => {
 			communityDeletes.push(community);
+
 			published.push({
 				space: community,
 				frame: {
@@ -438,6 +459,7 @@ afterEach(async () => {
 describe("connectPipeline", () => {
 	it("publishes a hydrated message with its labels", async () => {
 		const rkey = nextTid();
+
 		await putMessageRow(rkey);
 		await putLabelRow(rkey, "spoiler");
 
@@ -445,9 +467,11 @@ describe("connectPipeline", () => {
 		await vi.waitFor(() => expect(framesOfType("messageEvent")).toHaveLength(1));
 
 		const frame = framesOfType("messageEvent")[0]?.frame;
+
 		expect(frame).toMatchObject({ event: "create", channel: SPACE });
 
 		const message = frame?.message as { rkey: string; text: string; labels: unknown[] };
+
 		expect(message).toMatchObject({ rkey, text: "hello" });
 		expect(message.labels).toEqual([expect.objectContaining({ src: LABELER, val: "spoiler" })]);
 	});
@@ -457,11 +481,13 @@ describe("connectPipeline", () => {
 
 		try {
 			disconnect();
+
 			disconnect = connectPipeline({
 				ctx: { ...ctx, database: laggingReplica(replica, () => false) },
 			});
 
 			const rkey = nextTid();
+
 			await putAttachedMessageRow(rkey);
 
 			emit(messageChange(rkey));
@@ -479,25 +505,32 @@ describe("connectPipeline", () => {
 	it("keeps the attachments in a notification once a lagging replica catches up", async () => {
 		const replica = await openTestDatabase();
 		let caughtUp = false;
+
 		indexing.onStart = () => {
 			caughtUp = true;
 		};
 
 		try {
 			disconnect();
+
 			disconnect = connectPipeline({
 				ctx: { ...ctx, database: laggingReplica(replica, () => caughtUp) },
 			});
 
 			const mentioned = "did:plc:mentionedmentionedment";
+
 			await database.db.insert(database.tables.members).values([
 				{ community: COMMUNITY, did: AUTHOR, roles: [], joinedAt: NOW },
 				{ community: COMMUNITY, did: mentioned, roles: [], joinedAt: NOW },
 			]);
+
 			const rkey = nextTid();
+
 			await putAttachedMessageRow(rkey);
+
 			const change = messageChange(rkey);
 			const put = change.puts[0] as { value: Record<string, unknown> };
+
 			put.value.facets = [mentionFacet(mentioned)];
 
 			emit(change);
@@ -506,6 +539,7 @@ describe("connectPipeline", () => {
 			const notification = framesOfType("notificationEvent")[0]?.frame.notification as {
 				message: { rkey: string; text: string; attachments: unknown[] };
 			};
+
 			expect(notification.message).toMatchObject({ rkey, text: "look at this" });
 			expect(notification.message.attachments).toHaveLength(1);
 		} finally {
@@ -516,6 +550,7 @@ describe("connectPipeline", () => {
 
 	it("publishes the message before notification indexing settles", async () => {
 		const rkey = nextTid();
+
 		await putMessageRow(rkey);
 		stalledIndexing.enabled = true;
 
@@ -527,14 +562,17 @@ describe("connectPipeline", () => {
 	it("publishes the visible message of a batch and withholds the hidden one", async () => {
 		const hiddenRkey = nextTid();
 		const visibleRkey = nextTid();
+
 		await putMessageRow(hiddenRkey, "spam");
 		await putMessageRow(visibleRkey, "fine");
 		await putLabelRow(hiddenRkey, "hidden");
 
 		const change = messageChange(hiddenRkey);
+
 		emit({ ...change, puts: [...change.puts, ...messageChange(visibleRkey).puts] });
 
 		await vi.waitFor(() => expect(framesOfType("messageEvent")).toHaveLength(1));
+
 		expect(framesOfType("messageEvent")[0]?.frame.message).toMatchObject({
 			rkey: visibleRkey,
 			text: "fine",
@@ -543,6 +581,7 @@ describe("connectPipeline", () => {
 
 	it("publishes a labelEvent when a label lands", async () => {
 		const rkey = nextTid();
+
 		await putMessageRow(rkey);
 
 		emit(labelChange(rkey, "hidden", false));
@@ -559,6 +598,7 @@ describe("connectPipeline", () => {
 
 	it("re-publishes the message when a hidden label is negated", async () => {
 		const rkey = nextTid();
+
 		await putMessageRow(rkey);
 
 		emit(labelChange(rkey, "hidden", true));
@@ -570,6 +610,7 @@ describe("connectPipeline", () => {
 
 	it("signs an attachment's media link for each subscriber", async () => {
 		const rkey = nextTid();
+
 		await putAttachedMessageRow(rkey);
 
 		emit(messageChange(rkey));
@@ -578,8 +619,11 @@ describe("connectPipeline", () => {
 		const message = framesOfType("messageEvent")[0]?.frame.message as {
 			attachments: { url: string }[];
 		};
+
 		const url = new URL(message.attachments[0]?.url as string);
+
 		expect(url.searchParams.get("viewer")).toBe(VIEWER);
+
 		expect(
 			verifyMediaGrant(
 				SIGNING_KEY,
@@ -593,33 +637,44 @@ describe("connectPipeline", () => {
 
 	it("sends the full message with its signed attachments in the notification", async () => {
 		const mentioned = "did:plc:mentionedmentionedment";
+
 		await database.db.insert(database.tables.members).values([
 			{ community: COMMUNITY, did: AUTHOR, roles: [], joinedAt: NOW },
 			{ community: COMMUNITY, did: mentioned, roles: [], joinedAt: NOW },
 		]);
+
 		const rkey = nextTid();
+
 		await putAttachedMessageRow(rkey);
+
 		const change = messageChange(rkey);
 		const put = change.puts[0] as { value: Record<string, unknown> };
+
 		put.value.facets = [mentionFacet(mentioned)];
 
 		emit(change);
 		await vi.waitFor(() => expect(framesOfType("notificationEvent")).toHaveLength(1));
 
 		const [entry] = framesOfType("notificationEvent");
+
 		const notification = entry?.frame.notification as {
 			message: { rkey: string; attachments: { url: string }[] };
 		};
+
 		expect(entry?.space).toBe(mentioned);
 		expect(notification.message.rkey).toBe(rkey);
 		expect(notification.message.attachments).toHaveLength(1);
+
 		const url = new URL(notification.message.attachments[0]?.url as string);
+
 		expect(url.searchParams.get("viewer")).toBe(mentioned);
 
 		await vi.waitFor(() => expect(pushed.notifiedMessages).toHaveLength(1));
+
 		const [pushedMessage] = pushed.notifiedMessages as {
 			attachments: { mimeType: string; url: string }[];
 		}[];
+
 		expect(pushedMessage?.attachments).toEqual([
 			{ mimeType: "image/png", url: notification.message.attachments[0]?.url },
 		]);
@@ -627,16 +682,21 @@ describe("connectPipeline", () => {
 
 	it("never notifies or publishes a message the time guard refuses", async () => {
 		const mentioned = "did:plc:mentionedmentionedment";
+
 		await database.db.insert(database.tables.members).values([
 			{ community: COMMUNITY, did: AUTHOR, roles: [], joinedAt: NOW },
 			{ community: COMMUNITY, did: mentioned, roles: [], joinedAt: NOW },
 		]);
+
 		const refused = messageChange(nextTid());
 		const refusedPut = refused.puts[0] as { value: Record<string, unknown> };
+
 		refusedPut.value.createdAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 		refusedPut.value.facets = [mentionFacet(mentioned)];
+
 		const accepted = nextTid();
 		const change = messageChange(accepted);
+
 		(change.puts[0] as { value: Record<string, unknown> }).value.facets = [mentionFacet(mentioned)];
 		await putMessageRow(accepted, "hello");
 
@@ -646,24 +706,32 @@ describe("connectPipeline", () => {
 		await new Promise((resolve) => setTimeout(resolve, 50));
 
 		const [entry, ...rest] = framesOfType("notificationEvent");
+
 		expect(rest).toHaveLength(0);
+
 		const notification = entry?.frame.notification as { message: { rkey: string } } | undefined;
+
 		expect(notification?.message.rkey).toBe(accepted);
 		expect(pushed.notified).toEqual([mentioned]);
 	});
 
 	it("never notifies or publishes a message a recovery replayed unchanged", async () => {
 		const mentioned = "did:plc:mentionedmentionedment";
+
 		await database.db.insert(database.tables.members).values([
 			{ community: COMMUNITY, did: AUTHOR, roles: [], joinedAt: NOW },
 			{ community: COMMUNITY, did: mentioned, roles: [], joinedAt: NOW },
 		]);
+
 		const replayed = messageChange(nextTid());
 		const replayedPut = replayed.puts[0] as { value: Record<string, unknown>; replayed?: boolean };
+
 		replayedPut.value.facets = [mentionFacet(mentioned)];
 		replayedPut.replayed = true;
+
 		const accepted = nextTid();
 		const change = messageChange(accepted);
+
 		(change.puts[0] as { value: Record<string, unknown> }).value.facets = [mentionFacet(mentioned)];
 		await putMessageRow(accepted, "hello");
 
@@ -673,29 +741,39 @@ describe("connectPipeline", () => {
 		await new Promise((resolve) => setTimeout(resolve, 50));
 
 		expect(framesOfType("messageEvent")).toHaveLength(1);
+
 		const [entry, ...rest] = framesOfType("notificationEvent");
+
 		expect(rest).toHaveLength(0);
+
 		const notification = entry?.frame.notification as { message: { rkey: string } } | undefined;
+
 		expect(notification?.message.rkey).toBe(accepted);
 		expect(pushed.notified).toEqual([mentioned]);
 	});
 
 	it("projects a month-old message a recovery found without streaming or notifying it", async () => {
 		const mentioned = "did:plc:mentionedmentionedment";
+
 		await database.db.insert(database.tables.members).values([
 			{ community: COMMUNITY, did: AUTHOR, roles: [], joinedAt: NOW },
 			{ community: COMMUNITY, did: mentioned, roles: [], joinedAt: NOW },
 		]);
+
 		const old = firstTidAt(Date.now() - 30 * 24 * 60 * 60 * 1000);
 		const recovered = messageChange(old);
+
 		const recoveredPut = recovered.puts[0] as {
 			value: Record<string, unknown>;
 			recovered?: boolean;
 		};
+
 		recoveredPut.value.facets = [mentionFacet(mentioned)];
 		recoveredPut.recovered = true;
+
 		const fresh = nextTid();
 		const freshRecovered = messageChange(fresh);
+
 		(freshRecovered.puts[0] as { recovered?: boolean }).recovered = true;
 		await putMessageRow(old, "hello");
 		await putMessageRow(fresh, "hello");
@@ -706,13 +784,18 @@ describe("connectPipeline", () => {
 		await new Promise((resolve) => setTimeout(resolve, 50));
 
 		const [entry] = framesOfType("messageEvent");
+
 		expect(entry?.frame.message).toMatchObject({ rkey: fresh });
+
 		const notified = framesOfType("notificationEvent").map(
 			(notification) =>
 				(notification.frame.notification as { message: { rkey: string } }).message.rkey,
 		);
+
 		expect(notified).not.toContain(old);
+
 		const stored = (await notificationsFor(mentioned)).map((row) => row.messageRkey);
+
 		expect(stored).not.toContain(old);
 	});
 
@@ -747,10 +830,12 @@ describe("connectPipeline", () => {
 
 	it("never notifies a mention that only appears inside a forwarded snapshot", async () => {
 		const mentioned = "did:plc:mentionedmentionedment";
+
 		await database.db.insert(database.tables.members).values([
 			{ community: COMMUNITY, did: AUTHOR, roles: [], joinedAt: NOW },
 			{ community: COMMUNITY, did: mentioned, roles: [], joinedAt: NOW },
 		]);
+
 		await database.db.insert(database.tables.pushSubscriptions).values({
 			id: "push-mentioned",
 			actor: mentioned,
@@ -761,6 +846,7 @@ describe("connectPipeline", () => {
 		});
 
 		const rkey = nextTid();
+
 		await putForwardedMessageRow(rkey, mentioned);
 
 		emit(forwardedMessageChange(rkey, mentioned));
@@ -768,17 +854,21 @@ describe("connectPipeline", () => {
 		await vi.waitFor(async () => expect(await notificationsFor(mentioned)).not.toHaveLength(0));
 
 		const kinds = (await notificationsFor(mentioned)).map((row) => row.kind);
+
 		expect(kinds).not.toContain("mention");
 	});
 
 	it("streams a message a bridge imported from earlier history without notifying", async () => {
 		const mentioned = "did:plc:mentionedmentionedment";
+
 		await database.db.insert(database.tables.members).values([
 			{ community: COMMUNITY, did: AUTHOR, roles: [], joinedAt: NOW },
 			{ community: COMMUNITY, did: mentioned, roles: [], joinedAt: NOW },
 		]);
+
 		const imported = nextTid();
 		const live = nextTid();
+
 		await putMessageRow(imported);
 		await putMessageRow(live);
 
@@ -807,19 +897,23 @@ describe("connectPipeline", () => {
 			],
 			deletes: [],
 		});
+
 		emit(messageChange(live));
 		await vi.waitFor(() => expect(framesOfType("messageEvent")).toHaveLength(2));
 
 		const frames = framesOfType("messageEvent").map(
 			(entry) => entry.frame as unknown as { message: { rkey: string }; imported?: boolean },
 		);
+
 		expect(frames.map((frame) => [frame.message.rkey, frame.imported])).toEqual(
 			expect.arrayContaining([
 				[imported, true],
 				[live, undefined],
 			]),
 		);
+
 		const kinds = (await notificationsFor(mentioned)).map((row) => row.kind);
+
 		expect(kinds).not.toContain("mention");
 	});
 
@@ -833,6 +927,7 @@ describe("connectPipeline", () => {
 		});
 
 		const rkey = nextTid();
+
 		await putForwardedMessageRow(rkey, VIEWER);
 
 		emit(forwardedMessageChange(rkey, VIEWER));
@@ -841,6 +936,7 @@ describe("connectPipeline", () => {
 		const message = framesOfType("messageEvent")[0]?.frame.message as {
 			forward: { text: string; sourceName?: string; sourceCommunity?: string };
 		};
+
 		expect(message.forward).toMatchObject({
 			text: "the original",
 			sourceName: "off-topic",
@@ -850,6 +946,7 @@ describe("connectPipeline", () => {
 
 	it("signs a forwarded snapshot's attachment for each subscriber", async () => {
 		const rkey = nextTid();
+
 		await putForwardedMessageRow(rkey, VIEWER, [
 			{
 				blob: { ref: { $link: ATTACHMENT_CID }, mimeType: "image/png", size: 1234 },
@@ -863,8 +960,11 @@ describe("connectPipeline", () => {
 		const message = framesOfType("messageEvent")[0]?.frame.message as {
 			forward: { attachments: { url: string }[] };
 		};
+
 		const url = new URL(message.forward.attachments[0]?.url as string);
+
 		expect(url.searchParams.get("viewer")).toBe(VIEWER);
+
 		expect(
 			verifyMediaGrant(
 				SIGNING_KEY,
@@ -879,13 +979,16 @@ describe("connectPipeline", () => {
 	it("publishes a message at once and again once its link preview resolves", async () => {
 		const rkey = nextTid();
 		const tenor = "https://tenor.com/view/touhou-fumo-plushie-plush-hello-gif-21004226";
+
 		const facets = [
 			{
 				index: { byteStart: 0, byteEnd: tenor.length },
 				features: [{ $type: "social.colibri.beta.richtext.facet#link", uri: tenor }],
 			},
 		];
+
 		await putMessageRow(rkey, tenor);
+
 		await database.db
 			.update(database.tables.messages)
 			.set({ facets })
@@ -904,8 +1007,11 @@ describe("connectPipeline", () => {
 			],
 			deletes: [],
 		});
+
 		await vi.waitFor(() => expect(framesOfType("messageEvent")).toHaveLength(1));
+
 		const created = framesOfType("messageEvent")[0]?.frame;
+
 		expect(created).toMatchObject({ event: "create" });
 		expect(created?.message).toMatchObject({ embeds: undefined });
 
@@ -913,7 +1019,9 @@ describe("connectPipeline", () => {
 		await vi.waitFor(() => expect(framesOfType("messageEvent")).toHaveLength(2));
 
 		const update = framesOfType("messageEvent")[1]?.frame;
+
 		expect(update).toMatchObject({ event: "update", channel: SPACE });
+
 		expect(update?.message).toHaveProperty("embeds", [
 			expect.objectContaining({ uri: tenor, siteName: "Tenor" }),
 		]);
@@ -921,6 +1029,7 @@ describe("connectPipeline", () => {
 
 	it("republishes a message whose link preview resolves before the create is announced", async () => {
 		instantPreview = true;
+
 		const rkey = nextTid();
 		const link = "https://example.com/fast-preview";
 
@@ -932,6 +1041,7 @@ describe("connectPipeline", () => {
 		];
 
 		await putMessageRow(rkey, link);
+
 		await database.db
 			.update(database.tables.messages)
 			.set({ facets })
@@ -950,6 +1060,7 @@ describe("connectPipeline", () => {
 			],
 			deletes: [],
 		});
+
 		await vi.waitFor(() => expect(framesOfType("messageEvent")).toHaveLength(2));
 
 		const [created, update] = framesOfType("messageEvent").map((entry) => entry.frame);
@@ -957,6 +1068,7 @@ describe("connectPipeline", () => {
 		expect(created).toMatchObject({ event: "create" });
 		expect(created?.message).toMatchObject({ embeds: undefined });
 		expect(update).toMatchObject({ event: "update", channel: SPACE });
+
 		expect(update?.message).toHaveProperty("embeds", [
 			expect.objectContaining({ uri: link, siteName: "Tenor" }),
 		]);
@@ -964,12 +1076,14 @@ describe("connectPipeline", () => {
 
 	it("publishes a bare reference on delete", async () => {
 		const rkey = nextTid();
+
 		emit({
 			space: SPACE,
 			author: AUTHOR,
 			puts: [],
 			deletes: [{ collection: COLLECTIONS.message, rkey }],
 		});
+
 		await vi.waitFor(() => expect(framesOfType("messageEvent")).toHaveLength(1));
 
 		expect(framesOfType("messageEvent")[0]?.frame).toMatchObject({
@@ -1017,6 +1131,7 @@ describe("connectPipeline", () => {
 	it("publishes a reaction with the target's record uri, preferring the uri", async () => {
 		const rkey = nextTid();
 		const target = nextTid();
+
 		emit({
 			space: SPACE,
 			author: AUTHOR,
@@ -1035,6 +1150,7 @@ describe("connectPipeline", () => {
 			],
 			deletes: [],
 		});
+
 		await vi.waitFor(() => expect(framesOfType("reactionEvent")).toHaveLength(1));
 
 		expect(framesOfType("reactionEvent")[0]?.frame).toMatchObject({
@@ -1050,6 +1166,7 @@ describe("connectPipeline", () => {
 	it("publishes a reaction delete from the removed record", async () => {
 		const rkey = nextTid();
 		const target = nextTid();
+
 		emit({
 			space: SPACE,
 			author: AUTHOR,
@@ -1066,6 +1183,7 @@ describe("connectPipeline", () => {
 				},
 			],
 		});
+
 		await vi.waitFor(() => expect(framesOfType("reactionEvent")).toHaveLength(1));
 
 		expect(framesOfType("reactionEvent")[0]?.frame).toMatchObject({
@@ -1084,6 +1202,7 @@ describe("connectPipeline", () => {
 			puts: [],
 			deletes: [{ collection: COLLECTIONS.reaction, rkey: nextTid() }],
 		});
+
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect(framesOfType("reactionEvent")).toHaveLength(0);
 	});
@@ -1097,7 +1216,9 @@ describe("bridge route echoes", () => {
 		name: "Nelly",
 	};
 
-	const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+	const settle = () => {
+		return new Promise((resolve) => setTimeout(resolve, 50));
+	};
 
 	it("leaves a live bridged message to the route that announced it and still notifies", async () => {
 		const mentioned = "did:plc:mentionedmentionedment";
@@ -1106,6 +1227,7 @@ describe("bridge route echoes", () => {
 		await database.db
 			.insert(database.tables.members)
 			.values([{ community: COMMUNITY, did: mentioned, roles: [], joinedAt: NOW }]);
+
 		await database.db.insert(database.tables.messages).values({
 			space: SPACE,
 			author: COMMUNITY,
@@ -1143,6 +1265,7 @@ describe("bridge route echoes", () => {
 
 	it("leaves a live bridged reaction and its removal to the route", async () => {
 		const rkey = nextTid();
+
 		const reaction = {
 			$type: COLLECTIONS.reaction,
 			emoji: "👍",
@@ -1156,12 +1279,14 @@ describe("bridge route echoes", () => {
 			puts: [{ collection: COLLECTIONS.reaction, rkey, cid: "bafyreicreaction", value: reaction }],
 			deletes: [],
 		});
+
 		emit({
 			space: SPACE,
 			author: COMMUNITY,
 			puts: [],
 			deletes: [{ collection: COLLECTIONS.reaction, rkey, previous: reaction }],
 		});
+
 		await settle();
 
 		expect(framesOfType("reactionEvent")).toHaveLength(0);
@@ -1174,6 +1299,7 @@ describe("bridge route echoes", () => {
 			puts: [],
 			deletes: [{ collection: COLLECTIONS.message, rkey: nextTid() }],
 		});
+
 		await settle();
 
 		expect(framesOfType("messageEvent")).toHaveLength(0);
@@ -1194,6 +1320,7 @@ describe("bridge route echoes", () => {
 				},
 			],
 		});
+
 		await vi.waitFor(() => expect(framesOfType("messageEvent")).toHaveLength(1));
 
 		expect(framesOfType("messageEvent")[0]?.frame).toMatchObject({
@@ -1220,6 +1347,7 @@ describe("configuration events", () => {
 			],
 			deletes: [],
 		});
+
 		await vi.waitFor(() => expect(framesOfType("channelEvent")).toHaveLength(1));
 
 		expect(framesOfType("channelEvent")[0]).toMatchObject({
@@ -1230,6 +1358,7 @@ describe("configuration events", () => {
 
 	it("tells the community a category record landed", async () => {
 		const rkey = nextTid();
+
 		emit({
 			space: CONFIG_SPACE,
 			author: COMMUNITY,
@@ -1243,6 +1372,7 @@ describe("configuration events", () => {
 			],
 			deletes: [],
 		});
+
 		await vi.waitFor(() => expect(framesOfType("categoryEvent")).toHaveLength(1));
 
 		expect(framesOfType("categoryEvent")[0]?.frame).toMatchObject({
@@ -1282,6 +1412,7 @@ describe("configuration events", () => {
 
 	it("stays quiet when the community row is already gone", async () => {
 		const PROFILE_SPACE = `at:space/${COMMUNITY}/${SPACE_TYPES.communityProfile}/self`;
+
 		await database.db.delete(database.tables.communities);
 
 		emitSpaceDeleted(PROFILE_SPACE);
@@ -1309,6 +1440,7 @@ describe("personal space events", () => {
 			],
 			deletes: [],
 		});
+
 		await vi.waitFor(() => expect(framesOfType("preferencesEvent")).toHaveLength(1));
 
 		expect(framesOfType("preferencesEvent")[0]?.space).toBe(AUTHOR);
@@ -1384,11 +1516,13 @@ describe("personal space events", () => {
 			],
 			deletes: [],
 		});
+
 		await vi.waitFor(() => expect(framesOfType("readCursorEvent")).toHaveLength(1));
 
 		expect(pushed.readMoved).toEqual([
 			[AUTHOR, COMMUNITY, [{ channel: CHANNEL_SKEY, cursor: "3lkaaaaaaaaa2" }]],
 		]);
+
 		expect(framesOfType("readCursorEvent")[0]).toEqual({
 			space: AUTHOR,
 			frame: {
@@ -1412,6 +1546,7 @@ describe("thread follow events", () => {
 			joinedAt: NOW,
 			nickname: null,
 		});
+
 		await database.db.insert(database.tables.threads).values({
 			space: THREAD,
 			community: COMMUNITY,
@@ -1427,21 +1562,23 @@ describe("thread follow events", () => {
 		});
 	});
 
-	const followChange = (following: boolean): RepoChange => ({
-		space: THREAD,
-		author: AUTHOR,
-		puts: following
-			? [
-					{
-						collection: COLLECTIONS.threadFollow,
-						rkey: "self",
-						cid: "bafyreictestfollow",
-						value: { $type: COLLECTIONS.threadFollow, createdAt: NOW },
-					},
-				]
-			: [],
-		deletes: following ? [] : [{ collection: COLLECTIONS.threadFollow, rkey: "self" }],
-	});
+	const followChange = (following: boolean): RepoChange => {
+		return {
+			space: THREAD,
+			author: AUTHOR,
+			puts: following
+				? [
+						{
+							collection: COLLECTIONS.threadFollow,
+							rkey: "self",
+							cid: "bafyreictestfollow",
+							value: { $type: COLLECTIONS.threadFollow, createdAt: NOW },
+						},
+					]
+				: [],
+			deletes: following ? [] : [{ collection: COLLECTIONS.threadFollow, rkey: "self" }],
+		};
+	};
 
 	it("tells only the follower's own devices that they follow a thread", async () => {
 		await database.db
@@ -1452,7 +1589,9 @@ describe("thread follow events", () => {
 		await vi.waitFor(() => expect(framesOfType("threadEvent")).toHaveLength(1));
 
 		const [entry] = framesOfType("threadEvent");
+
 		expect(entry?.space).toBe(AUTHOR);
+
 		expect(entry?.frame).toMatchObject({
 			event: "update",
 			community: COMMUNITY,
@@ -1487,6 +1626,7 @@ describe("push updates for deleted and edited messages", () => {
 
 	it("removes the notifications of a deleted message and tells their recipients", async () => {
 		const rkey = nextTid();
+
 		await database.db.insert(database.tables.notifications).values({
 			id: nextTid(),
 			recipient: VIEWER,
@@ -1511,6 +1651,7 @@ describe("push updates for deleted and edited messages", () => {
 		await vi.waitFor(() => expect(pushed.deletedFor).toEqual([[VIEWER]]));
 
 		expect(await database.db.select().from(database.tables.notifications)).toEqual([]);
+
 		expect(framesOfType("seenEvent")).toEqual([
 			{
 				space: VIEWER,
@@ -1526,13 +1667,17 @@ describe("push updates for deleted and edited messages", () => {
 	it("pushes an edit with the new text for an updated message, and nothing for a new one", async () => {
 		const edited = nextTid();
 		const fresh = nextTid();
+
 		await putMessageRow(edited, "fixed");
+
 		await database.db
 			.update(database.tables.messages)
 			.set({ updatedAt: NOW })
 			.where(eq(database.tables.messages.rkey, edited));
+
 		await putMessageRow(fresh, "new");
 		emit(messageChange(fresh));
+
 		emit({
 			space: SPACE,
 			author: AUTHOR,
@@ -1548,17 +1693,22 @@ describe("push updates for deleted and edited messages", () => {
 		});
 
 		await vi.waitFor(() => expect(pushed.edited).toHaveLength(1));
+
 		expect(pushed.edited[0]).toMatchObject({
 			message: { space: SPACE, author: AUTHOR, rkey: edited, text: "fixed" },
 		});
 	});
+
 	it("pushes an edit for a raw record edit that carries no updatedAt", async () => {
 		const edited = nextTid();
+
 		await putMessageRow(edited, "fixed by hand");
+
 		await database.db
 			.update(database.tables.messages)
 			.set({ updatedAt: NOW })
 			.where(eq(database.tables.messages.rkey, edited));
+
 		emit({
 			space: SPACE,
 			author: AUTHOR,
@@ -1574,6 +1724,7 @@ describe("push updates for deleted and edited messages", () => {
 		});
 
 		await vi.waitFor(() => expect(pushed.edited).toHaveLength(1));
+
 		expect(pushed.edited[0]).toMatchObject({
 			message: { space: SPACE, author: AUTHOR, rkey: edited, text: "fixed by hand" },
 		});
@@ -1594,6 +1745,7 @@ describe("closed threads", () => {
 			joinedAt: NOW,
 			nickname: null,
 		});
+
 		await database.db.insert(database.tables.threads).values({
 			space: THREAD,
 			community: COMMUNITY,
@@ -1611,30 +1763,33 @@ describe("closed threads", () => {
 		});
 	});
 
-	const threadMessage = (createdAt: string, updatedAt?: string): RepoChange => ({
-		space: THREAD,
-		author: AUTHOR,
-		puts: [
-			{
-				collection: COLLECTIONS.message,
-				rkey: nextTid(),
-				cid: "bafyreicthreadmsg",
-				value: {
-					$type: COLLECTIONS.message,
-					text: "back again",
-					createdAt,
-					...(updatedAt ? { updatedAt } : {}),
+	const threadMessage = (createdAt: string, updatedAt?: string): RepoChange => {
+		return {
+			space: THREAD,
+			author: AUTHOR,
+			puts: [
+				{
+					collection: COLLECTIONS.message,
+					rkey: nextTid(),
+					cid: "bafyreicthreadmsg",
+					value: {
+						$type: COLLECTIONS.message,
+						text: "back again",
+						createdAt,
+						...(updatedAt ? { updatedAt } : {}),
+					},
 				},
-			},
-		],
-		deletes: [],
-	});
+			],
+			deletes: [],
+		};
+	};
 
 	it("reopens a closed thread when someone posts in it and keeps the lock", async () => {
 		emit(threadMessage(LATER));
 		await vi.waitFor(() => expect(threadWrites).toHaveLength(1));
 
 		const [write] = threadWrites;
+
 		expect(write).toMatchObject({ community: COMMUNITY, space: THREAD });
 		expect(write?.record.closedAt).toBeUndefined();
 		expect(write?.record.locked).toBe(true);
@@ -1645,6 +1800,7 @@ describe("closed threads", () => {
 		const before = threadMessage(NOW);
 		const edit = threadMessage(NOW, LATER);
 		const reopening = threadMessage(LATER);
+
 		emit(before);
 		emit(edit);
 		emit(reopening);
@@ -1653,8 +1809,10 @@ describe("closed threads", () => {
 
 		expect(threadWrites).toHaveLength(1);
 	});
+
 	it("leaves the thread closed for a message dated in the future", async () => {
 		const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
 		emit(threadMessage(future));
 		emit(threadMessage(LATER));
 		await vi.waitFor(() => expect(threadWrites).toHaveLength(1));
@@ -1678,6 +1836,7 @@ describe("voice channel pushes", () => {
 			skey: VOICE_SKEY,
 			name: "lounge",
 		});
+
 		await database.db.insert(database.tables.roles).values({
 			community: COMMUNITY,
 			rkey: "3lkvoicechat",
@@ -1685,6 +1844,7 @@ describe("voice channel pushes", () => {
 			permissions: ["voice.chat"],
 			position: 1,
 		});
+
 		await database.db.insert(database.tables.members).values([
 			{ community: COMMUNITY, did: AUTHOR, roles: [], joinedAt: NOW },
 			{ community: COMMUNITY, did: LISTENER, roles: ["3lkvoicechat"], joinedAt: NOW },
@@ -1692,36 +1852,40 @@ describe("voice channel pushes", () => {
 		]);
 	});
 
-	const mentionBoth = (space: string): RepoChange => ({
-		space,
-		author: AUTHOR,
-		puts: [
-			{
-				collection: COLLECTIONS.message,
-				rkey: nextTid(),
-				cid: "bafyreicvoicemsg",
-				value: {
-					$type: COLLECTIONS.message,
-					text: "ab",
-					createdAt: NOW,
-					facets: [
-						mentionFacet(LISTENER),
-						{ ...mentionFacet(ELSEWHERE), index: { byteStart: 1, byteEnd: 2 } },
-					],
+	const mentionBoth = (space: string): RepoChange => {
+		return {
+			space,
+			author: AUTHOR,
+			puts: [
+				{
+					collection: COLLECTIONS.message,
+					rkey: nextTid(),
+					cid: "bafyreicvoicemsg",
+					value: {
+						$type: COLLECTIONS.message,
+						text: "ab",
+						createdAt: NOW,
+						facets: [
+							mentionFacet(LISTENER),
+							{ ...mentionFacet(ELSEWHERE), index: { byteStart: 1, byteEnd: 2 } },
+						],
+					},
 				},
-			},
-		],
-		deletes: [],
-	});
+			],
+			deletes: [],
+		};
+	};
 
 	it("notifies about a voice channel message without pushing it to anyone", async () => {
 		voicePresence.set(LISTENER, VOICE);
+
 		voicePresence.set(
 			ELSEWHERE,
 			channelSpace(COMMUNITY, SPACE_TYPES.channelVoice, "3lkothervoice"),
 		);
 
 		emit(mentionBoth(VOICE));
+
 		await vi.waitFor(() =>
 			expect(
 				framesOfType("notificationEvent")
@@ -1729,13 +1893,16 @@ describe("voice channel pushes", () => {
 					.sort(),
 			).toEqual([ELSEWHERE, LISTENER].sort()),
 		);
+
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		expect(pushed.notified).toEqual([]);
 	});
 
 	it("holds back every push for a voice channel edit", async () => {
 		const edited = nextTid();
+
 		voicePresence.set(LISTENER, VOICE);
+
 		await database.db.insert(database.tables.messages).values({
 			space: VOICE,
 			author: AUTHOR,
@@ -1747,6 +1914,7 @@ describe("voice channel pushes", () => {
 			fromLegacyRepo: false,
 			indexedAt: NOW,
 		});
+
 		emit({
 			space: VOICE,
 			author: AUTHOR,
@@ -1760,15 +1928,19 @@ describe("voice channel pushes", () => {
 			],
 			deletes: [],
 		});
+
 		await vi.waitFor(() => expect(pushed.edited).toHaveLength(1));
+
 		const { suppressed } = pushed.edited[0] as {
 			suppressed?: (recipients: string[]) => Promise<ReadonlySet<string>>;
 		};
+
 		expect(await suppressed?.([LISTENER, ELSEWHERE])).toEqual(new Set([LISTENER, ELSEWHERE]));
 	});
 
 	it("pushes a text channel message to everyone it notifies, wherever they are connected", async () => {
 		emit(mentionBoth(SPACE));
+
 		await vi.waitFor(() =>
 			expect([...pushed.notified].sort()).toEqual([ELSEWHERE, LISTENER].sort()),
 		);
@@ -1783,6 +1955,7 @@ describe("voice channel pushes", () => {
 		});
 
 		emit(mentionBoth(SPACE));
+
 		await vi.waitFor(() =>
 			expect(
 				framesOfType("notificationEvent")
@@ -1790,6 +1963,7 @@ describe("voice channel pushes", () => {
 					.sort(),
 			).toEqual([ELSEWHERE, LISTENER].sort()),
 		);
+
 		await vi.waitFor(() => expect(pushed.notified).toEqual([ELSEWHERE]));
 	});
 });

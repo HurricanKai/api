@@ -9,6 +9,7 @@ export const registration: Projector<social.colibri.beta.bridge.registration.Mai
 	schema: social.colibri.beta.bridge.registration,
 	put: async (deps, ref, value) => {
 		const community = communityOf(ref.space);
+
 		const row = {
 			community,
 			id: ref.rkey,
@@ -36,6 +37,7 @@ export const registration: Projector<social.colibri.beta.bridge.registration.Mai
 			createdAt: value.createdAt,
 			updatedAt: value.updatedAt ?? null,
 		};
+
 		await deps.db
 			.insert(deps.tables.bridgeRegistrations)
 			.values(row)
@@ -47,10 +49,13 @@ export const registration: Projector<social.colibri.beta.bridge.registration.Mai
 	remove: async (deps, ref) => {
 		const community = communityOf(ref.space);
 		const registrations = deps.tables.bridgeRegistrations;
+
 		await deps.db
 			.delete(registrations)
 			.where(and(eq(registrations.community, community), eq(registrations.id, ref.rkey)));
+
 		const rooms = deps.tables.bridgeRemoteRooms;
+
 		await deps.db
 			.delete(rooms)
 			.where(and(eq(rooms.community, community), eq(rooms.registration, ref.rkey)));

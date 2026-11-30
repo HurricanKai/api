@@ -17,17 +17,19 @@ const subpathAliases = [
 	},
 ];
 
-const workspaceAliases = () => [
-	...subpathAliases,
-	...["packages", "apps"].flatMap((group) =>
-		readdirSync(join(root, group), { withFileTypes: true })
-			.filter((entry) => entry.isDirectory())
-			.map((entry) => ({
-				find: `@colibri-social/${entry.name === "db" ? "appview-db" : entry.name}`,
-				replacement: join(root, group, entry.name, "src/index.ts"),
-			})),
-	),
-];
+const workspaceAliases = () => {
+	return [
+		...subpathAliases,
+		...["packages", "apps"].flatMap((group) =>
+			readdirSync(join(root, group), { withFileTypes: true })
+				.filter((entry) => entry.isDirectory())
+				.map((entry) => ({
+					find: `@colibri-social/${entry.name === "db" ? "appview-db" : entry.name}`,
+					replacement: join(root, group, entry.name, "src/index.ts"),
+				})),
+		),
+	];
+};
 
 export default defineConfig({
 	resolve: { alias: workspaceAliases() },

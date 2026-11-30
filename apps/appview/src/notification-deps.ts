@@ -15,6 +15,7 @@ export const mayReadStates = async (
 	if (!states.channel) return false;
 
 	const authz = await ctx.loader.authz(space.community, did);
+
 	return decideSpaceAccess({
 		spaceType: space.spaceType,
 		authz,
@@ -30,10 +31,12 @@ export const mayReadSpace = async (
 	did: string,
 ): Promise<boolean> => {
 	const context = spaceContextFor(space);
+
 	if (!context?.community) return true;
 	if (!isChannelSpace(context) && !isThreadSpace(context)) return true;
 
 	const states = await ctx.loader.spaceStates(context.uri, context.spaceType);
+
 	return mayReadStates(
 		ctx,
 		{ spaceType: context.spaceType, community: context.community },
@@ -42,10 +45,12 @@ export const mayReadSpace = async (
 	);
 };
 
-export const notificationDeps = (ctx: AppContext): NotificationDeps => ({
-	db: ctx.database.db,
-	tables: ctx.database.tables,
-	now: () => new Date().toISOString(),
-	mayRead: (space, did) => mayReadSpace(ctx, space, did),
-	usesOtherAppviews: (dids) => ctx.deliveries.elsewhere(dids),
-});
+export const notificationDeps = (ctx: AppContext): NotificationDeps => {
+	return {
+		db: ctx.database.db,
+		tables: ctx.database.tables,
+		now: () => new Date().toISOString(),
+		mayRead: (space, did) => mayReadSpace(ctx, space, did),
+		usesOtherAppviews: (dids) => ctx.deliveries.elsewhere(dids),
+	};
+};

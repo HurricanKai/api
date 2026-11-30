@@ -18,41 +18,49 @@ let projections: ProjectionDeps;
 const cursor = (
 	appliedRev: string,
 	state: RepoCursor["state"] = "active",
-): Pick<RepoCursor, "space" | "author" | "appliedRev" | "setHashBase64" | "state"> => ({
-	space: SPACE,
-	author: AUTHOR,
-	appliedRev,
-	setHashBase64: "aGFzaA==",
-	state,
-});
+): Pick<RepoCursor, "space" | "author" | "appliedRev" | "setHashBase64" | "state"> => {
+	return {
+		space: SPACE,
+		author: AUTHOR,
+		appliedRev,
+		setHashBase64: "aGFzaA==",
+		state,
+	};
+};
 
-const message = (rkey: string, text: string) => ({
-	collection: COLLECTIONS.message,
-	rkey,
-	cid: `bafy${rkey}`,
-	value: { $type: COLLECTIONS.message, text, createdAt: NOW },
-});
+const message = (rkey: string, text: string) => {
+	return {
+		collection: COLLECTIONS.message,
+		rkey,
+		cid: `bafy${rkey}`,
+		value: { $type: COLLECTIONS.message, text, createdAt: NOW },
+	};
+};
 
-const change = (puts: RepoChange["puts"], deletes: RepoChange["deletes"] = []): RepoChange => ({
-	space: SPACE,
-	author: AUTHOR,
-	puts,
-	deletes,
-});
+const change = (puts: RepoChange["puts"], deletes: RepoChange["deletes"] = []): RepoChange => {
+	return {
+		space: SPACE,
+		author: AUTHOR,
+		puts,
+		deletes,
+	};
+};
 
-const storedRecords = () =>
-	database.db
+const storedRecords = () => {
+	return database.db
 		.select()
 		.from(database.tables.records)
 		.where(
 			and(eq(database.tables.records.space, SPACE), eq(database.tables.records.author, AUTHOR)),
 		);
+};
 
-const storedMessages = () =>
-	database.db
+const storedMessages = () => {
+	return database.db
 		.select()
 		.from(database.tables.messages)
 		.where(eq(database.tables.messages.space, SPACE));
+};
 
 const SYNC_OPTIONS = { threadIdleSeconds: 7 * 24 * 60 * 60 };
 
@@ -90,6 +98,7 @@ describe("commit", () => {
 
 		expect(await storedRecords()).toHaveLength(1);
 		expect((await storedMessages())[0]).toMatchObject({ rkey: "3mry5ybrkzc22", text: "hello" });
+
 		expect(await store.loadCursor(SPACE, AUTHOR)).toMatchObject({
 			appliedRev: "rev1",
 			setHashBase64: "aGFzaA==",
@@ -102,6 +111,7 @@ describe("commit", () => {
 			change([message("3mry5ybrkzc22", "hello"), message("3mry5ybrlyk22", "world")]),
 			cursor("rev1"),
 		);
+
 		await store.commit(
 			change([], [{ collection: COLLECTIONS.message, rkey: "3mry5ybrkzc22" }]),
 			cursor("rev2"),
@@ -114,6 +124,7 @@ describe("commit", () => {
 
 	it("hands the removed record's value to the change it deleted", async () => {
 		await store.commit(change([message("3mry5ybrkzc22", "hello")]), cursor("rev1"));
+
 		const deleted = change(
 			[],
 			[
@@ -121,6 +132,7 @@ describe("commit", () => {
 				{ collection: COLLECTIONS.message, rkey: "3mry5ybrlyk22" },
 			],
 		);
+
 		await store.commit(deleted, cursor("rev2"));
 
 		expect(deleted.deletes[0]?.previous).toMatchObject({ text: "hello" });
@@ -180,7 +192,9 @@ describe("replace", () => {
 		);
 
 		expect(await storedRecords()).toHaveLength(1);
+
 		const messages = await storedMessages();
+
 		expect(messages).toHaveLength(1);
 		expect(messages[0]).toMatchObject({ rkey: "3mry5ybrmxs22", text: "rebuilt" });
 		expect((await store.loadCursor(SPACE, AUTHOR))?.appliedRev).toBe("rev9");
@@ -210,6 +224,7 @@ describe("dropSpace", () => {
 			host: "https://pds.test",
 			createdAt: NOW,
 		});
+
 		await database.db.insert(database.tables.spaceCredentials).values({
 			space: SPACE,
 			credential: "credential",
@@ -217,11 +232,13 @@ describe("dropSpace", () => {
 			privateKey: "AAAA",
 			expiresAt: NOW,
 		});
+
 		await database.db.insert(database.tables.notifyRegistrations).values({
 			space: SPACE,
 			token: "token",
 			expiresAt: NOW,
 		});
+
 		await store.commit(change([message("3mry5ybrkzc22", "hello")]), cursor("rev1"));
 
 		await store.dropSpace(SPACE);
@@ -229,12 +246,14 @@ describe("dropSpace", () => {
 		expect(await storedRecords()).toHaveLength(0);
 		expect(await storedMessages()).toHaveLength(0);
 		expect(await store.listSpaces()).toHaveLength(0);
+
 		expect(
 			await database.db
 				.select()
 				.from(database.tables.spaceCredentials)
 				.where(eq(database.tables.spaceCredentials.space, SPACE)),
 		).toHaveLength(0);
+
 		expect(
 			await database.db
 				.select()
@@ -276,6 +295,7 @@ describe("expectedRepos", () => {
 
 	it("names only the authority for a space members do not write to", async () => {
 		const configuration = `at://${COMMUNITY}/space/${SPACE_TYPES.communityConfiguration}/self`;
+
 		await declareSpace(configuration, SPACE_TYPES.communityConfiguration, COMMUNITY);
 
 		expect(await store.expectedRepos?.(configuration)).toEqual([COMMUNITY]);
@@ -309,6 +329,7 @@ describe("notify registrations", () => {
 		expect(await tokens.matches(SPACE, token)).toBe(true);
 		expect(await tokens.matches(SPACE, otherToken)).toBe(false);
 		expect(await tokens.matches(SPACE, `${token}x`)).toBe(false);
+
 		expect(
 			await tokens.matches(channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lk"), token),
 		).toBe(false);

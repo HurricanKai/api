@@ -31,14 +31,17 @@ export type MigrationRow = {
 const INDEX_ATTEMPTS = 20;
 const INDEX_POLL_MS = 500;
 
-const asState = (value: string): MigrationState =>
-	value === "done" || value === "failed" ? value : "running";
+const asState = (value: string): MigrationState => {
+	return value === "done" || value === "failed" ? value : "running";
+};
 
-export const progressOf = (row: MigrationRow): MigrationProgress & { failed?: boolean } => ({
-	...migrationProgress(row.community, row.step),
-	completed: row.completedSteps.filter((step) => step !== "done").length,
-	...(row.state === "failed" ? { failed: true } : {}),
-});
+export const progressOf = (row: MigrationRow): MigrationProgress & { failed?: boolean } => {
+	return {
+		...migrationProgress(row.community, row.step),
+		completed: row.completedSteps.filter((step) => step !== "done").length,
+		...(row.state === "failed" ? { failed: true } : {}),
+	};
+};
 
 export class MigrationJobs {
 	private readonly running = new Map<string, Promise<void>>();
@@ -55,15 +58,19 @@ export class MigrationJobs {
 			.from(this.table)
 			.where(eq(this.table.community, community))
 			.limit(1);
+
 		return row ? this.toRow(row) : null;
 	}
 
 	async all(communities: readonly string[]): Promise<Map<string, MigrationRow>> {
 		const out = new Map<string, MigrationRow>();
+
 		for (const community of communities) {
 			const row = await this.get(community);
+
 			if (row) out.set(community, row);
 		}
+
 		return out;
 	}
 
@@ -73,10 +80,12 @@ export class MigrationJobs {
 
 	async start(community: string, requestedBy: string): Promise<MigrationRow> {
 		const existing = await this.get(community);
+
 		if (existing?.state === "done") return existing;
 		if (this.running.has(community) && existing) return existing;
 
 		const now = new Date().toISOString();
+
 		if (existing) {
 			await this.ctx.database.db
 				.update(this.table)
@@ -95,6 +104,7 @@ export class MigrationJobs {
 		}
 
 		this.launch(community);
+
 		return (await this.get(community)) as MigrationRow;
 	}
 
@@ -103,6 +113,7 @@ export class MigrationJobs {
 			.select()
 			.from(this.table)
 			.where(eq(this.table.state, "running"));
+
 		for (const row of rows) {
 			this.ctx.log.info({ community: row.community, step: row.step }, "migration.resume");
 			this.launch(row.community);
@@ -111,7 +122,9 @@ export class MigrationJobs {
 
 	private launch(community: string): void {
 		if (this.running.has(community)) return;
+
 		const job = this.run(community).finally(() => this.running.delete(community));
+
 		this.running.set(community, job);
 	}
 
@@ -139,19 +152,24 @@ export class MigrationJobs {
 
 	private async run(community: string): Promise<void> {
 		const row = await this.get(community);
+
 		if (!row) return;
+
 		const completed = new Set<MigrationStep>(row.completedSteps);
+
 		const announce = (
 			progress: Omit<MigrationProgress, "step"> & { step: string },
 			message?: string,
-		) =>
-			this.ctx.announce.toUser(
+		) => {
+			return this.ctx.announce.toUser(
 				row.requestedBy,
 				communityProgressEvent({ ...progress, ...(message ? { message } : {}) }),
 			);
+		};
 
 		try {
 			const target = row.target ?? (await this.resolveTarget(community));
+
 			const report = await migrateCommunity(
 				{
 					database: this.ctx.database,
@@ -165,6 +183,7 @@ export class MigrationJobs {
 					target,
 					onProgress: (progress) => {
 						if (progress.step === "done") return;
+
 						void this.record(community, { step: progress.step });
 						announce({ ...progress, completed: completed.size });
 					},
@@ -179,6 +198,7 @@ export class MigrationJobs {
 			await this.finalize(target);
 
 			const finishedAt = new Date().toISOString();
+
 			await this.record(community, {
 				state: "done",
 				step: "done",
@@ -186,9 +206,11 @@ export class MigrationJobs {
 				report,
 				finishedAt,
 			});
+
 			for (const warning of report.warnings) {
 				this.ctx.log.warn({ community, warning }, "migration.warning");
 			}
+
 			this.ctx.log.info(
 				{
 					community,
@@ -199,11 +221,14 @@ export class MigrationJobs {
 				},
 				"migration.done",
 			);
+
 			announce(migrationProgress(community, "done"));
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
+
 			this.ctx.log.error({ community, err: error }, "migration.failed");
 			await this.record(community, { state: "failed", error: message });
+
 			announce(
 				{ ...migrationProgress(community, row.step), step: "failed" },
 				"The move stopped partway. Start it again to continue where it left off.",
@@ -221,14 +246,17 @@ export class MigrationJobs {
 	private async finalize(community: string): Promise<void> {
 		for (let attempt = 0; attempt < INDEX_ATTEMPTS; attempt += 1) {
 			if (await this.ctx.loader.community(community)) break;
+
 			await new Promise((resolve) => setTimeout(resolve, INDEX_POLL_MS));
 		}
+
 		await backfillDefaultRole(this.ctx, community);
 
 		const members = await this.ctx.database.db
 			.select({ did: this.ctx.database.tables.members.did })
 			.from(this.ctx.database.tables.members)
 			.where(eq(this.ctx.database.tables.members.community, community));
+
 		for (const member of members) {
 			await seedReadCursorsOnJoin(this.ctx, community, member.did);
 		}
@@ -239,8 +267,12 @@ const jobs = new WeakMap<AppContext, MigrationJobs>();
 
 export const migrationJobs = (ctx: AppContext): MigrationJobs => {
 	const existing = jobs.get(ctx);
+
 	if (existing) return existing;
+
 	const created = new MigrationJobs(ctx);
+
 	jobs.set(ctx, created);
+
 	return created;
 };

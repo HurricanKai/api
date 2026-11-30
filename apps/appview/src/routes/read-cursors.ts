@@ -16,9 +16,12 @@ export const moveReadCursors = async (
 	cursors: readonly ReadCursor[],
 ): Promise<ReadCursor[]> => {
 	const moved = await mergeReadCursors(ctx.database, did, community, cursors);
+
 	if (moved.length === 0) return moved;
+
 	ctx.announce.toUser(did, readCursorEvent(community, moved));
 	pushDelivery(ctx).readMoved(did, community, moved);
+
 	return moved;
 };
 
@@ -29,12 +32,15 @@ export const seedReadCursorsOnJoin = async (
 ): Promise<void> => {
 	try {
 		const authz = await ctx.loader.authz(community, did);
+
 		const spaces = await new CommunityViews(ctx, new ActorViews(ctx)).readableChannels(
 			community,
 			authz,
 		);
+
 		const cursor = nextTid();
 		const cursors = spaces.map((space) => ({ channel: parseSpaceRef(space).skey, cursor }));
+
 		await moveReadCursors(ctx, did, community, cursors);
 	} catch (error) {
 		ctx.log.warn({ community, did, error }, "readCursors.seedOnJoinFailed");
@@ -48,6 +54,7 @@ export const handlePutReadCursors = async (
 	input: { community: string; cursors: readonly ReadCursor[] },
 ): Promise<{ statuses: social.colibri.beta.channel.defs.UnreadStatus[] }> => {
 	const community = await ctx.loader.community(input.community);
+
 	if (!community) {
 		throw new InvalidRequestError(`no community matches ${input.community}`, "CommunityNotFound");
 	}
@@ -55,5 +62,6 @@ export const handlePutReadCursors = async (
 	await moveReadCursors(ctx, did, input.community, input.cursors);
 
 	const statuses = await channels.unreadStatus(did, { community: input.community });
+
 	return { statuses };
 };

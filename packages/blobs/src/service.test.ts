@@ -34,17 +34,21 @@ vi.mock("./variants.js", async (importOriginal) => {
 
 const DID = "did:plc:7fkdlwjqmzcuvvpjbztkyyyy";
 const HOST = "https://pds.test";
+
 const SPACE =
 	"at://did:plc:2hnjxkqm6bpuvvpjbztkxxxx/social.colibri.beta.channel.text/3lkabcdefgh2k";
 
-const pngBytes = () =>
-	sharp({ create: { width: 40, height: 20, channels: 3, background: { r: 9, g: 8, b: 7 } } })
+const pngBytes = () => {
+	return sharp({ create: { width: 40, height: 20, channels: 3, background: { r: 9, g: 8, b: 7 } } })
 		.png()
 		.toBuffer();
+};
 
-const staticHosts = (host = HOST): SpaceHostResolver => ({
-	hostFor: async () => host,
-});
+const staticHosts = (host = HOST): SpaceHostResolver => {
+	return {
+		hostFor: async () => host,
+	};
+};
 
 type FakeFetch = {
 	fetch: typeof globalThis.fetch;
@@ -53,10 +57,13 @@ type FakeFetch = {
 
 const fakeFetch = (respond: () => Response): FakeFetch => {
 	let calls = 0;
+
 	const fetchImpl = async (): Promise<Response> => {
 		calls += 1;
+
 		return respond();
 	};
+
 	return { fetch: fetchImpl, callCount: () => calls };
 };
 
@@ -67,12 +74,15 @@ type FakeSpaceClient = {
 
 const fakeSpaceClient = (respond: () => Response | Promise<Response>): FakeSpaceClient => {
 	let calls = 0;
+
 	const client = {
 		getBlob: async () => {
 			calls += 1;
+
 			return respond();
 		},
 	};
+
 	return { client: client as unknown as SpaceClient, callCount: () => calls };
 };
 
@@ -81,32 +91,40 @@ const SPACE_B =
 
 const chunkedResponse = (source: Uint8Array, chunkSize = 16): Response => {
 	let offset = 0;
+
 	const body = new ReadableStream<Uint8Array>({
 		pull(controller) {
 			if (offset >= source.byteLength) {
 				controller.close();
+
 				return;
 			}
+
 			controller.enqueue(source.slice(offset, offset + chunkSize));
 			offset += chunkSize;
 		},
 	});
+
 	return new Response(body, { headers: { "content-length": String(source.byteLength) } });
 };
 
 const drain = async (stream: AsyncIterable<Uint8Array>): Promise<Uint8Array[]> => {
 	const chunks: Uint8Array[] = [];
+
 	for await (const chunk of stream) chunks.push(chunk);
+
 	return chunks;
 };
 
 const joined = (chunks: Uint8Array[]): Uint8Array => {
 	const out = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0));
 	let offset = 0;
+
 	for (const chunk of chunks) {
 		out.set(chunk, offset);
 		offset += chunk.byteLength;
 	}
+
 	return out;
 };
 
@@ -121,6 +139,7 @@ describe("BlobService", () => {
 
 	it("fetches a public blob and verifies its CID", async () => {
 		const { fetch } = fakeFetch(() => new Response(bytes));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -128,7 +147,9 @@ describe("BlobService", () => {
 		});
 
 		const result = await service.fetch({ did: DID, cid });
+
 		expect(result.status).toBe("ok");
+
 		if (result.status === "ok") {
 			expect(result.mimeType).toBe("image/png");
 			expect(result.bytes).toEqual(bytes);
@@ -141,14 +162,18 @@ describe("BlobService", () => {
 		const service = new BlobService({ spaceClient: client, hosts: staticHosts() });
 
 		const result = await service.fetch({ did: DID, cid, space: SPACE });
+
 		expect(result.status).toBe("ok");
 		expect(callCount()).toBe(1);
 	});
 
 	it("rejects bytes that do not match the requested CID", async () => {
 		const tampered = new Uint8Array(bytes);
+
 		tampered[0] = (tampered[0] ?? 0) ^ 0xff;
+
 		const { fetch } = fakeFetch(() => new Response(tampered));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -163,6 +188,7 @@ describe("BlobService", () => {
 
 	it("surfaces a 404 upstream as BlobNotFoundError", async () => {
 		const { fetch } = fakeFetch(() => new Response(null, { status: 404 }));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -176,6 +202,7 @@ describe("BlobService", () => {
 		const { fetch } = fakeFetch(() =>
 			Response.json({ error: "BlobNotFound", message: "Blob not found" }, { status: 400 }),
 		);
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -189,6 +216,7 @@ describe("BlobService", () => {
 		const { fetch } = fakeFetch(() =>
 			Response.json({ error: "InvalidRequest", message: "bad cid" }, { status: 400 }),
 		);
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -200,6 +228,7 @@ describe("BlobService", () => {
 
 	it("surfaces an upstream 500 as BlobUpstreamError", async () => {
 		const { fetch } = fakeFetch(() => new Response(null, { status: 500 }));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -215,6 +244,7 @@ describe("BlobService", () => {
 				throw new XrpcError(404, "BlobNotFound", "no such blob", "com.atproto.space.getBlob");
 			},
 		};
+
 		const service = new BlobService({
 			spaceClient: client as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -228,6 +258,7 @@ describe("BlobService", () => {
 	it("caches the original blob so a second fetch does not hit the network again", async () => {
 		const { fetch, callCount } = fakeFetch(() => new Response(bytes));
 		const cache = new BlobCache();
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -243,6 +274,7 @@ describe("BlobService", () => {
 
 	it("renders a variant from the cached original without a second upstream fetch", async () => {
 		const { fetch, callCount } = fakeFetch(() => new Response(bytes));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -255,6 +287,7 @@ describe("BlobService", () => {
 		expect(callCount()).toBe(1);
 		expect(full.status).toBe("ok");
 		expect(thumb.status).toBe("ok");
+
 		if (full.status === "ok" && thumb.status === "ok") {
 			expect(thumb.mimeType).toBe("image/webp");
 			expect(thumb.bytes).not.toEqual(full.bytes);
@@ -263,6 +296,7 @@ describe("BlobService", () => {
 
 	it("applies a range to the resolved bytes", async () => {
 		const { fetch } = fakeFetch(() => new Response(bytes));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -270,7 +304,9 @@ describe("BlobService", () => {
 		});
 
 		const result = await service.fetch({ did: DID, cid, range: "bytes=0-9" });
+
 		expect(result.status).toBe("ok");
+
 		if (result.status === "ok") {
 			expect(result.range).toEqual({ start: 0, end: 9 });
 			expect(result.bytes).toEqual(bytes.subarray(0, 10));
@@ -279,6 +315,7 @@ describe("BlobService", () => {
 
 	it("reports an unsatisfiable range instead of throwing", async () => {
 		const { fetch } = fakeFetch(() => new Response(bytes));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -290,11 +327,13 @@ describe("BlobService", () => {
 			cid,
 			range: `bytes=${bytes.byteLength + 100}-`,
 		});
+
 		expect(result).toEqual({ status: "rangeNotSatisfiable", totalSize: bytes.byteLength });
 	});
 
 	it("streams a full blob above the cache entry cap without caching it", async () => {
 		const { fetch, callCount } = fakeFetch(() => chunkedResponse(bytes));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -303,22 +342,30 @@ describe("BlobService", () => {
 		});
 
 		const result = await service.fetch({ did: DID, cid });
+
 		expect(result.status).toBe("stream");
+
 		if (result.status !== "stream") return;
+
 		expect(result.mimeType).toBe("image/png");
 		expect(result.length).toBe(bytes.byteLength);
 		expect(joined(await drain(result.stream))).toEqual(bytes);
 
 		const again = await service.fetch({ did: DID, cid });
+
 		if (again.status === "stream") await drain(again.stream);
+
 		expect(callCount()).toBe(2);
 	});
 
 	it("aborts a streamed blob whose bytes do not match the CID before the last chunk", async () => {
 		const tampered = new Uint8Array(bytes);
 		const last = tampered.byteLength - 1;
+
 		tampered[last] = (tampered[last] ?? 0) ^ 0xff;
+
 		const { fetch } = fakeFetch(() => chunkedResponse(tampered));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -327,20 +374,25 @@ describe("BlobService", () => {
 		});
 
 		const result = await service.fetch({ did: DID, cid });
+
 		expect(result.status).toBe("stream");
+
 		if (result.status !== "stream") return;
 
 		const received: Uint8Array[] = [];
+
 		await expect(
 			(async () => {
 				for await (const chunk of result.stream) received.push(chunk);
 			})(),
 		).rejects.toMatchObject({ name: "BlobRejectedError", reason: "cidMismatch" });
+
 		expect(joined(received).byteLength).toBeLessThan(tampered.byteLength);
 	});
 
 	it("serves a range from a streamed blob", async () => {
 		const { fetch } = fakeFetch(() => chunkedResponse(bytes));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -349,8 +401,11 @@ describe("BlobService", () => {
 		});
 
 		const result = await service.fetch({ did: DID, cid, range: "bytes=5-40" });
+
 		expect(result.status).toBe("stream");
+
 		if (result.status !== "stream") return;
+
 		expect(result.range).toEqual({ start: 5, end: 40 });
 		expect(result.length).toBe(36);
 		expect(result.totalSize).toBe(bytes.byteLength);
@@ -359,6 +414,7 @@ describe("BlobService", () => {
 
 	it("reports an unsatisfiable range on a streamed blob", async () => {
 		const { fetch } = fakeFetch(() => chunkedResponse(bytes));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -367,11 +423,13 @@ describe("BlobService", () => {
 		});
 
 		const result = await service.fetch({ did: DID, cid, range: `bytes=${bytes.byteLength}-` });
+
 		expect(result).toEqual({ status: "rangeNotSatisfiable", totalSize: bytes.byteLength });
 	});
 
 	it("renders a variant from a blob above the cache entry cap", async () => {
 		const { fetch } = fakeFetch(() => chunkedResponse(bytes));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -380,11 +438,13 @@ describe("BlobService", () => {
 		});
 
 		const thumb = await service.fetch({ did: DID, cid, variant: "thumbnail" });
+
 		expect(thumb.status).toBe("ok");
 	});
 
 	it("rejects a blob whose declared size is above the limit", async () => {
 		const { fetch } = fakeFetch(() => chunkedResponse(bytes));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -399,22 +459,30 @@ describe("BlobService", () => {
 	});
 
 	it("coalesces concurrent fetches of one blob into one upstream request", async () => {
-		let release: () => void = () => undefined;
+		let release: () => void = () => {
+			return undefined;
+		};
+
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
 		});
+
 		const { client, callCount } = fakeSpaceClient(async () => {
 			await gate;
+
 			return new Response(bytes);
 		});
+
 		const service = new BlobService({ spaceClient: client, hosts: staticHosts() });
 
 		const first = service.fetch({ did: DID, cid, space: SPACE });
 		const second = service.fetch({ did: DID, cid, space: SPACE });
 		const thumb = service.fetch({ did: DID, cid, space: SPACE, variant: "thumbnail" });
+
 		release();
 
 		const results = await Promise.all([first, second, thumb]);
+
 		expect(results.map((result) => result.status)).toEqual(["ok", "ok", "ok"]);
 		expect(callCount()).toBe(1);
 	});
@@ -434,6 +502,7 @@ describe("BlobService", () => {
 		const html = new TextEncoder().encode("<!doctype html><html><body>hi</body></html>");
 		const htmlCid = (await cidForRawBytes(html)).toString();
 		const { fetch } = fakeFetch(() => new Response(html));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -441,6 +510,7 @@ describe("BlobService", () => {
 		});
 
 		const result = await service.fetch({ did: DID, cid: htmlCid });
+
 		expect(result).toMatchObject({ status: "ok", mimeType: "application/octet-stream" });
 
 		await expect(
@@ -452,6 +522,7 @@ describe("BlobService", () => {
 		const blob = new Uint8Array(200).fill(7);
 		const blobCid = (await cidForRawBytes(blob)).toString();
 		const { fetch } = fakeFetch(() => chunkedResponse(blob));
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -460,7 +531,9 @@ describe("BlobService", () => {
 		});
 
 		const result = await service.fetch({ did: DID, cid: blobCid });
+
 		expect(result).toMatchObject({ status: "stream", mimeType: "application/octet-stream" });
+
 		if (result.status === "stream") expect(joined(await drain(result.stream))).toEqual(blob);
 	});
 });
@@ -478,6 +551,7 @@ describe("BlobService variants", () => {
 				.png()
 				.toBuffer(),
 		);
+
 		cid = (await cidForRawBytes(bytes)).toString();
 		directory = await mkdtemp(join(tmpdir(), "colibri-variants-"));
 	});
@@ -488,21 +562,25 @@ describe("BlobService variants", () => {
 
 	it("serves a variant from disk after a restart without fetching the original", async () => {
 		const first = fakeSpaceClient(() => new Response(bytes));
+
 		const before = new BlobService({
 			spaceClient: first.client,
 			hosts: staticHosts(),
 			disk: new DiskVariantCache({ directory }),
 		});
+
 		const rendered = await before.fetch({ did: DID, cid, space: SPACE, variant: "timeline" });
 
 		await new Promise((resolve) => setTimeout(resolve, 50));
 
 		const second = fakeSpaceClient(() => new Response(bytes));
+
 		const after = new BlobService({
 			spaceClient: second.client,
 			hosts: staticHosts(),
 			disk: new DiskVariantCache({ directory }),
 		});
+
 		const served = await after.fetch({ did: DID, cid, space: SPACE, variant: "timeline" });
 
 		expect(second.callCount()).toBe(0);
@@ -518,6 +596,7 @@ describe("BlobService variants", () => {
 	it("renders each variant once for concurrent requests", async () => {
 		const { client, callCount } = fakeSpaceClient(() => new Response(bytes));
 		const service = new BlobService({ spaceClient: client, hosts: staticHosts() });
+
 		const results = await Promise.all(
 			Array.from({ length: 4 }, () =>
 				service.fetch({ did: DID, cid, space: SPACE, variant: "timeline" }),
@@ -544,16 +623,20 @@ describe("BlobService variants", () => {
 				return { image, cid: (await cidForRawBytes(image)).toString() };
 			}),
 		);
+
 		const byCid = new Map(others.map((other) => [other.cid, other.image]));
+
 		const client = {
 			getBlob: async (_space: string, _host: string, _did: string, blobCid: string) =>
 				new Response(byCid.get(blobCid)),
 		} as unknown as SpaceClient;
+
 		const service = new BlobService({
 			spaceClient: client,
 			hosts: staticHosts(),
 			renderConcurrency: 1,
 		});
+
 		const results = await Promise.all(
 			others.map((other) =>
 				service.fetch({ did: DID, cid: other.cid, space: SPACE, variant: "timeline" }),
@@ -576,6 +659,7 @@ describe("BlobService polyfill source", () => {
 
 	const heldSource = (stored: () => Uint8Array | null) => {
 		const opened: string[] = [];
+
 		const source: PolyfillBlobSource = {
 			open: async (did, blobCid) => {
 				opened.push(`${did} ${blobCid}`);
@@ -602,6 +686,7 @@ describe("BlobService polyfill source", () => {
 	it("serves a held blob from the bucket without asking the author's host", async () => {
 		const { client, callCount } = fakeSpaceClient(() => new Response(null, { status: 500 }));
 		const { source, opened } = heldSource(() => bytes);
+
 		const service = new BlobService({
 			spaceClient: client,
 			hosts: staticHosts(),
@@ -622,6 +707,7 @@ describe("BlobService polyfill source", () => {
 
 	it("applies a range and renders variants from a held blob", async () => {
 		const { source } = heldSource(() => bytes);
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -642,6 +728,7 @@ describe("BlobService polyfill source", () => {
 		tampered[0] = (tampered[0] ?? 0) ^ 0xff;
 
 		const { source } = heldSource(() => tampered);
+
 		const service = new BlobService({
 			spaceClient: {} as unknown as SpaceClient,
 			hosts: staticHosts(),
@@ -657,6 +744,7 @@ describe("BlobService polyfill source", () => {
 	it("falls back to the author's host when the bucket holds nothing", async () => {
 		const { client, callCount } = fakeSpaceClient(() => new Response(bytes));
 		const { source } = heldSource(() => null);
+
 		const service = new BlobService({
 			spaceClient: client,
 			hosts: staticHosts(),
@@ -673,6 +761,7 @@ describe("BlobService polyfill source", () => {
 		const { client, callCount } = fakeSpaceClient(() => new Response(bytes));
 		const { source } = heldSource(() => null);
 		const asked: string[] = [];
+
 		const service = new BlobService({
 			spaceClient: client,
 			hosts: staticHosts(),
@@ -689,6 +778,7 @@ describe("BlobService polyfill source", () => {
 		await expect(service.fetch({ did: DID, cid, space: SPACE })).rejects.toBeInstanceOf(
 			BlobNotFoundError,
 		);
+
 		expect(asked).toEqual([`${DID} ${SPACE}`]);
 		expect(callCount()).toBe(0);
 	});
@@ -735,6 +825,7 @@ describe("BlobService disk originals", () => {
 
 	const files = async (): Promise<string[]> => {
 		const prefixes = await readdir(directory).catch(() => []);
+
 		const nested = await Promise.all(
 			prefixes.map((prefix) => readdir(join(directory, prefix)).catch(() => [])),
 		);
@@ -757,13 +848,16 @@ describe("BlobService disk originals", () => {
 		const cold = await first.blobs.fetch({ did: DID, cid, space: SPACE });
 
 		expect(cold.status).toBe("stream");
+
 		if (cold.status !== "stream") return;
+
 		expect(joined(await drain(cold.stream))).toEqual(bytes);
 		expect(first.originals.stats.files).toBe(1);
 
 		const ranged = await first.blobs.fetch({ did: DID, cid, space: SPACE, range: "bytes=5-40" });
 
 		expect(first.callCount()).toBe(1);
+
 		expect(ranged).toMatchObject({
 			status: "stream",
 			mimeType: "image/png",
@@ -771,6 +865,7 @@ describe("BlobService disk originals", () => {
 			length: 36,
 			range: { start: 5, end: 40 },
 		});
+
 		if (ranged.status === "stream") {
 			expect(joined(await drain(ranged.stream))).toEqual(bytes.subarray(5, 41));
 		}
@@ -779,6 +874,7 @@ describe("BlobService disk originals", () => {
 		const warm = await restarted.blobs.fetch({ did: DID, cid, space: SPACE });
 
 		expect(restarted.callCount()).toBe(0);
+
 		if (warm.status === "stream") expect(joined(await drain(warm.stream))).toEqual(bytes);
 
 		const unsatisfiable = await restarted.blobs.fetch({
@@ -800,6 +896,7 @@ describe("BlobService disk originals", () => {
 		const other = await upstream.blobs.fetch({ did: DID, cid, space: SPACE_B });
 
 		if (other.status === "stream") await drain(other.stream);
+
 		expect(upstream.callCount()).toBe(2);
 	});
 
@@ -813,6 +910,7 @@ describe("BlobService disk originals", () => {
 		const result = await upstream.blobs.fetch({ did: DID, cid, space: SPACE });
 
 		expect(result.status).toBe("stream");
+
 		if (result.status !== "stream") return;
 
 		const received: Uint8Array[] = [];
@@ -822,6 +920,7 @@ describe("BlobService disk originals", () => {
 				for await (const chunk of result.stream) received.push(chunk);
 			})(),
 		).rejects.toMatchObject({ name: "BlobRejectedError", reason: "cidMismatch" });
+
 		expect(joined(received).byteLength).toBeLessThan(tampered.byteLength);
 
 		await vi.waitFor(() => expect(upstream.originals.stats.filling).toBe(0));
@@ -830,15 +929,20 @@ describe("BlobService disk originals", () => {
 	});
 
 	it("shares one fill between concurrent cold requests", async () => {
-		let release: () => void = () => undefined;
+		let release: () => void = () => {
+			return undefined;
+		};
+
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
 		});
+
 		const upstream = service(async () => {
 			await gate;
 
 			return chunkedResponse(bytes);
 		});
+
 		const pending = [
 			upstream.blobs.fetch({ did: DID, cid, space: SPACE }),
 			upstream.blobs.fetch({ did: DID, cid, space: SPACE, range: "bytes=10-19" }),
@@ -850,10 +954,13 @@ describe("BlobService disk originals", () => {
 		const [full, ranged, again] = await Promise.all(pending);
 
 		expect(upstream.callCount()).toBe(1);
+
 		if (full?.status === "stream") expect(joined(await drain(full.stream))).toEqual(bytes);
+
 		if (ranged?.status === "stream") {
 			expect(joined(await drain(ranged.stream))).toEqual(bytes.subarray(10, 20));
 		}
+
 		if (again?.status === "stream") expect(joined(await drain(again.stream))).toEqual(bytes);
 	});
 
@@ -862,6 +969,7 @@ describe("BlobService disk originals", () => {
 		const result = await upstream.blobs.fetch({ did: DID, cid, space: SPACE });
 
 		expect(result.status).toBe("stream");
+
 		if (result.status !== "stream") return;
 
 		const iterator = result.stream[Symbol.asyncIterator]();
@@ -873,6 +981,7 @@ describe("BlobService disk originals", () => {
 		const seek = await upstream.blobs.fetch({ did: DID, cid, space: SPACE, range: "bytes=50-" });
 
 		expect(upstream.callCount()).toBe(1);
+
 		if (seek.status === "stream") {
 			expect(joined(await drain(seek.stream))).toEqual(bytes.subarray(50));
 		}
@@ -884,6 +993,7 @@ describe("BlobService disk originals", () => {
 
 			return new Response(response.body);
 		});
+
 		const result = await upstream.blobs.fetch({
 			did: DID,
 			cid,
@@ -897,6 +1007,7 @@ describe("BlobService disk originals", () => {
 			length: 10,
 			range: { start: 0, end: 9 },
 		});
+
 		if (result.status === "stream") {
 			expect(joined(await drain(result.stream))).toEqual(bytes.subarray(0, 10));
 		}

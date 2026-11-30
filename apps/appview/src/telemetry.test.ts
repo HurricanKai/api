@@ -44,15 +44,18 @@ describe("telemetry", () => {
 		const telemetry = createTelemetry(options);
 
 		expect(await telemetry.tick()).toBe("waiting");
+
 		expect(options.log.warn).toHaveBeenCalledWith(
 			expect.objectContaining({ notice: expect.stringContaining("COLIBRI_TELEMETRY_DISABLED") }),
 			"telemetry.notice",
 		);
+
 		expect(await telemetry.tick()).toBe("waiting");
 
 		clock = new Date(clock.getTime() + NOTICE_GRACE_MS);
 
 		expect(await telemetry.tick()).toBe("sent");
+
 		expect(sent[0]).toMatchObject({
 			version: "2.40.0",
 			flavor: "spaces",
@@ -63,6 +66,7 @@ describe("telemetry", () => {
 			users30d: "0",
 			voiceMinutes1d: "0",
 		});
+
 		expect(sent[0]?.database).toMatch(/^(sqlite|postgres) \d+$/);
 
 		clock = new Date(clock.getTime() + 60 * 60_000);
@@ -114,6 +118,7 @@ describe("telemetry", () => {
 				updatedAt: clock.toISOString(),
 			})),
 		);
+
 		await telemetry.sampleVoice();
 		await telemetry.tick();
 		clock = new Date(clock.getTime() + NOTICE_GRACE_MS);

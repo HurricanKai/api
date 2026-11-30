@@ -25,46 +25,55 @@ const COMMUNITY = "did:plc:community";
 const ACTOR = "did:plc:actor";
 const OTHER = "did:plc:other";
 
-const role = (overrides: Partial<RoleState> = {}): RoleState => ({
-	rkey: "3lkrole",
-	name: "Role",
-	permissions: [],
-	position: 1,
-	hoisted: false,
-	mentionable: false,
-	protected: false,
-	isDefault: false,
-	channelOverrides: [],
-	...overrides,
-});
+const role = (overrides: Partial<RoleState> = {}): RoleState => {
+	return {
+		rkey: "3lkrole",
+		name: "Role",
+		permissions: [],
+		position: 1,
+		hoisted: false,
+		mentionable: false,
+		protected: false,
+		isDefault: false,
+		channelOverrides: [],
+		...overrides,
+	};
+};
 
-const authz = (overrides: Partial<ActorAuthz> = {}): ActorAuthz => ({
-	actor: ACTOR,
-	community: COMMUNITY,
-	isOwner: false,
-	isBanned: false,
-	member: { did: ACTOR, roles: [], joinedAt: "2026-01-01T00:00:00.000Z", nickname: null },
-	roles: [],
-	baseline: BASELINE_PERMISSIONS,
-	...overrides,
-});
+const authz = (overrides: Partial<ActorAuthz> = {}): ActorAuthz => {
+	return {
+		actor: ACTOR,
+		community: COMMUNITY,
+		isOwner: false,
+		isBanned: false,
+		member: { did: ACTOR, roles: [], joinedAt: "2026-01-01T00:00:00.000Z", nickname: null },
+		roles: [],
+		baseline: BASELINE_PERMISSIONS,
+		...overrides,
+	};
+};
 
-const stranger = () => authz({ member: null });
+const stranger = () => {
+	return authz({ member: null });
+};
 
-const channel = (overrides: Partial<ChannelState> = {}): ChannelState => ({
-	space: "at://did:plc:community/space/social.colibri.beta.channel.text/3lkchan",
-	skey: "3lkchan",
-	ownerOnly: false,
-	allowedRoles: [],
-	allowedMembers: [],
-	visibleToRoles: [],
-	visibleToMembers: [],
-	...overrides,
-});
+const channel = (overrides: Partial<ChannelState> = {}): ChannelState => {
+	return {
+		space: "at://did:plc:community/space/social.colibri.beta.channel.text/3lkchan",
+		skey: "3lkchan",
+		ownerOnly: false,
+		allowedRoles: [],
+		allowedMembers: [],
+		visibleToRoles: [],
+		visibleToMembers: [],
+		...overrides,
+	};
+};
 
 describe("permissions", () => {
 	it("grants the community itself everything", () => {
 		const owner = authz({ isOwner: true });
+
 		expect(has(owner, "community.delete")).toBe(true);
 		expect(effectivePermissions(owner)).toContain("role.manage");
 	});
@@ -87,6 +96,7 @@ describe("permissions", () => {
 				role({ channelOverrides: [{ channel: "3lkchan", allow: ["label.apply"], deny: [] }] }),
 			],
 		});
+
 		expect(has(scoped, "label.apply")).toBe(false);
 		expect(has(scoped, "label.apply", channel())).toBe(true);
 	});
@@ -100,6 +110,7 @@ describe("permissions", () => {
 				}),
 			],
 		});
+
 		expect(has(scoped, "label.apply")).toBe(true);
 		expect(has(scoped, "label.apply", channel())).toBe(false);
 	});
@@ -117,6 +128,7 @@ describe("permissions", () => {
 				}),
 			],
 		});
+
 		expect(has(conflicted, "label.apply", channel())).toBe(false);
 	});
 
@@ -129,11 +141,13 @@ describe("permissions", () => {
 				}),
 			],
 		});
+
 		expect(has(scoped, "label.apply", channel())).toBe(true);
 	});
 
 	it("grants everything to a holder of the protected role, whatever it lists", () => {
 		const owner = authz({ roles: [role({ protected: true, permissions: [] })] });
+
 		expect(has(owner, "community.delete")).toBe(true);
 		expect(has(owner, "thread.create")).toBe(true);
 		expect(effectivePermissions(owner)).toEqual(expect.arrayContaining(["thread.create"]));
@@ -141,6 +155,7 @@ describe("permissions", () => {
 
 	it("grants nothing to a banned actor, whatever roles they still hold", () => {
 		const banned = authz({ isBanned: true, roles: [role({ permissions: ["community.manage"] })] });
+
 		expect(has(banned, "community.manage")).toBe(false);
 	});
 });
@@ -153,6 +168,7 @@ describe("hierarchy", () => {
 
 	it("puts the community above every role", () => {
 		expect(highestPosition(authz({ isOwner: true }))).toBe(Number.POSITIVE_INFINITY);
+
 		expect(outranks(authz({ isOwner: true }), authz({ roles: [role({ position: 9999 })] }))).toBe(
 			true,
 		);
@@ -168,6 +184,7 @@ describe("hierarchy", () => {
 		const high = authz({ roles: [role({ position: 5 })] });
 		const same = authz({ actor: OTHER, roles: [role({ rkey: "b", position: 5 })] });
 		const low = authz({ actor: OTHER, roles: [role({ rkey: "c", position: 4 })] });
+
 		expect(outranks(high, same)).toBe(false);
 		expect(outranks(high, low)).toBe(true);
 	});
@@ -191,12 +208,14 @@ describe("channel visibility", () => {
 
 	it("keeps a read-only announcement channel readable by everyone", () => {
 		const announcements = channel({ allowedRoles: ["3lkadmin"] });
+
 		expect(canRead(authz(), announcements)).toBe(true);
 		expect(canPost(authz(), announcements)).toBe(false);
 	});
 
 	it("hides a private channel from members outside its lists", () => {
 		const private_ = channel({ visibleToRoles: ["3lksecret"] });
+
 		expect(canRead(authz(), private_)).toBe(false);
 		expect(canRead(authz({ roles: [role({ rkey: "3lksecret" })] }), private_)).toBe(true);
 	});
@@ -207,6 +226,7 @@ describe("channel visibility", () => {
 
 	it("admits an admin to every channel", () => {
 		const admin = authz({ roles: [role({ protected: true })] });
+
 		expect(canRead(admin, channel({ visibleToRoles: ["3lksecret"] }))).toBe(true);
 	});
 
@@ -226,6 +246,7 @@ describe("posting", () => {
 
 	it("locks an owner-only channel to admins", () => {
 		expect(canPost(authz(), channel({ ownerOnly: true }))).toBe(false);
+
 		expect(
 			canPost(authz({ roles: [role({ protected: true })] }), channel({ ownerOnly: true })),
 		).toBe(true);
@@ -233,12 +254,14 @@ describe("posting", () => {
 
 	it("honours an allow-list by role and by member", () => {
 		expect(canPost(authz(), channel({ allowedRoles: ["3lkspeaker"] }))).toBe(false);
+
 		expect(
 			canPost(
 				authz({ roles: [role({ rkey: "3lkspeaker" })] }),
 				channel({ allowedRoles: ["3lkspeaker"] }),
 			),
 		).toBe(true);
+
 		expect(canPost(authz(), channel({ allowedMembers: [ACTOR] }))).toBe(true);
 	});
 
@@ -259,8 +282,8 @@ describe("space access decisions", () => {
 			thread: ThreadState | null;
 			access: SpaceAccess;
 		}> = {},
-	) =>
-		decideSpaceAccess({
+	) => {
+		return decideSpaceAccess({
 			spaceType,
 			authz: state,
 			visibility: { profileIsPublic: options.profileIsPublic ?? true },
@@ -268,18 +291,21 @@ describe("space access decisions", () => {
 			thread: options.thread ?? null,
 			access: options.access,
 		});
+	};
 
-	const thread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
-		space: "at://did:plc:community/space/social.colibri.beta.channel.thread/3lkthread",
-		skey: "3lkthread",
-		channel: "at://did:plc:community/space/social.colibri.beta.channel.text/3lkchan",
-		createdBy: ACTOR,
-		visibleToRoles: [],
-		visibleToMembers: [],
-		closedAt: null,
-		locked: false,
-		...overrides,
-	});
+	const thread = (overrides: Partial<ThreadState> = {}): ThreadState => {
+		return {
+			space: "at://did:plc:community/space/social.colibri.beta.channel.thread/3lkthread",
+			skey: "3lkthread",
+			channel: "at://did:plc:community/space/social.colibri.beta.channel.text/3lkchan",
+			createdBy: ACTOR,
+			visibleToRoles: [],
+			visibleToMembers: [],
+			closedAt: null,
+			locked: false,
+			...overrides,
+		};
+	};
 
 	it("lets a member read a thread beside a channel they can read", () => {
 		expect(
@@ -317,22 +343,27 @@ describe("space access decisions", () => {
 
 	it("refuses writes to a thread whose channel is read-only for the member", () => {
 		const readOnly = { channel: channel({ ownerOnly: true }), thread: thread() };
+
 		expect(
 			decide(SPACE_TYPES.channelThread, authz(), { ...readOnly, access: "write" }).authorized,
 		).toBe(false);
+
 		expect(decide(SPACE_TYPES.channelThread, authz(), readOnly).authorized).toBe(true);
 	});
 
 	it("refuses writes to a locked thread for members who don't manage threads", () => {
 		const locked = { channel: channel(), thread: thread({ locked: true }) };
+
 		expect(
 			decide(SPACE_TYPES.channelThread, authz(), { ...locked, access: "write" }).authorized,
 		).toBe(false);
+
 		expect(decide(SPACE_TYPES.channelThread, authz(), locked).authorized).toBe(true);
 	});
 
 	it("lets thread managers write to a locked thread", () => {
 		const moderator = authz({ roles: [role({ permissions: ["thread.manage"] })] });
+
 		expect(
 			decide(SPACE_TYPES.channelThread, moderator, {
 				channel: channel(),
@@ -366,6 +397,7 @@ describe("space access decisions", () => {
 		expect(
 			decide(SPACE_TYPES.communityProfile, stranger(), { profileIsPublic: false }).authorized,
 		).toBe(false);
+
 		expect(
 			decide(SPACE_TYPES.communityProfile, authz(), { profileIsPublic: false }).authorized,
 		).toBe(true);
@@ -380,6 +412,7 @@ describe("space access decisions", () => {
 
 	it("restricts the moderation log to holders of moderation.viewLog", () => {
 		expect(decide(SPACE_TYPES.communityModeration, authz()).authorized).toBe(false);
+
 		expect(
 			decide(
 				SPACE_TYPES.communityModeration,
@@ -394,6 +427,7 @@ describe("space access decisions", () => {
 
 	it("follows channel visibility for a channel space", () => {
 		expect(decide(SPACE_TYPES.channelText, authz(), { channel: channel() }).authorized).toBe(true);
+
 		expect(
 			decide(SPACE_TYPES.channelText, authz(), {
 				channel: channel({ visibleToRoles: ["3lksecret"] }),
@@ -404,6 +438,7 @@ describe("space access decisions", () => {
 	it("requires voice.chat to read a voice channel's chat", () => {
 		const voice = channel({ skey: "3lkvoice" });
 		const chatting = authz({ roles: [role({ permissions: ["voice.chat"] })] });
+
 		const denied = authz({
 			roles: [
 				role({
@@ -428,12 +463,14 @@ describe("space access decisions", () => {
 
 	it("always admits the community itself", () => {
 		const owner = authz({ isOwner: true });
+
 		expect(decide(SPACE_TYPES.communityModeration, owner).authorized).toBe(true);
 		expect(decide(SPACE_TYPES.channelText, owner, { channel: null }).authorized).toBe(true);
 	});
 
 	it("refuses a banned member every space", () => {
 		const banned = authz({ isBanned: true });
+
 		for (const type of Object.values(SPACE_TYPES)) {
 			expect(decide(type, banned, { channel: channel() }).authorized).toBe(false);
 		}
@@ -451,8 +488,8 @@ describe("write access decisions", () => {
 		spaceType: string,
 		state: ActorAuthz,
 		options: Partial<{ channel: ChannelState | null; thread: ThreadState | null }> = {},
-	) =>
-		decideSpaceAccess({
+	) => {
+		return decideSpaceAccess({
 			spaceType,
 			authz: state,
 			visibility: { profileIsPublic: true },
@@ -460,18 +497,21 @@ describe("write access decisions", () => {
 			thread: options.thread ?? null,
 			access: "write",
 		});
+	};
 
-	const thread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
-		space: "at://did:plc:community/space/social.colibri.beta.channel.thread/3lkthread",
-		skey: "3lkthread",
-		channel: "at://did:plc:community/space/social.colibri.beta.channel.text/3lkchan",
-		createdBy: ACTOR,
-		visibleToRoles: [],
-		visibleToMembers: [],
-		closedAt: null,
-		locked: false,
-		...overrides,
-	});
+	const thread = (overrides: Partial<ThreadState> = {}): ThreadState => {
+		return {
+			space: "at://did:plc:community/space/social.colibri.beta.channel.thread/3lkthread",
+			skey: "3lkthread",
+			channel: "at://did:plc:community/space/social.colibri.beta.channel.text/3lkchan",
+			createdBy: ACTOR,
+			visibleToRoles: [],
+			visibleToMembers: [],
+			closedAt: null,
+			locked: false,
+			...overrides,
+		};
+	};
 
 	it("leaves the community's own spaces to the community", () => {
 		for (const type of [
@@ -483,6 +523,7 @@ describe("write access decisions", () => {
 			expect(
 				decide(type, authz({ roles: [role({ permissions: ["community.manage"] })] })).authorized,
 			).toBe(false);
+
 			expect(decide(type, authz({ isOwner: true })).authorized).toBe(true);
 		}
 	});
@@ -498,6 +539,7 @@ describe("write access decisions", () => {
 
 		expect(decide(SPACE_TYPES.channelVoice, chatting, { channel: voice }).authorized).toBe(true);
 		expect(decide(SPACE_TYPES.channelVoice, authz(), { channel: voice }).authorized).toBe(false);
+
 		expect(decide(SPACE_TYPES.channelVoice, chatting, { channel: readOnly }).authorized).toBe(
 			false,
 		);
@@ -509,10 +551,11 @@ describe("write access decisions", () => {
 			voice: true,
 			overrides: [{ role: "3lkrole", allow: [], deny: ["message.send"] }],
 		});
+
 		const chatting = authz({ roles: [role({ permissions: ["voice.chat"] })] });
 
-		const decideAs = (access: SpaceAccess, collection?: string) =>
-			decideSpaceAccess({
+		const decideAs = (access: SpaceAccess, collection?: string) => {
+			return decideSpaceAccess({
 				spaceType: SPACE_TYPES.channelVoice,
 				authz: chatting,
 				visibility: { profileIsPublic: true },
@@ -521,6 +564,7 @@ describe("write access decisions", () => {
 				access,
 				collection,
 			}).authorized;
+		};
 
 		expect(decideAs("write", COLLECTIONS.message)).toBe(false);
 		expect(decideAs("read")).toBe(true);
@@ -533,6 +577,7 @@ describe("write access decisions", () => {
 			voice: true,
 			overrides: [{ role: "3lkrole", allow: [], deny: ["voice.connect"] }],
 		});
+
 		const chatting = authz({ roles: [role({ permissions: ["voice.chat"] })] });
 
 		expect(decide(SPACE_TYPES.channelVoice, chatting, { channel: listening }).authorized).toBe(
@@ -553,6 +598,7 @@ describe("write access decisions", () => {
 				channel: channel({ allowedRoles: ["3lkspeaker"] }),
 			}).authorized,
 		).toBe(false);
+
 		expect(
 			decide(SPACE_TYPES.channelText, authz({ roles: [role({ rkey: "3lkspeaker" })] }), {
 				channel: channel({ allowedRoles: ["3lkspeaker"] }),
@@ -600,8 +646,8 @@ describe("reaction write decisions", () => {
 			thread: ThreadState | null;
 			collection: string;
 		}> = {},
-	) =>
-		decideSpaceAccess({
+	) => {
+		return decideSpaceAccess({
 			spaceType,
 			authz: state,
 			visibility: { profileIsPublic: true },
@@ -610,29 +656,37 @@ describe("reaction write decisions", () => {
 			access: "write",
 			collection: options.collection ?? COLLECTIONS.reaction,
 		});
+	};
 
-	const thread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
-		space: "at://did:plc:community/space/social.colibri.beta.channel.thread/3lkthread",
-		skey: "3lkthread",
-		channel: "at://did:plc:community/space/social.colibri.beta.channel.text/3lkchan",
-		createdBy: ACTOR,
-		visibleToRoles: [],
-		visibleToMembers: [],
-		closedAt: null,
-		locked: false,
-		...overrides,
-	});
+	const thread = (overrides: Partial<ThreadState> = {}): ThreadState => {
+		return {
+			space: "at://did:plc:community/space/social.colibri.beta.channel.thread/3lkthread",
+			skey: "3lkthread",
+			channel: "at://did:plc:community/space/social.colibri.beta.channel.text/3lkchan",
+			createdBy: ACTOR,
+			visibleToRoles: [],
+			visibleToMembers: [],
+			closedAt: null,
+			locked: false,
+			...overrides,
+		};
+	};
 
 	const readOnly = channel({
 		overrides: [{ role: "3lkmembers", allow: [], deny: ["message.send"] }],
 	});
+
 	const reactionsOff = channel({
 		overrides: [{ role: "3lkmembers", allow: [], deny: ["message.react"] }],
 	});
-	const regular = () => authz({ roles: [role({ rkey: "3lkmembers", isDefault: true })] });
+
+	const regular = () => {
+		return authz({ roles: [role({ rkey: "3lkmembers", isDefault: true })] });
+	};
 
 	it("lets a react-only member react but not post", () => {
 		expect(decide(SPACE_TYPES.channelText, regular(), { channel: readOnly }).authorized).toBe(true);
+
 		expect(
 			decide(SPACE_TYPES.channelText, regular(), {
 				channel: readOnly,
@@ -645,6 +699,7 @@ describe("reaction write decisions", () => {
 		expect(decide(SPACE_TYPES.channelText, regular(), { channel: reactionsOff }).authorized).toBe(
 			false,
 		);
+
 		expect(
 			decide(SPACE_TYPES.channelText, regular(), {
 				channel: reactionsOff,
@@ -659,10 +714,12 @@ describe("reaction write decisions", () => {
 			voice: true,
 			overrides: [{ role: "3lkrole", allow: [], deny: ["voice.connect"] }],
 		});
+
 		const chatting = authz({ roles: [role({ permissions: ["voice.chat"] })] });
 
 		expect(decide(SPACE_TYPES.channelVoice, chatting, { channel: voice }).authorized).toBe(true);
 		expect(decide(SPACE_TYPES.channelVoice, authz(), { channel: voice }).authorized).toBe(false);
+
 		expect(
 			decide(SPACE_TYPES.channelVoice, chatting, {
 				channel: voice,
@@ -676,12 +733,14 @@ describe("reaction write decisions", () => {
 			decide(SPACE_TYPES.channelThread, regular(), { channel: readOnly, thread: thread() })
 				.authorized,
 		).toBe(true);
+
 		expect(
 			decide(SPACE_TYPES.channelThread, regular(), {
 				channel: readOnly,
 				thread: thread({ locked: true }),
 			}).authorized,
 		).toBe(false);
+
 		expect(
 			decide(SPACE_TYPES.channelThread, regular(), { channel: reactionsOff, thread: thread() })
 				.authorized,
@@ -690,19 +749,23 @@ describe("reaction write decisions", () => {
 });
 
 describe("thread opener rights", () => {
-	const thread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
-		space: "at://did:plc:community/space/social.colibri.beta.channel.thread/3lkthread",
-		skey: "3lkthread",
-		channel: "at://did:plc:community/space/social.colibri.beta.channel.text/3lkchan",
-		createdBy: ACTOR,
-		visibleToRoles: [],
-		visibleToMembers: [],
-		closedAt: null,
-		locked: false,
-		...overrides,
-	});
-	const moderator = () =>
-		authz({ actor: OTHER, roles: [role({ permissions: ["thread.manage"] })] });
+	const thread = (overrides: Partial<ThreadState> = {}): ThreadState => {
+		return {
+			space: "at://did:plc:community/space/social.colibri.beta.channel.thread/3lkthread",
+			skey: "3lkthread",
+			channel: "at://did:plc:community/space/social.colibri.beta.channel.text/3lkchan",
+			createdBy: ACTOR,
+			visibleToRoles: [],
+			visibleToMembers: [],
+			closedAt: null,
+			locked: false,
+			...overrides,
+		};
+	};
+
+	const moderator = () => {
+		return authz({ actor: OTHER, roles: [role({ permissions: ["thread.manage"] })] });
+	};
 
 	it("lets the opener rename, close and delete their thread", () => {
 		expect(canRenameThread(authz(), channel(), thread())).toBe(true);
@@ -713,6 +776,7 @@ describe("thread opener rights", () => {
 
 	it("gives nothing to a member who didn't open the thread", () => {
 		const other = authz({ actor: OTHER });
+
 		expect(canRenameThread(other, channel(), thread())).toBe(false);
 		expect(canCloseThread(other, channel(), thread())).toBe(false);
 		expect(canDeleteThread(other, channel(), thread())).toBe(false);
@@ -721,6 +785,7 @@ describe("thread opener rights", () => {
 	it("drops opener rights once the opener leaves, is banned or loses access", () => {
 		expect(canDeleteThread(authz({ member: null }), channel(), thread())).toBe(false);
 		expect(canDeleteThread(authz({ isBanned: true }), channel(), thread())).toBe(false);
+
 		expect(canDeleteThread(authz(), channel({ visibleToRoles: ["3lkinsiders"] }), thread())).toBe(
 			false,
 		);
@@ -728,6 +793,7 @@ describe("thread opener rights", () => {
 
 	it("stops the opener closing or reopening a locked thread", () => {
 		const locked = thread({ locked: true });
+
 		expect(canCloseThread(authz(), channel(), locked)).toBe(false);
 		expect(canRenameThread(authz(), channel(), locked)).toBe(true);
 		expect(canDeleteThread(authz(), channel(), locked)).toBe(true);
@@ -735,6 +801,7 @@ describe("thread opener rights", () => {
 
 	it("lets thread managers do everything on any thread", () => {
 		const locked = thread({ locked: true });
+
 		expect(canRenameThread(moderator(), channel(), locked)).toBe(true);
 		expect(canCloseThread(moderator(), channel(), locked)).toBe(true);
 		expect(canDeleteThread(moderator(), channel(), locked)).toBe(true);

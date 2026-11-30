@@ -14,6 +14,7 @@ afterEach(async () => {
 function newMockAgent(): MockAgent {
 	agent = new MockAgent();
 	agent.disableNetConnect();
+
 	return agent;
 }
 
@@ -25,6 +26,7 @@ describe("createGifsClient", () => {
 
 	it("normalizes a paginated search response into gifView items and a next cursor", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("https://api.klipy.com")
 			.intercept({
@@ -55,9 +57,11 @@ describe("createGifsClient", () => {
 			});
 
 		const client = createGifsClient({ apiKey: "secret", dispatcher: mockAgent, pageCache: null });
+
 		if (!client) throw new Error("client should be configured");
 
 		const page = await client.searchGifs("cats");
+
 		expect(page.gifs).toEqual([
 			{
 				id: "happy-dance-abc",
@@ -68,11 +72,13 @@ describe("createGifsClient", () => {
 				title: "happy dance",
 			},
 		]);
+
 		expect(page.cursor).toBe("2");
 	});
 
 	it("drops items that have neither width nor height, which the lexicon requires", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("https://api.klipy.com")
 			.intercept({
@@ -88,15 +94,18 @@ describe("createGifsClient", () => {
 			});
 
 		const client = createGifsClient({ apiKey: "secret", dispatcher: mockAgent, pageCache: null });
+
 		if (!client) throw new Error("client should be configured");
 
 		const page = await client.trendingGifs();
+
 		expect(page.gifs).toEqual([]);
 		expect(page.cursor).toBeUndefined();
 	});
 
 	it("looks up a single gif by its slug through the items endpoint", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("https://api.klipy.com")
 			.intercept({
@@ -122,6 +131,7 @@ describe("createGifsClient", () => {
 			});
 
 		const client = createGifsClient({ apiKey: "secret", dispatcher: mockAgent });
+
 		if (!client) throw new Error("client should be configured");
 
 		expect(await client.gifBySlug("cat-the-voices-2")).toEqual({
@@ -136,6 +146,7 @@ describe("createGifsClient", () => {
 
 	it("returns undefined when klipy knows no gif with the slug", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("https://api.klipy.com")
 			.intercept({
@@ -146,6 +157,7 @@ describe("createGifsClient", () => {
 			.reply(200, { result: true, data: { data: [] } });
 
 		const client = createGifsClient({ apiKey: "secret", dispatcher: mockAgent });
+
 		if (!client) throw new Error("client should be configured");
 
 		expect(await client.gifBySlug("missing")).toBeUndefined();
@@ -153,6 +165,7 @@ describe("createGifsClient", () => {
 
 	it("parses a cursor back into the requested page", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("https://api.klipy.com")
 			.intercept({
@@ -163,14 +176,17 @@ describe("createGifsClient", () => {
 			.reply(200, { data: { data: [], current_page: 3, has_next: false } });
 
 		const client = createGifsClient({ apiKey: "secret", dispatcher: mockAgent, pageCache: null });
+
 		if (!client) throw new Error("client should be configured");
 
 		const page = await client.trendingGifs({ cursor: "3", limit: 10 });
+
 		expect(page.gifs).toEqual([]);
 	});
 
 	it("normalizes categories from data.categories", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("https://api.klipy.com")
 			.intercept({ path: "/api/v1/secret/gifs/categories", method: "GET" })
@@ -188,9 +204,11 @@ describe("createGifsClient", () => {
 			dispatcher: mockAgent,
 			categoryCache: null,
 		});
+
 		if (!client) throw new Error("client should be configured");
 
 		const categories = await client.gifCategories();
+
 		expect(categories).toEqual([
 			{ name: "hello", previewUrl: "https://cdn/hello.gif" },
 			{ name: "happy birthday" },
@@ -199,12 +217,14 @@ describe("createGifsClient", () => {
 
 	it("surfaces an upstream failure when klipy returns a non-success status", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("https://api.klipy.com")
 			.intercept({ path: "/api/v1/secret/gifs/search", method: "GET" })
 			.reply(500, "boom");
 
 		const client = createGifsClient({ apiKey: "secret", dispatcher: mockAgent, pageCache: null });
+
 		if (!client) throw new Error("client should be configured");
 
 		await expect(client.searchGifs("cats")).rejects.toMatchObject({ code: "UpstreamFailure" });
@@ -212,6 +232,7 @@ describe("createGifsClient", () => {
 
 	it("caches a page result so a repeat call does not hit klipy again", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("https://api.klipy.com")
 			.intercept({
@@ -222,6 +243,7 @@ describe("createGifsClient", () => {
 			.reply(200, { data: { data: [], current_page: 1, has_next: false } });
 
 		const client = createGifsClient({ apiKey: "secret", dispatcher: mockAgent });
+
 		if (!client) throw new Error("client should be configured");
 
 		await client.trendingGifs();

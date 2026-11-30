@@ -34,15 +34,22 @@ describe("FollowingPool", () => {
 	});
 
 	it("sends queries to the writable host and follows it when it moves", async () => {
-		const name = (url: string) => new URL(url).pathname.slice(1);
+		const name = (url: string) => {
+			return new URL(url).pathname.slice(1);
+		};
+
 		let writable = name(first.url);
-		const probe = async (url: string): Promise<HostProbe> => ({
-			url,
-			reachable: true,
-			recovery: name(url) !== writable,
-			readOnly: false,
-			epoch: 1,
-		});
+
+		const probe = async (url: string): Promise<HostProbe> => {
+			return {
+				url,
+				reachable: true,
+				recovery: name(url) !== writable,
+				readOnly: false,
+				epoch: 1,
+			};
+		};
+
 		const pool = new FollowingPool({
 			url: first.url,
 			urls: [first.url, second.url],
@@ -50,12 +57,15 @@ describe("FollowingPool", () => {
 			probe,
 			recheckMs: 20,
 		});
+
 		const switched: string[] = [];
 
 		pool.onSwitch((url) => switched.push(name(url)));
 
-		const database = async () =>
-			(await pool.query<{ name: string }>("select current_database() as name")).rows[0]?.name;
+		const database = async () => {
+			return (await pool.query<{ name: string }>("select current_database() as name")).rows[0]
+				?.name;
+		};
 
 		try {
 			expect(await database()).toBe(name(first.url));

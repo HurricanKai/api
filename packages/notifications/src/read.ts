@@ -32,15 +32,18 @@ export type MessageView = social.colibri.beta.channel.defs.MessageView;
 export type Facet = social.colibri.beta.richtext.facet.Main;
 
 export type ActorHydrator = (dids: string[]) => Promise<Map<string, ProfileView>>;
+
 export type MessageAuthorResolver = (
 	message: MessageRow,
 	profile: ProfileView,
 	recipient: string,
 ) => ProfileView;
+
 export type NotificationAuthors = {
 	hydrate: ActorHydrator;
 	resolveMessageAuthor?: MessageAuthorResolver;
 };
+
 export type LabelView = social.colibri.beta.community.defs.LabelView;
 export type ForwardView = social.colibri.beta.channel.defs.ForwardView;
 
@@ -62,14 +65,17 @@ type SuppressedRows = { rows: NotificationRow[]; labels: LabelIndex };
 
 const groupBySpace = (rows: readonly NotificationRow[]): Map<string, SpaceGroup> => {
 	const groups = new Map<string, SpaceGroup>();
+
 	for (const row of rows) {
 		const group = groups.get(row.space) ?? {
 			community: row.community,
 			subjects: [],
 		};
+
 		group.subjects.push({ author: row.messageAuthor, rkey: row.messageRkey });
 		groups.set(row.space, group);
 	}
+
 	return groups;
 };
 
@@ -78,20 +84,28 @@ const labelsBySpace = async (
 	rows: readonly NotificationRow[],
 ): Promise<LabelIndex> => {
 	const bySpace: LabelIndex = new Map();
+
 	await Promise.all(
 		[...groupBySpace(rows)].map(async ([space, group]) => {
 			const sources = await honoredLabelers(deps, group.community);
+
 			bySpace.set(space, await messageLabels(deps, space, sources, group.subjects));
 		}),
 	);
+
 	return bySpace;
 };
 
-const withoutWithheld = (rows: readonly NotificationRow[], labels: LabelIndex): NotificationRow[] =>
-	rows.filter((row) => {
+const withoutWithheld = (
+	rows: readonly NotificationRow[],
+	labels: LabelIndex,
+): NotificationRow[] => {
+	return rows.filter((row) => {
 		const hidden = hiddenFrom(labels.get(row.space) ?? new Map());
+
 		return !hidden.has(messageRefKey(row.messageAuthor, row.messageRkey));
 	});
+};
 
 const withoutUnreadable = async (
 	deps: NotificationDeps,
@@ -99,15 +113,19 @@ const withoutUnreadable = async (
 ): Promise<NotificationRow[]> => {
 	const decided = new Map<string, boolean>();
 	const out: NotificationRow[] = [];
+
 	for (const row of rows) {
 		const key = `${row.space} ${row.recipient}`;
 		let allowed = decided.get(key);
+
 		if (allowed === undefined) {
 			allowed = await deps.mayRead(row.space, row.recipient);
 			decided.set(key, allowed);
 		}
+
 		if (allowed) out.push(row);
 	}
+
 	return out;
 };
 
@@ -117,6 +135,7 @@ const withoutBlocked = async (
 ): Promise<NotificationRow[]> => {
 	const recipients = [...new Set(rows.map((row) => row.recipient))];
 	const authors = [...new Set(rows.flatMap((row) => [row.author, row.messageAuthor]))];
+
 	const blockRows = await deps.db
 		.select({
 			did: deps.tables.blocks.did,
@@ -129,6 +148,7 @@ const withoutBlocked = async (
 				inArray(deps.tables.blocks.subject, authors),
 			),
 		);
+
 	if (blockRows.length === 0) return [...rows];
 
 	const blocked = new Set(blockRows.map((row) => `${row.did} ${row.subject}`));
@@ -145,29 +165,39 @@ const suppress = async (
 	rows: readonly NotificationRow[],
 ): Promise<SuppressedRows> => {
 	if (rows.length === 0) return { rows: [], labels: new Map() };
+
 	const unblocked = await withoutBlocked(deps, rows);
+
 	if (unblocked.length === 0) return { rows: [], labels: new Map() };
+
 	const visible = await withoutUnreadable(deps, unblocked);
+
 	if (visible.length === 0) return { rows: [], labels: new Map() };
+
 	const labels = await labelsBySpace(deps, visible);
+
 	return { rows: withoutWithheld(visible, labels), labels };
 };
 
 const dropWithheld = async (
 	deps: NotificationDeps,
 	rows: readonly NotificationRow[],
-): Promise<NotificationRow[]> => (await suppress(deps, rows)).rows;
+): Promise<NotificationRow[]> => {
+	return (await suppress(deps, rows)).rows;
+};
 
 const UNREAD_KINDS = ["mention", "reply"] as const;
 
 export type ListNotificationsOptions = { limit?: number; cursor?: string };
+
 export type ListNotificationsResult = {
 	notifications: NotificationRow[];
 	cursor?: string;
 };
 
-const clampLimit = (limit: number | undefined, fallback: number, max: number): number =>
-	Math.min(Math.max(limit ?? fallback, 1), max);
+const clampLimit = (limit: number | undefined, fallback: number, max: number): number => {
+	return Math.min(Math.max(limit ?? fallback, 1), max);
+};
 
 export const clearedAtFor = async (
 	deps: NotificationDeps,
@@ -178,11 +208,13 @@ export const clearedAtFor = async (
 		.from(deps.tables.notificationClears)
 		.where(eq(deps.tables.notificationClears.did, recipient))
 		.limit(1);
+
 	return row?.clearedAt;
 };
 
 const afterClear = async (deps: NotificationDeps, recipient: string): Promise<SQL | undefined> => {
 	const clearedAt = await clearedAtFor(deps, recipient);
+
 	return clearedAt ? gt(deps.tables.notifications.indexedAt, clearedAt) : undefined;
 };
 
@@ -192,11 +224,13 @@ export const listNotifications = async (
 	options: ListNotificationsOptions = {},
 ): Promise<ListNotificationsResult> => {
 	const limit = clampLimit(options.limit, 50, 100);
+
 	const conditions = [
 		eq(deps.tables.notifications.recipient, recipient),
 		ne(deps.tables.notifications.kind, "message"),
 		await afterClear(deps, recipient),
 	];
+
 	if (options.cursor) conditions.push(lt(deps.tables.notifications.id, options.cursor));
 
 	const rows = await deps.db
@@ -209,6 +243,7 @@ export const listNotifications = async (
 	const hasMore = rows.length > limit;
 	const page = hasMore ? rows.slice(0, limit) : rows;
 	const last = page.at(-1);
+
 	return {
 		notifications: await dropWithheld(deps, page),
 		cursor: hasMore && last ? last.id : undefined,
@@ -227,7 +262,9 @@ export const unreadCount = async (deps: NotificationDeps, recipient: string): Pr
 				await afterClear(deps, recipient),
 			),
 		);
+
 	const visible = await dropWithheld(deps, rows);
+
 	return visible.length;
 };
 
@@ -243,17 +280,21 @@ export const badgeCount = async (deps: NotificationDeps, recipient: string): Pro
 				await afterClear(deps, recipient),
 			),
 		);
+
 	if (rows.length === 0) return 0;
 
 	const communities = [...new Set(rows.map((row) => row.community))];
+
 	const muted = await deps.db
 		.select({ subject: deps.tables.mutes.subject })
 		.from(deps.tables.mutes)
 		.where(
 			and(eq(deps.tables.mutes.did, recipient), inArray(deps.tables.mutes.subject, communities)),
 		);
+
 	const mutedCommunities = new Set(muted.map((row) => row.subject));
 	const unmuted = rows.filter((row) => !mutedCommunities.has(row.community));
+
 	return (await dropWithheld(deps, unmuted)).length;
 };
 
@@ -270,9 +311,13 @@ export const markSeenInSpaceThrough = async (
 		isNull(deps.tables.notifications.seenAt),
 		lte(deps.tables.notifications.messageRkey, through),
 	);
+
 	const rows = await deps.db.select().from(deps.tables.notifications).where(condition);
+
 	if (rows.length === 0) return [];
+
 	await deps.db.update(deps.tables.notifications).set({ seenAt }).where(condition);
+
 	return rows;
 };
 
@@ -295,6 +340,7 @@ export const hasNotificationsThrough = async (
 			),
 		)
 		.limit(1);
+
 	return Boolean(row);
 };
 
@@ -303,8 +349,8 @@ export const notificationsForMessage = async (
 	space: string,
 	messageAuthor: string,
 	messageRkey: string,
-): Promise<NotificationRow[]> =>
-	deps.db
+): Promise<NotificationRow[]> => {
+	return deps.db
 		.select()
 		.from(deps.tables.notifications)
 		.where(
@@ -314,6 +360,7 @@ export const notificationsForMessage = async (
 				eq(deps.tables.notifications.messageRkey, messageRkey),
 			),
 		);
+};
 
 export const removeNotificationsForMessage = async (
 	deps: NotificationDeps,
@@ -352,6 +399,7 @@ export const unseenForChannelPage = async (
 		)
 		.orderBy(desc(deps.tables.notifications.id))
 		.limit(clampLimit(limit, 50, 100));
+
 	return suppress(deps, rows);
 };
 
@@ -360,7 +408,9 @@ export const unseenForChannel = async (
 	recipient: string,
 	channel: string,
 	limit = 50,
-): Promise<NotificationRow[]> => (await unseenForChannelPage(deps, recipient, channel, limit)).rows;
+): Promise<NotificationRow[]> => {
+	return (await unseenForChannelPage(deps, recipient, channel, limit)).rows;
+};
 
 export const markSeen = async (
 	deps: NotificationDeps,
@@ -377,6 +427,7 @@ export const markSeen = async (
 				lte(deps.tables.notifications.indexedAt, seenAt),
 			),
 		);
+
 	return unreadCount(deps, recipient);
 };
 
@@ -400,6 +451,7 @@ export const clearNotifications = async (
 			target: deps.tables.notificationClears.did,
 			set: { clearedAt },
 		});
+
 	await deps.db
 		.update(deps.tables.notifications)
 		.set({ seenAt: clearedAt })
@@ -410,6 +462,7 @@ export const clearNotifications = async (
 				lte(deps.tables.notifications.indexedAt, clearedAt),
 			),
 		);
+
 	return { clearedAt, unread: await unreadCount(deps, recipient) };
 };
 
@@ -431,29 +484,35 @@ export const markSeenForMessage = async (
 				isNull(deps.tables.notifications.seenAt),
 			),
 		);
+
 	return unreadCount(deps, recipient);
 };
 
-const fallbackProfile = (did: string): ProfileView => ({
-	did: asDid(did),
-	handle: asHandle("handle.invalid"),
-	displayName: did,
-	isBot: false,
-	syncBluesky: false,
-});
+const fallbackProfile = (did: string): ProfileView => {
+	return {
+		did: asDid(did),
+		handle: asHandle("handle.invalid"),
+		displayName: did,
+		isBot: false,
+		syncBluesky: false,
+	};
+};
 
 const KEY_SEP = "\u0000";
 
-const messageKey = (space: string, author: string, rkey: string): string =>
-	`${space}${KEY_SEP}${author}${KEY_SEP}${rkey}`;
+const messageKey = (space: string, author: string, rkey: string): string => {
+	return `${space}${KEY_SEP}${author}${KEY_SEP}${rkey}`;
+};
 
 const loadMessages = async (
 	deps: NotificationDeps,
 	rows: readonly NotificationRow[],
 ): Promise<Map<string, MessageRow>> => {
 	const keys = new Map<string, { space: string; author: string; rkey: string }>();
+
 	for (const row of rows) {
 		const key = messageKey(row.space, row.messageAuthor, row.messageRkey);
+
 		keys.set(key, {
 			space: row.space,
 			author: row.messageAuthor,
@@ -462,6 +521,7 @@ const loadMessages = async (
 	}
 
 	const byKey = new Map<string, MessageRow>();
+
 	if (keys.size === 0) return byKey;
 
 	const found = await deps.db
@@ -480,11 +540,12 @@ const loadMessages = async (
 		);
 
 	for (const row of found) byKey.set(messageKey(row.space, row.author, row.rkey), row);
+
 	return byKey;
 };
 
-const toLabelViews = (labels: readonly CurrentLabel[]): LabelView[] =>
-	labels.map(
+const toLabelViews = (labels: readonly CurrentLabel[]): LabelView[] => {
+	return labels.map(
 		(label) =>
 			({
 				src: asDid(label.src),
@@ -494,10 +555,12 @@ const toLabelViews = (labels: readonly CurrentLabel[]): LabelView[] =>
 				createdAt: asDatetime(label.createdAt),
 			}) as LabelView,
 	);
+};
 
 const toForwardView = (row: MessageRow): ForwardView | undefined => {
 	const raw = row.forward as RawForward | null;
 	const source = raw?.source;
+
 	if (!raw || !source?.space || !source.did || !source.rkey) return undefined;
 
 	return {
@@ -518,20 +581,22 @@ const toMessageView = (
 	row: MessageRow,
 	author: ProfileView,
 	labels: readonly CurrentLabel[],
-): MessageView => ({
-	uri: asAtUri(spaceRecordUri(row.space, row.author, COLLECTIONS.message, row.rkey)),
-	rkey: asRecordKey(row.rkey),
-	channel: asSpaceRef(row.space),
-	author,
-	text: row.text,
-	facets: (row.facets as Facet[] | null) ?? undefined,
-	createdAt: asDatetime(row.createdAt),
-	updatedAt: asDatetimeOrUndefined(row.updatedAt),
-	forward: toForwardView(row),
-	attachments: [],
-	reactions: [],
-	labels: toLabelViews(labels),
-});
+): MessageView => {
+	return {
+		uri: asAtUri(spaceRecordUri(row.space, row.author, COLLECTIONS.message, row.rkey)),
+		rkey: asRecordKey(row.rkey),
+		channel: asSpaceRef(row.space),
+		author,
+		text: row.text,
+		facets: (row.facets as Facet[] | null) ?? undefined,
+		createdAt: asDatetime(row.createdAt),
+		updatedAt: asDatetimeOrUndefined(row.updatedAt),
+		forward: toForwardView(row),
+		attachments: [],
+		reactions: [],
+		labels: toLabelViews(labels),
+	};
+};
 
 type ThreadParent = { channel: string; name: string };
 
@@ -542,6 +607,7 @@ const parentChannels = async (
 	const threads = [...new Set(spaces)].filter((space) =>
 		isThreadSpaceType(spaceTypeOf(space) ?? ""),
 	);
+
 	if (threads.length === 0) return new Map();
 
 	const rows = await deps.db
@@ -552,6 +618,7 @@ const parentChannels = async (
 		})
 		.from(deps.tables.threads)
 		.where(inArray(deps.tables.threads.space, threads));
+
 	return new Map(rows.map((row) => [row.space, { channel: row.channel, name: row.name }]));
 };
 
@@ -600,9 +667,11 @@ export const hydrateNotifications = async (
 	const suppressed = known ? { rows: [...rows], labels: known } : await suppress(deps, rows);
 	const servable = suppressed.rows;
 	const labels = suppressed.labels;
+
 	if (servable.length === 0) return [];
 
 	const authorDids = [...new Set(servable.map((row) => row.author))];
+
 	const [profiles, messages, channels] = await Promise.all([
 		authors.hydrate(authorDids),
 		loadMessages(deps, servable),
@@ -615,13 +684,17 @@ export const hydrateNotifications = async (
 	return servable.map((row) => {
 		const profile = profiles.get(row.author) ?? fallbackProfile(row.author);
 		const messageRow = messages.get(messageKey(row.space, row.messageAuthor, row.messageRkey));
+
 		const author =
 			messageRow && messageRow.author === row.author && authors.resolveMessageAuthor
 				? authors.resolveMessageAuthor(messageRow, profile, row.recipient)
 				: profile;
+
 		const messageLabelsForRow =
 			labels.get(row.space)?.get(messageRefKey(row.messageAuthor, row.messageRkey)) ?? [];
+
 		const parent = channels.get(row.space);
+
 		return {
 			id: row.id,
 			kind: row.kind,

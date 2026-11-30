@@ -104,17 +104,21 @@ const UNRECOVERABLE_BACKOFF_MS = 10 * 60 * 1000;
 
 export const HAND_OVER_TTL_MS = 60 * 60 * 1000;
 
-export const isCredentialRejection = (error: unknown): boolean =>
-	error instanceof XrpcError &&
-	[
-		"AuthenticationRequired",
-		"InvalidPassword",
-		"AuthFactorTokenRequired",
-		"AccountNotFound",
-	].includes(error.code);
+export const isCredentialRejection = (error: unknown): boolean => {
+	return (
+		error instanceof XrpcError &&
+		[
+			"AuthenticationRequired",
+			"InvalidPassword",
+			"AuthFactorTokenRequired",
+			"AccountNotFound",
+		].includes(error.code)
+	);
+};
 
-const sameEndpoint = (a: string, b: string): boolean =>
-	a.replace(/\/$/, "") === b.replace(/\/$/, "");
+const sameEndpoint = (a: string, b: string): boolean => {
+	return a.replace(/\/$/, "") === b.replace(/\/$/, "");
+};
 
 export class CommunityCredentials {
 	private readonly hosts = new Map<string, Promise<CommunityHost>>();
@@ -128,10 +132,15 @@ export class CommunityCredentials {
 
 	clientFor(endpoint: string): PdsClient {
 		if (endpoint === this.deps.pds.service) return this.deps.pds;
+
 		const existing = this.clients.get(endpoint);
+
 		if (existing) return existing;
+
 		const client = this.deps.clientFor?.(endpoint) ?? new PdsClient({ service: endpoint });
+
 		this.clients.set(endpoint, client);
+
 		return client;
 	}
 
@@ -140,6 +149,7 @@ export class CommunityCredentials {
 		extras: { handOver?: HandOverState } = {},
 	): Promise<void> {
 		const sealed = await this.deps.secrets.seal(credentials.password);
+
 		const row = {
 			community: credentials.community,
 			pdsEndpoint: credentials.pdsEndpoint,
@@ -153,10 +163,12 @@ export class CommunityCredentials {
 			handOverExpiresAt: extras.handOver?.expiresAt ?? null,
 			createdAt: this.now().toISOString(),
 		};
+
 		await this.deps.db
 			.insert(this.deps.tables.communityCredentials)
 			.values(row)
 			.onConflictDoUpdate({ target: this.deps.tables.communityCredentials.community, set: row });
+
 		this.hosts.delete(credentials.community);
 	}
 
@@ -174,21 +186,26 @@ export class CommunityCredentials {
 			handOverExpiresAt: null,
 			createdAt: this.now().toISOString(),
 		};
+
 		await this.deps.db
 			.insert(this.deps.tables.communityCredentials)
 			.values(row)
 			.onConflictDoUpdate({ target: this.deps.tables.communityCredentials.community, set: row });
+
 		this.hosts.delete(credentials.community);
 	}
 
 	async describe(community: string): Promise<CredentialRecord | null> {
 		const table = this.deps.tables.communityCredentials;
+
 		const [row] = await this.deps.db
 			.select()
 			.from(table)
 			.where(eq(table.community, community))
 			.limit(1);
+
 		if (!row) return null;
+
 		return {
 			community: row.community,
 			pdsEndpoint: row.pdsEndpoint,
@@ -210,20 +227,25 @@ export class CommunityCredentials {
 
 	async load(community: string): Promise<StoredCredentials | null> {
 		const table = this.deps.tables.communityCredentials;
+
 		const [row] = await this.deps.db
 			.select()
 			.from(table)
 			.where(eq(table.community, community))
 			.limit(1);
+
 		if (!row || row.source === "oauth") return null;
 		if (!row.passwordCiphertextBase64 || !row.passwordNonceBase64) return null;
+
 		const password = await this.deps.secrets
 			.open({
 				ciphertextBase64: row.passwordCiphertextBase64,
 				nonceBase64: row.passwordNonceBase64,
 			})
 			.catch(() => null);
+
 		if (password === null) return null;
+
 		return {
 			community: row.community,
 			pdsEndpoint: row.pdsEndpoint,
@@ -235,10 +257,13 @@ export class CommunityCredentials {
 
 	async forget(community: string): Promise<void> {
 		this.hosts.delete(community);
+
 		const record = await this.describe(community);
+
 		if (record?.source === "oauth") {
 			await this.deps.oauth?.revoke?.(community).catch(() => undefined);
 		}
+
 		await this.deps.db
 			.delete(this.deps.tables.communityCredentials)
 			.where(eq(this.deps.tables.communityCredentials.community, community));
@@ -250,22 +275,30 @@ export class CommunityCredentials {
 
 	async markNeedsReauth(community: string): Promise<void> {
 		this.hosts.delete(community);
+
 		const table = this.deps.tables.communityCredentials;
+
 		await this.deps.db
 			.update(table)
 			.set({ needsReauthAt: this.now().toISOString() })
 			.where(eq(table.community, community));
+
 		this.deps.log?.("credentials.needsReauth", { community });
 	}
 
 	connect(community: string): Promise<CommunityHost> {
 		const existing = this.hosts.get(community);
+
 		if (existing) return existing;
+
 		const pending = this.openHost(community).catch((error: unknown) => {
 			this.hosts.delete(community);
+
 			throw error;
 		});
+
 		this.hosts.set(community, pending);
+
 		return pending;
 	}
 
@@ -275,10 +308,12 @@ export class CommunityCredentials {
 
 	private async login(credentials: StoredCredentials): Promise<CommunityHost> {
 		const pds = this.clientFor(credentials.pdsEndpoint);
+
 		const session = await pds.login({
 			identifier: credentials.identifier,
 			password: credentials.password,
 		});
+
 		return { pds, session };
 	}
 
@@ -293,6 +328,7 @@ export class CommunityCredentials {
 
 	private async openOAuth(record: CredentialRecord): Promise<CommunityHost> {
 		if (record.needsReauthAt) throw this.reauthRequired(record.community);
+
 		if (!this.deps.oauth) {
 			throw new CommunityCredentialError(
 				record.community,
@@ -300,35 +336,44 @@ export class CommunityCredentials {
 				"host sign-in is not configured on this AppView, so it cannot act for this community",
 			);
 		}
+
 		try {
 			return await this.deps.oauth.open(record.community);
 		} catch (error) {
 			if (!(error instanceof HostAuthorizationLost)) throw error;
+
 			await this.markNeedsReauth(record.community);
+
 			throw this.reauthRequired(record.community, error);
 		}
 	}
 
 	private async openHost(community: string): Promise<CommunityHost> {
 		const record = await this.describe(community);
+
 		if (record?.source === "oauth") return this.openOAuth(record);
 		if (record?.needsReauthAt) throw this.reauthRequired(community);
 
 		const stored = await this.load(community);
+
 		if (!stored) return this.login(await this.recover(community));
 
 		try {
 			return await this.login(stored);
 		} catch (error) {
 			if (!isCredentialRejection(error)) throw error;
+
 			this.deps.log?.("credentials.rejected", { community });
+
 			return this.login(await this.recover(community, stored));
 		}
 	}
 
 	private async movedAway(community: string): Promise<boolean> {
 		if (!this.deps.currentHost) return false;
+
 		const current = await this.deps.currentHost(community).catch(() => null);
+
 		return current !== null && !sameEndpoint(current, this.deps.pds.service);
 	}
 
@@ -343,6 +388,7 @@ export class CommunityCredentials {
 
 		if (await this.movedAway(community)) {
 			await this.markNeedsReauth(community);
+
 			throw this.reauthRequired(community);
 		}
 
@@ -355,6 +401,7 @@ export class CommunityCredentials {
 		}
 
 		const blockedUntil = this.nextAttemptAt.get(community) ?? 0;
+
 		if (Date.now() < blockedUntil) {
 			throw new CommunityCredentialError(
 				community,
@@ -362,6 +409,7 @@ export class CommunityCredentials {
 				`recovery for ${community} is backing off until ${new Date(blockedUntil).toISOString()}`,
 			);
 		}
+
 		this.nextAttemptAt.set(community, Date.now() + RECOVERY_COOLDOWN_MS);
 
 		const info = await this.deps.admin.getAccountInfo(community).catch((cause: unknown) => {
@@ -374,10 +422,12 @@ export class CommunityCredentials {
 		});
 
 		const password = generatePassword();
+
 		try {
 			await this.deps.admin.updateAccountPassword(community, password);
 		} catch (cause) {
 			this.nextAttemptAt.set(community, Date.now() + UNRECOVERABLE_BACKOFF_MS);
+
 			throw new CommunityCredentialError(
 				community,
 				"unrecoverable",
@@ -393,8 +443,10 @@ export class CommunityCredentials {
 			password,
 			source: stored?.source ?? "provisioned",
 		};
+
 		await this.store(recovered);
 		this.deps.log?.("credentials.recovered", { community });
+
 		return recovered;
 	}
 
@@ -402,34 +454,47 @@ export class CommunityCredentials {
 		community: string,
 		request: { email: string; handedOverBy: string; ttlMs?: number },
 	): Promise<HandOverResult> {
-		const unavailable = (message: string) =>
-			new CommunityCredentialError(community, "handOverUnavailable", message);
+		const unavailable = (message: string) => {
+			return new CommunityCredentialError(community, "handOverUnavailable", message);
+		};
+
 		const admin = this.deps.admin;
+
 		if (!admin) throw unavailable("no PDS admin password is configured on this AppView");
+
 		const stored = await this.load(community);
+
 		if (!stored || !sameEndpoint(stored.pdsEndpoint, this.deps.pds.service)) {
 			throw unavailable(`${community} is not hosted on this AppView's PDS`);
 		}
+
 		if (await this.movedAway(community)) {
 			throw unavailable(`${community} already lives on another server`);
 		}
 
 		await admin.updateAccountEmail(community, request.email);
+
 		const password = generatePassword();
+
 		await admin.updateAccountPassword(community, password);
+
 		const expiresAt = new Date(
 			this.now().getTime() + (request.ttlMs ?? HAND_OVER_TTL_MS),
 		).toISOString();
+
 		await this.store(
 			{ ...stored, password },
 			{ handOver: { handedOverBy: request.handedOverBy, expiresAt } },
 		);
+
 		this.deps.log?.("credentials.handedOver", { community, expiresAt });
+
 		return { password, identifier: stored.identifier, expiresAt };
 	}
 
 	async expireHandOvers(): Promise<ExpiredHandOvers> {
 		const table = this.deps.tables.communityCredentials;
+
 		const due = await this.deps.db
 			.select({ community: table.community })
 			.from(table)
@@ -439,7 +504,9 @@ export class CommunityCredentials {
 					lte(table.handOverExpiresAt, this.now().toISOString()),
 				),
 			);
+
 		const result: ExpiredHandOvers = { reset: [], moved: [] };
+
 		for (const { community } of due) {
 			if (await this.movedAway(community)) {
 				await this.deps.db
@@ -450,34 +517,48 @@ export class CommunityCredentials {
 						needsReauthAt: this.now().toISOString(),
 					})
 					.where(eq(table.community, community));
+
 				this.hosts.delete(community);
 				result.moved.push(community);
+
 				continue;
 			}
+
 			const stored = await this.load(community);
 			const admin = this.deps.admin;
+
 			if (!stored || !admin) continue;
+
 			const password = generatePassword();
+
 			await admin.updateAccountPassword(community, password);
 			await this.store({ ...stored, password });
 			this.deps.log?.("credentials.handOverExpired", { community });
 			result.reset.push(community);
 		}
+
 		return result;
 	}
 
 	async hostChanged(community: string): Promise<boolean> {
 		const record = await this.describe(community);
+
 		if (!record || !this.deps.currentHost) return false;
+
 		const current = await this.deps.currentHost(community).catch(() => null);
+
 		this.hosts.delete(community);
+
 		if (current === null || sameEndpoint(current, record.pdsEndpoint)) return false;
+
 		await this.markNeedsReauth(community);
+
 		this.deps.log?.("credentials.hostChanged", {
 			community,
 			from: record.pdsEndpoint,
 			to: current,
 		});
+
 		return true;
 	}
 }

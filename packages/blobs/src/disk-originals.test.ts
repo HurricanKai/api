@@ -108,9 +108,11 @@ describe("DiskOriginalCache", () => {
 
 	it("deletes the partial file when the source fails", async () => {
 		const cache = new DiskOriginalCache({ directory });
+
 		const fill = started(
 			cache.fill(key("a"), "video/mp4", null, async function* () {
 				yield new Uint8Array(10);
+
 				throw new Error("upstream went away");
 			}),
 		);

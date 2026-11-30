@@ -12,14 +12,20 @@ export class EmbedError extends Error {
 	}
 }
 
-export const isEmbedError = (value: unknown): value is EmbedError => value instanceof EmbedError;
+export const isEmbedError = (value: unknown): value is EmbedError => {
+	return value instanceof EmbedError;
+};
 
-export const notFetchable = (reason: string, cause?: unknown): EmbedError =>
-	new EmbedError("NotFetchable", reason, cause);
+export const notFetchable = (reason: string, cause?: unknown): EmbedError => {
+	return new EmbedError("NotFetchable", reason, cause);
+};
 
 export const gifsNotConfigured = (
 	reason = "this AppView has no GIF provider key configured",
-): EmbedError => new EmbedError("GifsNotConfigured", reason);
+): EmbedError => {
+	return new EmbedError("GifsNotConfigured", reason);
+};
 
-export const upstreamFailure = (reason: string, cause?: unknown): EmbedError =>
-	new EmbedError("UpstreamFailure", reason, cause);
+export const upstreamFailure = (reason: string, cause?: unknown): EmbedError => {
+	return new EmbedError("UpstreamFailure", reason, cause);
+};

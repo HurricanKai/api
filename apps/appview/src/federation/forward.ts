@@ -7,6 +7,7 @@ export const FORWARD_TIMEOUT_MS = 30_000;
 export const FORWARD_RESPONSE_MAX_BYTES = 32 * 1024 * 1024;
 
 const SENT_HEADERS = ["content-type", "content-encoding", "accept", "accept-language"];
+
 const PASSED_BACK = [
 	"content-type",
 	"content-encoding",
@@ -60,6 +61,7 @@ export class ForwardRefused extends ForwardUnreachable {
 		super(managingApp, {
 			cause: new Error(`${hostname} resolves to a private address`),
 		});
+
 		this.name = "ForwardRefused";
 	}
 }

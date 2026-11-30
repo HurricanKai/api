@@ -5,8 +5,9 @@ import type { NotificationDeps } from "./deps.js";
 export const ACTIVE_WINDOW_MS = 5 * 60 * 1000;
 export const CONNECTION_STALE_MS = 2 * 60 * 1000;
 
-export const connectionStaleBefore = (now: string): string =>
-	new Date(Date.parse(now) - CONNECTION_STALE_MS).toISOString();
+export const connectionStaleBefore = (now: string): string => {
+	return new Date(Date.parse(now) - CONNECTION_STALE_MS).toISOString();
+};
 
 export const viewersOf = async (
 	deps: NotificationDeps,
@@ -14,7 +15,9 @@ export const viewersOf = async (
 	space: string,
 ): Promise<Set<string>> => {
 	if (dids.length === 0) return new Set();
+
 	const table = deps.tables.presenceConnections;
+
 	const rows = await deps.db
 		.select({ did: table.did })
 		.from(table)
@@ -25,6 +28,7 @@ export const viewersOf = async (
 				gte(table.seenAt, connectionStaleBefore(deps.now())),
 			),
 		);
+
 	return new Set(rows.map((row) => row.did));
 };
 
@@ -33,8 +37,10 @@ export const activeAnywhere = async (
 	dids: readonly string[],
 ): Promise<Set<string>> => {
 	if (dids.length === 0) return new Set();
+
 	const now = deps.now();
 	const table = deps.tables.presenceConnections;
+
 	const rows = await deps.db
 		.select({ did: table.did })
 		.from(table)
@@ -45,6 +51,7 @@ export const activeAnywhere = async (
 				gte(table.seenAt, connectionStaleBefore(now)),
 			),
 		);
+
 	return new Set(rows.map((row) => row.did));
 };
 
@@ -53,10 +60,12 @@ const doNotDisturb = async (
 	dids: readonly string[],
 ): Promise<Set<string>> => {
 	const table = deps.tables.userPresence;
+
 	const rows = await deps.db
 		.select({ did: table.did })
 		.from(table)
 		.where(and(inArray(table.did, [...dids]), eq(table.requestedState, "dnd")));
+
 	return new Set(rows.map((row) => row.did));
 };
 
@@ -67,6 +76,8 @@ export const pushSuppressedFor = async (
 ): Promise<Set<string>> => {
 	if (dids.length === 0) return new Set();
 	if (spaceTypeOf(space) === SPACE_TYPES.channelVoice) return new Set(dids);
+
 	const [quiet, active] = await Promise.all([doNotDisturb(deps, dids), activeAnywhere(deps, dids)]);
+
 	return new Set([...quiet, ...active]);
 };

@@ -50,13 +50,17 @@ describe("provisionVars", () => {
 			BACKUP_REPO_USER: "u1",
 			BACKUP_CIPHER_PASS: "secret",
 		};
+
 		const keys = { key: "PRIVATE", publicKey: "PUBLIC" };
-		const target = (roles: ("failover" | "api" | "live")[]) => ({
-			node: "fsn-1",
-			region: "eu",
-			roles,
-			publicUrl: "https://fsn-1.nodes.colibri.social",
-		});
+
+		const target = (roles: ("failover" | "api" | "live")[]) => {
+			return {
+				node: "fsn-1",
+				region: "eu",
+				roles,
+				publicUrl: "https://fsn-1.nodes.colibri.social",
+			};
+		};
 
 		expect(
 			provisionVars(
@@ -74,6 +78,7 @@ describe("provisionVars", () => {
 			backup_key: "PRIVATE",
 			backup_public_key: "PUBLIC",
 		});
+
 		expect(
 			provisionVars(
 				withBackups,
@@ -82,6 +87,7 @@ describe("provisionVars", () => {
 				keys,
 			),
 		).not.toHaveProperty("backup_repo_host");
+
 		expect(
 			provisionVars(withBackups, { tailnetUrl: "http://hel-1:3100" }, target(["failover"]), null),
 		).not.toHaveProperty("backup_repo_host");
@@ -147,6 +153,7 @@ describe("missingForProvisioning", () => {
 				["api"],
 			),
 		).toEqual(["TAILSCALE_AUTH_KEY", "POSTGRES_REPLICATION_PASSWORD", "DATABASE_URL (Postgres)"]);
+
 		expect(missingForProvisioning(config, ["voice"])).toEqual([]);
 	});
 });
@@ -175,6 +182,7 @@ describe("database hosts", () => {
 			dbHosts: ["hel-1", "fsn-2"],
 			primaryHosts: ["hel-1", "fsn-2"],
 		});
+
 		expect(databaseHosts(main, ["failover", "api"])).toEqual({
 			dbHosts: ["hel-1", "fsn-2", "postgres"],
 			primaryHosts: ["hel-1", "fsn-2"],
@@ -204,6 +212,7 @@ describe("database hosts", () => {
 			],
 			"hel-1",
 		);
+
 		const byNode = Object.fromEntries(runs.map((run) => [run.node, run.vars]));
 
 		expect(byNode["hel-1"]).toMatchObject({
@@ -212,10 +221,12 @@ describe("database hosts", () => {
 			database_url: "postgres://col:pw@fsn-1:5432,postgres:5432/colibri",
 			primary_hosts: "fsn-1",
 		});
+
 		expect(byNode["fsn-1"]).toMatchObject({
 			database_url: "postgres://col:pw@hel-1:5432,postgres:5432/colibri",
 			primary_hosts: "hel-1",
 		});
+
 		expect(byNode["eu-2"]).toMatchObject({
 			postgres: true,
 			database_url: "postgres://col:pw@hel-1:5432,fsn-1:5432/colibri",
@@ -223,6 +234,7 @@ describe("database hosts", () => {
 			primary_conninfo:
 				"host=hel-1,fsn-1 port=5432,5432 user=replicator password=repl target_session_attrs=read-write connect_timeout=5",
 		});
+
 		expect(byNode["voice-1"]).toMatchObject({ postgres: false });
 	});
 });

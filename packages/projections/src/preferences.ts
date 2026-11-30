@@ -16,25 +16,29 @@ const NOTIFICATION_LEVELS: ReadonlySet<string> = new Set<NotificationLevel>([
 	"nothing",
 ]);
 
-export const isNotificationLevel = (value: string): value is NotificationLevel =>
-	NOTIFICATION_LEVELS.has(value);
+export const isNotificationLevel = (value: string): value is NotificationLevel => {
+	return NOTIFICATION_LEVELS.has(value);
+};
 
-const withoutUndefined = <T extends object>(value: T): T =>
-	Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
+const withoutUndefined = <T extends object>(value: T): T => {
+	return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
+};
 
-export const toGifFavorite = (gif: GifViewIn): GifFavorite => ({
-	id: gif.id,
-	url: gif.url,
-	previewUrl: gif.previewUrl,
-	width: gif.width,
-	height: gif.height,
-	...(gif.title === undefined ? {} : { title: gif.title }),
-	...(gif.videoUrl === undefined ? {} : { videoUrl: gif.videoUrl }),
-	...(gif.mimeType === undefined ? {} : { mimeType: gif.mimeType }),
-});
+export const toGifFavorite = (gif: GifViewIn): GifFavorite => {
+	return {
+		id: gif.id,
+		url: gif.url,
+		previewUrl: gif.previewUrl,
+		width: gif.width,
+		height: gif.height,
+		...(gif.title === undefined ? {} : { title: gif.title }),
+		...(gif.videoUrl === undefined ? {} : { videoUrl: gif.videoUrl }),
+		...(gif.mimeType === undefined ? {} : { mimeType: gif.mimeType }),
+	};
+};
 
-export const toStoredClientPreferences = (value: ClientPreferencesIn): ClientPreferences =>
-	withoutUndefined({
+export const toStoredClientPreferences = (value: ClientPreferencesIn): ClientPreferences => {
+	return withoutUndefined({
 		controls:
 			value.controls &&
 			withoutUndefined({
@@ -75,9 +79,10 @@ export const toStoredClientPreferences = (value: ClientPreferencesIn): ClientPre
 			...value.dismissedLegacyCommunities,
 		],
 	});
+};
 
-export const toStoredComposerState = (value: ComposerStateIn): ComposerState =>
-	withoutUndefined({
+export const toStoredComposerState = (value: ComposerStateIn): ComposerState => {
+	return withoutUndefined({
 		emojiUsage: value.emojiUsage?.map((use) => ({
 			emoji: use.emoji,
 			count: use.count,
@@ -86,3 +91,4 @@ export const toStoredComposerState = (value: ComposerStateIn): ComposerState =>
 		skinTone: value.skinTone,
 		recentGifs: value.recentGifs?.map(toGifFavorite),
 	});
+};

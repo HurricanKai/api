@@ -51,11 +51,15 @@ const AUTHZ_COLLECTIONS: ReadonlySet<string> = new Set<string>([
 
 const announceAuthzChange = (deps: ProjectionDeps, ref: RecordRef): void => {
 	const community = ref.space.community;
+
 	if (!community || !AUTHZ_COLLECTIONS.has(ref.collection)) return;
+
 	deps.onAuthzChanged?.({ community, collection: ref.collection });
 };
 
-export const projectedCollections = (): string[] => [...BY_COLLECTION.keys()];
+export const projectedCollections = (): string[] => {
+	return [...BY_COLLECTION.keys()];
+};
 
 export type SpaceChange = {
 	space: string;
@@ -72,26 +76,34 @@ export type SpaceChange = {
 
 export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Promise<void> => {
 	const space = spaceContextFor(change.space);
+
 	if (!space) return;
 
 	for (const entry of change.deletes) {
 		const projector = BY_COLLECTION.get(entry.collection);
+
 		if (!projector) continue;
+
 		const ref: RecordRef = { space, author: change.author, ...entry, cid: "" };
 		const refusal = refusalFor(projector, ref);
+
 		if (refusal) {
 			deps.onSkipped?.(ref, refusal);
+
 			continue;
 		}
+
 		await projector.remove(deps, ref);
 		announceAuthzChange(deps, ref);
 	}
 
 	const admissions = new Map<string, Promise<string | null>>();
+
 	const admissionRefusal = (projector: ErasedProjector, ref: RecordRef) => {
 		if (!projector.admission || !deps.admit) return null;
 
 		const cached = admissions.get(ref.collection);
+
 		if (cached) return cached;
 
 		const admission = deps.admit(deps.db, ref);
@@ -103,7 +115,9 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 
 	for (const entry of change.puts) {
 		const projector = BY_COLLECTION.get(entry.collection);
+
 		if (!projector) continue;
+
 		const ref: RecordRef = {
 			space,
 			author: change.author,
@@ -112,17 +126,25 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 			cid: entry.cid,
 			...(entry.rev ? { rev: entry.rev } : {}),
 		};
+
 		const refusal = refusalFor(projector, ref) ?? (await admissionRefusal(projector, ref));
+
 		if (refusal) {
 			deps.onSkipped?.(ref, refusal);
+
 			continue;
 		}
+
 		const outcome = await projector.apply(deps, ref, entry.value);
+
 		if (!outcome.applied) {
 			deps.onSkipped?.(ref, outcome.reason);
+
 			continue;
 		}
+
 		announceAuthzChange(deps, ref);
+
 		if (deps.admit) await replayRefused(deps, replayScopeFor(ref, entry.value));
 	}
 };
@@ -131,7 +153,9 @@ type ReplayScope = { space: string } | { community: string; author: string };
 
 const replayScopeFor = (ref: RecordRef, value: Record<string, unknown>): ReplayScope | null => {
 	const community = ref.space.community;
+
 	if (!community) return null;
+
 	switch (ref.collection) {
 		case COLLECTIONS.member:
 			return { community, author: ref.rkey };
@@ -149,7 +173,9 @@ const replayScopeFor = (ref: RecordRef, value: Record<string, unknown>): ReplayS
 
 const scopeFilter = (deps: ProjectionDeps, scope: ReplayScope): SQL | undefined => {
 	const { records, spaces } = deps.tables;
+
 	if ("space" in scope) return eq(records.space, scope.space);
+
 	return and(
 		eq(records.author, scope.author),
 		inArray(
@@ -165,8 +191,10 @@ const unprojected = async (
 	projector: ErasedProjector,
 ) => {
 	if (!projector.admission) return [];
+
 	const { records } = deps.tables;
 	const rows = deps.tables[projector.admission.rows];
+
 	return deps.db
 		.select()
 		.from(records)
@@ -192,24 +220,30 @@ const unprojected = async (
 
 const replayRefused = async (deps: ProjectionDeps, scope: ReplayScope | null): Promise<void> => {
 	if (!scope) return;
+
 	const changes = new Map<string, SpaceChange>();
+
 	for (const projector of ADMITTED) {
 		for (const row of await unprojected(deps, scope, projector)) {
 			const key = `${row.space} ${row.author}`;
+
 			const change = changes.get(key) ?? {
 				space: row.space,
 				author: row.author,
 				puts: [],
 				deletes: [],
 			};
+
 			change.puts.push({
 				collection: row.collection,
 				rkey: row.rkey,
 				cid: row.cid,
 				value: row.value,
 			});
+
 			changes.set(key, change);
 		}
 	}
+
 	for (const change of changes.values()) await applyChange(deps, change);
 };

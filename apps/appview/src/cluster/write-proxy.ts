@@ -205,6 +205,7 @@ export class WriteProxy {
 
 	async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
 		const arrived = this.now();
+
 		const answer = await readBody(request, this.limitFor(request.url ?? "/")).then(
 			(body) =>
 				this.submit(
@@ -224,6 +225,7 @@ export class WriteProxy {
 
 	stop(): void {
 		if (this.probe) clearInterval(this.probe);
+
 		this.probe = null;
 
 		for (const held of this.queue.splice(0)) {
@@ -299,6 +301,7 @@ export class WriteProxy {
 					if (!(error instanceof Unreachable)) {
 						this.queue.shift();
 						head.settle(jsonAnswer(502, "UpstreamFailure", "the main node did not answer"));
+
 						continue;
 					}
 
@@ -348,16 +351,19 @@ export class WriteProxy {
 					this.setMode("normal");
 
 					if (this.probe) clearInterval(this.probe);
+
 					this.probe = null;
 				}
 			});
 		}, this.deps.probeMs ?? PROBE_MS);
+
 		this.probe.unref?.();
 	}
 
 	private async ping(): Promise<boolean> {
 		try {
 			const base = await this.base();
+
 			const response = await this.request(new URL(PING_PATH, base), {
 				signal: AbortSignal.timeout(3_000),
 			});

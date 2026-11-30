@@ -38,6 +38,7 @@ export class CommunityWriter {
 	async uploadBlob(community: string, bytes: Uint8Array, mimeType: string): Promise<BlobRef> {
 		const { pds, session } = await this.deps.credentials.connect(community);
 		const { blob } = await pds.uploadBlob(session, bytes, mimeType);
+
 		return blob as BlobRef;
 	}
 
@@ -48,7 +49,9 @@ export class CommunityWriter {
 		rkey: string,
 	): Promise<Record<string, unknown> | null> {
 		const mirror = this.deps.mirror;
+
 		if (!mirror) return null;
+
 		const [row] = await mirror.db
 			.select({ value: mirror.tables.records.value })
 			.from(mirror.tables.records)
@@ -61,6 +64,7 @@ export class CommunityWriter {
 				),
 			)
 			.limit(1);
+
 		return row?.value ?? null;
 	}
 
@@ -68,7 +72,9 @@ export class CommunityWriter {
 		const { pds, session } = await this.deps.credentials.connect(community);
 		const rkey = write.rkey ?? nextTid();
 		const result = await pds.putRecord(session, { ...write, rkey });
+
 		await this.mirrorPut(community, { ...write, rkey }, result.cid);
+
 		return { uri: result.uri, rkey };
 	}
 
@@ -77,6 +83,7 @@ export class CommunityWriter {
 		params: { space: string; collection: string; rkey: string },
 	): Promise<void> {
 		const { pds, session } = await this.deps.credentials.connect(community);
+
 		await pds.deleteRecord(session, params);
 		await this.mirrorRemove(community, params);
 	}
@@ -86,6 +93,7 @@ export class CommunityWriter {
 		write: { collection: string; rkey: string; record: Record<string, unknown> },
 	): Promise<{ uri: string; cid: string }> {
 		const { pds, session } = await this.deps.credentials.connect(community);
+
 		return pds.putRepoRecord(session, write);
 	}
 
@@ -94,6 +102,7 @@ export class CommunityWriter {
 		params: { collection: string; rkey: string },
 	): Promise<void> {
 		const { pds, session } = await this.deps.credentials.connect(community);
+
 		await pds.deleteRepoRecord(session, params);
 	}
 
@@ -102,11 +111,13 @@ export class CommunityWriter {
 		params: Parameters<PdsClient["createSpace"]>[1],
 	): Promise<{ space: string }> {
 		const { pds, session } = await this.deps.credentials.connect(community);
+
 		return pds.createSpace(session, params);
 	}
 
 	async deleteSpaceFor(community: string, space: string): Promise<void> {
 		const { pds, session } = await this.deps.credentials.connect(community);
+
 		await pds.deleteSpace(session, space);
 	}
 
@@ -116,6 +127,7 @@ export class CommunityWriter {
 		cid: string,
 	): Promise<void> {
 		const mirror = this.deps.mirror;
+
 		if (!mirror) return;
 
 		const row = {
@@ -154,6 +166,7 @@ export class CommunityWriter {
 		params: { space: string; collection: string; rkey: string },
 	): Promise<void> {
 		const mirror = this.deps.mirror;
+
 		if (!mirror) return;
 
 		await mirror.db

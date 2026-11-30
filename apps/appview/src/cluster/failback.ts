@@ -78,9 +78,11 @@ export const checkSwitchover = async (
 	targetId: string | undefined,
 ): Promise<SwitchoverPlan> => {
 	const nodes = await deps.nodes();
+
 	const status = await (deps.status
 		? deps.status(nodes)
 		: readDatabaseStatus({ databaseUrl: deps.databaseUrl, nodes }));
+
 	const target =
 		targetId ??
 		nodes.find(
@@ -155,6 +157,7 @@ const movePrimary = async (
 		localUrl,
 		"select pg_current_wal_lsn()::text as lsn",
 	);
+
 	const deadline = Date.now() + (deps.catchUpMs ?? CATCH_UP_TIMEOUT_MS);
 	let caughtUp = false;
 
@@ -168,6 +171,7 @@ const movePrimary = async (
 
 		if (replay?.caught_up) {
 			caughtUp = true;
+
 			break;
 		}
 

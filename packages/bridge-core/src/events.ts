@@ -69,6 +69,7 @@ export class EventStream {
 
 	constructor(private readonly options: EventStreamOptions) {
 		this.steering = originOf(options.client.appviewUrl);
+
 		this.nodes =
 			options.nodes === undefined
 				? new NodeDirectory({ appviewUrl: options.client.appviewUrl })
@@ -171,9 +172,11 @@ export class EventStream {
 	private async open(endpoint: string): Promise<Link> {
 		const url = socketUrl(endpoint);
 		const token = await this.options.client.token(SUBSCRIBE_LXM);
+
 		const socket = this.options.createSocket
 			? this.options.createSocket(url, token)
 			: new WebSocket(url, { headers: { authorization: `Bearer ${token}` } });
+
 		const link: Link = { socket, endpoint, mode: null };
 
 		socket.on("open", () => this.onLinkOpen(link));
@@ -358,6 +361,7 @@ export class EventStream {
 
 		this.pending = link;
 		this.options.onMove?.({ from: from.endpoint, to: target, reason });
+
 		this.handoverTimer = setTimeout(
 			() => link.socket.close(1000, "handover timed out"),
 			this.options.handoverTimeoutMs ?? 10_000,
@@ -381,6 +385,7 @@ export class EventStream {
 		);
 
 		this.moveAttempts += 1;
+
 		this.moveTimer = setTimeout(() => {
 			this.moveTimer = null;
 			void this.move("drain");
@@ -403,6 +408,7 @@ export class EventStream {
 
 		if (previous && previous.socket.readyState === WebSocket.OPEN) {
 			this.retiring = previous;
+
 			this.retireTimer = setTimeout(() => {
 				this.retireTimer = null;
 				previous.socket.close(1000, "moved to another node");
@@ -428,6 +434,7 @@ export class EventStream {
 		const delay = Math.min(1000 * 2 ** this.attempts, this.options.maxBackoffMs ?? 60_000);
 
 		this.attempts += 1;
+
 		this.reconnect = setTimeout(() => {
 			this.reconnect = null;
 			void this.connect();

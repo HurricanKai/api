@@ -98,6 +98,7 @@ export const postgresBus = async <M>({
 
 	const loadPayload = async (id: string): Promise<unknown> => {
 		const { db, tables } = database;
+
 		const [row] = await db
 			.select({ payload: tables.eventPayloads.payload })
 			.from(tables.eventPayloads)
@@ -222,7 +223,9 @@ export const postgresBus = async <M>({
 		const lsn = await client.query<{ lsn: string | null }>(
 			"select case when pg_is_in_recovery() then null else pg_current_wal_lsn()::text end as lsn",
 		);
+
 		const position = lsn.rows[0]?.lsn ?? null;
+
 		const envelope: Envelope = ref
 			? { o: nodeId, l: position, r: ref }
 			: { o: nodeId, l: position, m: message };

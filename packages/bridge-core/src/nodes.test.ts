@@ -56,6 +56,7 @@ const network = (latency: Record<string, number | "down">) => {
 describe("NodeDirectory", () => {
 	it("orders reachable nodes by round trip and skips ones that fail their probe", async () => {
 		const { fetcher, now } = network({ "stl-1": 120, "hel-1": 30, "lau-1": "down" });
+
 		const directory = new NodeDirectory({
 			appviewUrl: "https://spaces-api.colibri.test",
 			fetch: fetcher as typeof fetch,
@@ -66,9 +67,11 @@ describe("NodeDirectory", () => {
 
 		expect(directory.nodes.map((node) => node.id)).toEqual(["hel-1", "stl-1"]);
 		expect(directory.endpointFor("live")).toBe("https://hel-1.nodes.colibri.test");
+
 		expect(directory.endpointFor("live", new Set(["https://hel-1.nodes.colibri.test"]))).toBe(
 			"https://stl-1.nodes.colibri.test",
 		);
+
 		expect(directory.endpointFor("main", new Set(["https://hel-1.nodes.colibri.test"]))).toBeNull();
 	});
 
@@ -86,6 +89,7 @@ describe("NodeDirectory", () => {
 	it("refreshes only once the list is stale", async () => {
 		const { fetcher } = network({ "hel-1": 10 });
 		let time = 0;
+
 		const directory = new NodeDirectory({
 			appviewUrl: "https://spaces-api.colibri.test",
 			fetch: fetcher as typeof fetch,
@@ -96,8 +100,9 @@ describe("NodeDirectory", () => {
 		await directory.refreshIfStale();
 		await directory.refreshIfStale();
 
-		const listed = () =>
-			fetcher.mock.calls.filter(([input]) => String(input).includes("listNodes")).length;
+		const listed = () => {
+			return fetcher.mock.calls.filter(([input]) => String(input).includes("listNodes")).length;
+		};
 
 		expect(listed()).toBe(1);
 

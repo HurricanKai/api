@@ -100,6 +100,7 @@ describe("beginRemoteMigrations", () => {
 				USER,
 			),
 		).resolves.toEqual([]);
+
 		expect(forwarder).not.toHaveBeenCalled();
 	});
 });

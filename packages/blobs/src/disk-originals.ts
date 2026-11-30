@@ -169,6 +169,7 @@ class OriginalFill implements DiskOriginal {
 				const stop = end === null ? this.written : Math.min(this.written, end + 1);
 				const length = Math.min(stop - position, READ_CHUNK_BYTES);
 				const buffer = new Uint8Array(length);
+
 				const { bytesRead } = await handle.read(
 					buffer,
 					0,
@@ -362,6 +363,7 @@ export class DiskOriginalCache {
 		}
 
 		const target = this.pathOf(name);
+
 		const fill = new OriginalFill(mimeType, declaredSize, source(), {
 			ready: this.load(),
 			folder: join(this.directory, name.slice(0, 2)),
@@ -424,6 +426,7 @@ export class DiskOriginalCache {
 
 				if (!FILE_PATTERN.test(name)) {
 					if (name.endsWith(".tmp")) await rm(path, { force: true });
+
 					continue;
 				}
 

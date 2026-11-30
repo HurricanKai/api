@@ -54,6 +54,7 @@ const fetchConfig = async (
 		headers: { [NODE_ID_HEADER]: credentials.id, [NODE_SECRET_HEADER]: credentials.secret },
 		signal: AbortSignal.timeout(10_000),
 	});
+
 	const body: unknown = await response.json().catch(() => null);
 
 	if (response.status === 503) {
@@ -137,6 +138,7 @@ export const resolveClusterEnv = async (
 			target = answer.main;
 		} catch (error) {
 			lastError = error;
+
 			options.log?.(
 				`could not reach the main node at ${target} (${error instanceof Error ? error.message : String(error)}), attempt ${attempt} of ${attempts}`,
 			);

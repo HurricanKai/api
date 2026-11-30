@@ -117,6 +117,7 @@ export class NodeDirectory {
 			}
 
 			const listed = parseNodes(await response.json());
+
 			const measured = await Promise.all(
 				listed.map(async ({ probeUrl, ...node }) => ({
 					...node,

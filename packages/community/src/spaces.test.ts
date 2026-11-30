@@ -16,15 +16,18 @@ let database: TestDatabase;
 let kicked: string[];
 let dropped: string[];
 
-const registry = () =>
-	spaceRegistry({
+const registry = () => {
+	return spaceRegistry({
 		database,
 		onRegistered: (uri) => kicked.push(uri),
 		onForgotten: (uri) => dropped.push(uri),
 		now: () => new Date("2026-08-23T00:00:00.000Z"),
 	});
+};
 
-const rows = () => database.db.select().from(database.tables.spaces);
+const rows = () => {
+	return database.db.select().from(database.tables.spaces);
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -39,6 +42,7 @@ afterEach(async () => {
 describe("spaceRegistry", () => {
 	it("splits a space reference into the columns the sweep reads back", async () => {
 		const space = communitySpaces(COMMUNITY).members;
+
 		await registry().register({ uri: space, community: COMMUNITY, host: HOST });
 
 		expect(await rows()).toEqual([
@@ -56,9 +60,11 @@ describe("spaceRegistry", () => {
 
 	it("records a channel space against its community", async () => {
 		const space = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannel001");
+
 		await registry().register({ uri: space, community: COMMUNITY, host: HOST });
 
 		const [row] = await rows();
+
 		expect(row).toMatchObject({
 			authority: COMMUNITY,
 			spaceType: SPACE_TYPES.channelText,
@@ -71,11 +77,13 @@ describe("spaceRegistry", () => {
 		await registry().register({ uri: preferencesSpace(USER), community: null, host: HOST });
 
 		const [row] = await rows();
+
 		expect(row).toMatchObject({ authority: USER, community: null });
 	});
 
 	it("tells the caller to sweep, once per registration", async () => {
 		const space = communitySpaces(COMMUNITY).profile;
+
 		await registry().register({ uri: space, community: COMMUNITY, host: HOST });
 		await registry().register({ uri: space, community: COMMUNITY, host: HOST });
 
@@ -84,16 +92,19 @@ describe("spaceRegistry", () => {
 
 	it("is idempotent, and moves a space that changed host", async () => {
 		const space = communitySpaces(COMMUNITY).configuration;
+
 		await registry().register({ uri: space, community: COMMUNITY, host: HOST });
 		await registry().register({ uri: space, community: COMMUNITY, host: "https://moved.test" });
 
 		const all = await rows();
+
 		expect(all).toHaveLength(1);
 		expect(all[0]?.host).toBe("https://moved.test");
 	});
 
 	it("forgets a space without touching the others", async () => {
 		const spaces = communitySpaces(COMMUNITY);
+
 		await registry().register({ uri: spaces.profile, community: COMMUNITY, host: HOST });
 		await registry().register({ uri: spaces.members, community: COMMUNITY, host: HOST });
 
@@ -104,6 +115,7 @@ describe("spaceRegistry", () => {
 
 	it("tells the caller when a space is forgotten, so the sync engine can drop it", async () => {
 		const space = communitySpaces(COMMUNITY).profile;
+
 		await registry().register({ uri: space, community: COMMUNITY, host: HOST });
 
 		expect(dropped).toEqual([]);

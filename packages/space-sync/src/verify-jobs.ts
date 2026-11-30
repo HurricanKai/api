@@ -55,6 +55,7 @@ export type VerifyResult = AdvanceResult | RepoResult;
 
 export const runAdvance = async (job: AdvanceJob): Promise<AdvanceResult> => {
 	let hash = setHashFromBase64(job.setHashBase64);
+
 	for (const op of job.ops) {
 		if (op.prev) {
 			hash = applyRecordToSetHash(
@@ -63,6 +64,7 @@ export const runAdvance = async (job: AdvanceJob): Promise<AdvanceResult> => {
 				"remove",
 			);
 		}
+
 		if (op.cid) {
 			hash = applyRecordToSetHash(
 				hash,
@@ -74,6 +76,7 @@ export const runAdvance = async (job: AdvanceJob): Promise<AdvanceResult> => {
 
 	const { commit, ...proof } = job.commit;
 	const authentic = verifyRepoCommit(commit, { ...proof, space: job.space, author: job.author });
+
 	return {
 		setHashBase64: setHashToBase64(hash),
 		authentic,
@@ -93,6 +96,7 @@ export const runRepo = async (job: RepoJob): Promise<RepoResult> => {
 
 		const records: RecordWrite[] = [];
 		let hash = setHashFromBase64(null);
+
 		for await (const record of verified.records) {
 			const write = {
 				collection: record.collection,
@@ -100,6 +104,7 @@ export const runRepo = async (job: RepoJob): Promise<RepoResult> => {
 				cid: record.cid,
 				value: record.value,
 			};
+
 			records.push(write);
 			hash = applyRecordToSetHash(hash, write, "add");
 		}
@@ -112,9 +117,11 @@ export const runRepo = async (job: RepoJob): Promise<RepoResult> => {
 		};
 	} catch (error) {
 		if (error instanceof RepoUnverifiedError) return { authentic: false };
+
 		throw error;
 	}
 };
 
-export const runVerifyJob = (job: VerifyJob): Promise<VerifyResult> =>
-	job.kind === "advance" ? runAdvance(job) : runRepo(job);
+export const runVerifyJob = (job: VerifyJob): Promise<VerifyResult> => {
+	return job.kind === "advance" ? runAdvance(job) : runRepo(job);
+};

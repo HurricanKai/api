@@ -52,6 +52,7 @@ describe("notificationSubtitle", () => {
 		expect(notificationSubtitle(mention, { channel: CHANNEL })).toBe(
 			"Mentioned you · #3lkchannel1",
 		);
+
 		expect(placeName({ channel: CHANNEL })).toBe("3lkchannel1");
 	});
 });

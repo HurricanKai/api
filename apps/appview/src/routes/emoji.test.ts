@@ -38,6 +38,7 @@ const PNG = new Uint8Array([
 ]);
 
 const ITEM_ONLY = "test.items";
+
 const itemOnly: EmojiProvider = {
 	id: ITEM_ONLY,
 	collections: { item: "test.items.emoji" },
@@ -72,8 +73,8 @@ let puts: Array<{ collection: string; rkey: string; record: Record<string, unkno
 let removals: Array<{ collection: string; rkey: string }>;
 let announced: Array<{ community: string; frame: Record<string, unknown> }>;
 
-const fakeWriter = (): CommunityWriter =>
-	({
+const fakeWriter = (): CommunityWriter => {
+	return {
 		spaces: (community: string) => communitySpaces(community),
 		uploadBlob: async (_community: string, bytes: Uint8Array, mimeType: string) => ({
 			$type: "blob" as const,
@@ -86,6 +87,7 @@ const fakeWriter = (): CommunityWriter =>
 			write: { collection: string; rkey: string; record: Record<string, unknown> },
 		) => {
 			puts.push(write);
+
 			return {
 				uri: `at://${community}/${write.collection}/${write.rkey}`,
 				cid: `cid-${puts.length}`,
@@ -94,10 +96,12 @@ const fakeWriter = (): CommunityWriter =>
 		removePublic: async (_community: string, params: { collection: string; rkey: string }) => {
 			removals.push(params);
 		},
-	}) as unknown as CommunityWriter;
+	} as unknown as CommunityWriter;
+};
 
 const addCommunity = () => {
 	const spaces = communitySpaces(COMMUNITY);
+
 	return database.db.insert(database.tables.communities).values({
 		did: COMMUNITY,
 		name: "Test",
@@ -112,23 +116,45 @@ const addCommunity = () => {
 	});
 };
 
-const upload = (name: string, extra: { pack?: string; provider?: string } = {}) =>
-	handleUploadEmoji(ctx, writer, OWNER, { community: COMMUNITY, name, ...extra }, PNG, registry);
+const upload = (name: string, extra: { pack?: string; provider?: string } = {}) => {
+	return handleUploadEmoji(
+		ctx,
+		writer,
+		OWNER,
+		{ community: COMMUNITY, name, ...extra },
+		PNG,
+		registry,
+	);
+};
 
-const notFound = () =>
-	new XrpcError(400, "RecordNotFound", "Could not locate record", "com.atproto.repo.getRecord");
+const notFound = () => {
+	return new XrpcError(
+		400,
+		"RecordNotFound",
+		"Could not locate record",
+		"com.atproto.repo.getRecord",
+	);
+};
 
 const pdsWith = (records: Record<string, Record<string, unknown>>) => {
 	const reads: string[] = [];
-	const clientFor: EmojiClientFor = async () => ({
-		getPublicRecord: async <T>(repo: string, collection: string, rkey: string) => {
-			const uri = `at://${repo}/${collection}/${rkey}`;
-			reads.push(uri);
-			const value = records[uri];
-			if (!value) throw notFound();
-			return { cid: `cid-${rkey}`, value } as T;
-		},
-	});
+
+	const clientFor: EmojiClientFor = async () => {
+		return {
+			getPublicRecord: async <T>(repo: string, collection: string, rkey: string) => {
+				const uri = `at://${repo}/${collection}/${rkey}`;
+
+				reads.push(uri);
+
+				const value = records[uri];
+
+				if (!value) throw notFound();
+
+				return { cid: `cid-${rkey}`, value } as T;
+			},
+		};
+	};
+
 	return { reads, clientFor };
 };
 
@@ -157,6 +183,7 @@ beforeEach(async () => {
 	} as unknown as AppContext;
 
 	await addCommunity();
+
 	await database.db.insert(database.tables.roles).values({
 		community: COMMUNITY,
 		rkey: "owner",
@@ -169,10 +196,12 @@ beforeEach(async () => {
 		protected: true,
 		channelOverrides: [],
 	});
+
 	await database.db.insert(database.tables.members).values([
 		{ community: COMMUNITY, did: OWNER, roles: ["owner"], joinedAt: NOW, nickname: null },
 		{ community: COMMUNITY, did: MEMBER, roles: [], joinedAt: NOW, nickname: null },
 	]);
+
 	await database.db
 		.insert(database.tables.emojiBackfills)
 		.values({ owner: COMMUNITY, completedAt: NOW });
@@ -192,9 +221,11 @@ describe("uploading", () => {
 			owner: COMMUNITY,
 			name: "wave",
 		});
+
 		expect(emoji.images[0]).toMatchObject({ cid: BLOB, format: "png", mimeType: "image/png" });
 		expect(puts.map((write) => [write.collection, write.rkey])).toEqual([[BLUEMOJI.item, "wave"]]);
 		expect(announced).toHaveLength(1);
+
 		expect(announced[0]?.frame).toMatchObject({
 			$type: "social.colibri.beta.sync.defs#emojiEvent",
 			owner: COMMUNITY,
@@ -205,6 +236,7 @@ describe("uploading", () => {
 		await expect(
 			handleUploadEmoji(ctx, writer, MEMBER, { community: COMMUNITY, name: "wave" }, PNG, registry),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
+
 		expect(puts).toEqual([]);
 	});
 
@@ -229,7 +261,9 @@ describe("uploading", () => {
 
 	it("refuses an image above the provider's limit", async () => {
 		const large = new Uint8Array(bluemojiProvider.maxImageBytes + 1);
+
 		large.set(PNG);
+
 		await expect(
 			handleUploadEmoji(
 				ctx,
@@ -250,6 +284,7 @@ describe("uploading", () => {
 
 	it("writes through a second provider", async () => {
 		const { emoji } = await upload("wave", { provider: ITEM_ONLY });
+
 		expect(emoji).toMatchObject({ provider: ITEM_ONLY, name: "wave" });
 		expect(puts[0]?.collection).toBe("test.items.emoji");
 	});
@@ -262,9 +297,11 @@ describe("uploading", () => {
 			{ community: COMMUNITY, name: "Waves", emojis: [] },
 			registry,
 		);
+
 		await upload("wave", { pack: pack.uri });
 
 		const catalog = await loadCatalog(ctx, COMMUNITY, registry);
+
 		expect(catalog.packs[0]?.emojis).toEqual([`at://${COMMUNITY}/${BLUEMOJI.item}/wave`]);
 	});
 });
@@ -272,6 +309,7 @@ describe("uploading", () => {
 describe("renaming", () => {
 	it("moves the record to the new key and repoints pack memberships", async () => {
 		const { emoji } = await upload("wave");
+
 		const { pack } = await handleCreatePack(
 			ctx,
 			writer,
@@ -290,8 +328,11 @@ describe("renaming", () => {
 
 		expect(renamed.emoji.uri).toBe(`at://${COMMUNITY}/${BLUEMOJI.item}/hello`);
 		expect(removals).toContainEqual({ collection: BLUEMOJI.item, rkey: "wave" });
+
 		const catalog = await loadCatalog(ctx, COMMUNITY, registry);
+
 		expect(catalog.emojis.map((entry) => entry.name)).toEqual(["hello"]);
+
 		expect(catalog.packs.find((entry) => entry.uri === pack.uri)?.emojis).toEqual([
 			renamed.emoji.uri,
 		]);
@@ -299,6 +340,7 @@ describe("renaming", () => {
 
 	it("rewrites in place for a provider that does not key by name", async () => {
 		const { emoji } = await upload("wave", { provider: ITEM_ONLY });
+
 		const renamed = await handleRenameEmoji(
 			ctx,
 			writer,
@@ -306,6 +348,7 @@ describe("renaming", () => {
 			{ community: COMMUNITY, emoji: emoji.uri, name: "hello" },
 			registry,
 		);
+
 		expect(renamed.emoji.uri).toBe(emoji.uri);
 		expect(renamed.emoji.name).toBe("hello");
 		expect(removals).toEqual([]);
@@ -327,6 +370,7 @@ describe("renaming", () => {
 describe("deleting", () => {
 	it("removes the emoji and its pack memberships", async () => {
 		const { emoji } = await upload("wave");
+
 		await handleCreatePack(
 			ctx,
 			writer,
@@ -344,6 +388,7 @@ describe("deleting", () => {
 		);
 
 		const catalog = await loadCatalog(ctx, COMMUNITY, registry);
+
 		expect(catalog.emojis).toEqual([]);
 		expect(catalog.packs[0]?.emojis).toEqual([]);
 		expect(removals.map((entry) => entry.collection)).toEqual([BLUEMOJI.membership, BLUEMOJI.item]);
@@ -382,6 +427,7 @@ describe("packs", () => {
 	it("renames a pack and replaces its emoji in order", async () => {
 		const wave = (await upload("wave")).emoji;
 		const hello = (await upload("hello")).emoji;
+
 		const { pack } = await handleCreatePack(
 			ctx,
 			writer,
@@ -410,6 +456,7 @@ describe("packs", () => {
 
 	it("deletes a pack and keeps its emoji", async () => {
 		const wave = (await upload("wave")).emoji;
+
 		const { pack } = await handleCreatePack(
 			ctx,
 			writer,
@@ -421,6 +468,7 @@ describe("packs", () => {
 		await handleDeletePack(ctx, writer, OWNER, { community: COMMUNITY, pack: pack.uri }, registry);
 
 		const catalog = await loadCatalog(ctx, COMMUNITY, registry);
+
 		expect(catalog.packs).toEqual([]);
 		expect(catalog.emojis.map((entry) => entry.uri)).toEqual([wave.uri]);
 	});
@@ -430,9 +478,11 @@ describe("the catalog", () => {
 	it("backfills a repo from its PDS once, across every provider", async () => {
 		const USER = "did:plc:user";
 		const listed: string[] = [];
+
 		const client = {
 			listPublicRecords: async (_repo: string, collection: string) => {
 				listed.push(collection);
+
 				if (collection === BLUEMOJI.item) {
 					return {
 						records: [
@@ -448,6 +498,7 @@ describe("the catalog", () => {
 						],
 					};
 				}
+
 				if (collection === "test.items.emoji") {
 					return {
 						records: [
@@ -455,14 +506,17 @@ describe("the catalog", () => {
 						],
 					};
 				}
+
 				return { records: [] };
 			},
 		} as unknown as PdsClient;
 
 		await backfillEmoji(ctx, USER, registry, client);
+
 		const { catalog } = await handleGetCatalog(ctx, USER, registry);
 
 		expect(listed).toEqual(registry.collections);
+
 		expect(catalog.emojis.map((entry) => [entry.provider, entry.name])).toEqual([
 			[BLUEMOJI.provider, "wave"],
 			[ITEM_ONLY, "x"],
@@ -473,6 +527,7 @@ describe("the catalog", () => {
 describe("batch lookup", () => {
 	it("returns emoji from several repos in request order and skips unknown URIs", async () => {
 		const USER = "did:plc:user";
+
 		const client = {
 			listPublicRecords: async (_repo: string, collection: string) =>
 				collection === BLUEMOJI.item
@@ -493,7 +548,9 @@ describe("batch lookup", () => {
 						}
 					: { records: [] },
 		} as unknown as PdsClient;
+
 		await backfillEmoji(ctx, USER, registry, client);
+
 		const { emoji: wave } = await upload("wave");
 		const { emoji: other } = await upload("other", { provider: ITEM_ONLY });
 		const badger = `at://${USER}/${BLUEMOJI.item}/badger`;
@@ -520,6 +577,7 @@ describe("batch lookup", () => {
 
 	it("reports owners whose repo cannot be read and still returns the rest", async () => {
 		const warnings: unknown[] = [];
+
 		ctx = {
 			...ctx,
 			log: { warn: (detail: unknown) => warnings.push(detail) },
@@ -529,6 +587,7 @@ describe("batch lookup", () => {
 				},
 			},
 		} as unknown as AppContext;
+
 		const { emoji: wave } = await upload("wave");
 		const STRANGER = "did:plc:stranger";
 
@@ -553,9 +612,12 @@ describe("batch lookup", () => {
 		expect(first.emojis).toEqual([
 			expect.objectContaining({ uri: badger, name: "badger", cid: "cid-badger" }),
 		]);
+
 		expect(second.emojis.map((entry) => entry.uri)).toEqual([badger]);
 		expect(pds.reads).toEqual([badger]);
+
 		const catalog = await loadCatalog(ctx, COMMUNITY, registry);
+
 		expect(catalog.emojis.map((entry) => entry.uri)).toEqual([badger]);
 	});
 
@@ -564,6 +626,7 @@ describe("batch lookup", () => {
 		const pds = pdsWith({});
 
 		await handleGetEmojis(ctx, [gone], registry, pds.clientFor);
+
 		const result = await handleGetEmojis(ctx, [gone], registry, pds.clientFor);
 
 		expect(result).toEqual({ emojis: [] });
@@ -572,16 +635,21 @@ describe("batch lookup", () => {
 
 	it("reports the owner as unreachable when its PDS fails", async () => {
 		const warnings: unknown[] = [];
+
 		ctx = {
 			...ctx,
 			log: { warn: (detail: unknown) => warnings.push(detail) },
 		} as unknown as AppContext;
+
 		const badger = `at://${COMMUNITY}/${BLUEMOJI.item}/badger`;
-		const clientFor: EmojiClientFor = async () => ({
-			getPublicRecord: async () => {
-				throw new Error("connect ECONNREFUSED");
-			},
-		});
+
+		const clientFor: EmojiClientFor = async () => {
+			return {
+				getPublicRecord: async () => {
+					throw new Error("connect ECONNREFUSED");
+				},
+			};
+		};
 
 		const result = await handleGetEmojis(ctx, [badger], registry, clientFor);
 
@@ -593,6 +661,7 @@ describe("batch lookup", () => {
 describe("catalog refresh", () => {
 	it("backfills an owner again once its last backfill is an hour old", async () => {
 		const logged: unknown[] = [];
+
 		ctx = {
 			...ctx,
 			log: { error: (detail: unknown) => logged.push(detail) },

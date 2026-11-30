@@ -36,6 +36,7 @@ export class PdsSession implements HostSession {
 			identifier: credentials.identifier,
 			password: credentials.password,
 		});
+
 		return new PdsSession(client, credentials, tokens);
 	}
 
@@ -56,7 +57,9 @@ export class PdsSession implements HostSession {
 			return await call(this.auth);
 		} catch (error) {
 			if (!(error instanceof XrpcError) || !error.isExpiredToken) throw error;
+
 			await this.renew();
+
 			return call(this.auth);
 		}
 	}
@@ -65,6 +68,7 @@ export class PdsSession implements HostSession {
 		this.refreshing ??= this.doRenew().finally(() => {
 			this.refreshing = null;
 		});
+
 		return this.refreshing;
 	}
 

@@ -30,13 +30,14 @@ let revoked: string[];
 let storedOAuth: Array<{ community: string; connectedBy: string; pdsEndpoint: string }>;
 let known: Set<string>;
 
-const errorOf = async (run: () => Promise<unknown>) =>
-	run().then(
+const errorOf = async (run: () => Promise<unknown>) => {
+	return run().then(
 		() => {
 			throw new Error("expected a failure");
 		},
 		(error: { error?: string; customErrorName?: string }) => error.customErrorName ?? error.error,
 	);
+};
 
 const build = (options: { oauth?: boolean } = {}) => {
 	ctx = {
@@ -54,12 +55,14 @@ const build = (options: { oauth?: boolean } = {}) => {
 						},
 						authorize: async (identifier: string, request: string) => {
 							authorized.push({ identifier, request });
+
 							return new URL(`https://auth.test/authorize?request=${request}`);
 						},
 					},
 		identity: {
 			resolveHandle: async (handle: string) => {
 				if (handle === "nightowls.example.com") return BYO;
+
 				throw new Error("unknown handle");
 			},
 		},
@@ -97,11 +100,13 @@ beforeEach(async () => {
 	storedOAuth = [];
 	known = new Set();
 	communities = new Set([COMMUNITY]);
+
 	handOver = async () => ({
 		password: "fresh-password",
 		identifier: "night-owls.ours.test",
 		expiresAt: "2026-10-23T11:00:00.000Z",
 	});
+
 	build();
 });
 
@@ -119,6 +124,7 @@ describe("authorizeHost", () => {
 
 		expect(authorized).toEqual([{ identifier: BYO, request: result.request }]);
 		expect(result.authorizeUrl).toContain(result.request);
+
 		await expect(handleGetHostAuthorization(ctx, OWNER, result.request)).resolves.toEqual({
 			status: "pending",
 		});
@@ -126,6 +132,7 @@ describe("authorizeHost", () => {
 
 	it("is unavailable without a host sign-in key", async () => {
 		build({ oauth: false });
+
 		await expect(
 			errorOf(() =>
 				handleAuthorizeHost(ctx, OWNER, {
@@ -139,6 +146,7 @@ describe("authorizeHost", () => {
 
 	it("refuses an account that is already a community here", async () => {
 		communities.add(BYO);
+
 		await expect(
 			errorOf(() =>
 				handleAuthorizeHost(ctx, OWNER, {
@@ -148,6 +156,7 @@ describe("authorizeHost", () => {
 				}),
 			),
 		).resolves.toBe("AlreadyExists");
+
 		expect(authorized).toEqual([]);
 	});
 
@@ -167,6 +176,7 @@ describe("authorizeHost", () => {
 			intent: "reconnect",
 			community: COMMUNITY,
 		});
+
 		expect(authorized).toEqual([{ identifier: COMMUNITY, request: result.request }]);
 	});
 });
@@ -190,6 +200,7 @@ describe("getHostAuthorization", () => {
 			intent: "adopt",
 			name: "Night Owls",
 		});
+
 		await database.db
 			.update(database.tables.hostAuthorizations)
 			.set({ status: "failed", failure: "wrongAccount:alex.example.com" });
@@ -276,6 +287,7 @@ describe("handOverHost", () => {
 		handOver = async () => {
 			throw new CommunityCredentialError(COMMUNITY, "handOverUnavailable", "moved");
 		};
+
 		await expect(
 			errorOf(() =>
 				handleHandOverHost(ctx, OWNER, { community: COMMUNITY, email: "lou@example.com" }),
@@ -292,15 +304,16 @@ describe("handOverHost", () => {
 	});
 });
 
-const signInAs = (did: string, handle: string, request: string) =>
-	({
+const signInAs = (did: string, handle: string, request: string) => {
+	return {
 		request,
 		session: { did },
 		host: {
 			pds: { service: "https://pds.example.com", listSpaces: async () => ({ spaces: [] }) },
 			session: { did, handle },
 		},
-	}) as never;
+	} as never;
+};
 
 describe("finishing a sign-in", () => {
 	it("refuses a different account and lets go of its session", async () => {
@@ -313,7 +326,9 @@ describe("finishing a sign-in", () => {
 		await expect(
 			finishSignIn(ctx, signInAs(STRANGER, "alex.example.com", request)),
 		).resolves.toEqual({ id: request, failure: "wrongAccount" });
+
 		expect(revoked).toEqual([STRANGER]);
+
 		await expect(handleGetHostAuthorization(ctx, OWNER, request)).resolves.toMatchObject({
 			status: "failed",
 			signedInAs: "alex.example.com",
@@ -322,6 +337,7 @@ describe("finishing a sign-in", () => {
 
 	it("keeps the session of a wrong account that runs another community here", async () => {
 		known.add(STRANGER);
+
 		const { request } = await handleAuthorizeHost(ctx, OWNER, {
 			identifier: "nightowls.example.com",
 			intent: "adopt",
@@ -343,6 +359,7 @@ describe("finishing a sign-in", () => {
 		await expect(
 			finishSignIn(ctx, signInAs(COMMUNITY, "nightowls.example.com", request)),
 		).resolves.toEqual({ id: request, failure: undefined });
+
 		expect(storedOAuth).toEqual([
 			{
 				community: COMMUNITY,
@@ -351,6 +368,7 @@ describe("finishing a sign-in", () => {
 				connectedBy: OWNER,
 			},
 		]);
+
 		await expect(handleGetHostAuthorization(ctx, OWNER, request)).resolves.toEqual({
 			status: "done",
 			community: COMMUNITY,

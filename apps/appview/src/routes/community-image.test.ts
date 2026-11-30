@@ -90,12 +90,14 @@ beforeEach(async () => {
 		channelOverrides: [],
 		protected: true,
 	});
+
 	await database.db.insert(database.tables.members).values([
 		{ community: COMMUNITY, did: OWNER, roles: ["3lkowner000000"], joinedAt: NOW },
 		{ community: COMMUNITY, did: MEMBER, roles: [], joinedAt: NOW },
 	]);
 
 	const loader = new CommunityLoader({ db: database.db, tables: database.tables });
+
 	ctx = {
 		announce: silentAnnouncer,
 		config: {
@@ -121,10 +123,12 @@ beforeEach(async () => {
 				const [row] = await database.db
 					.select({ value: database.tables.records.value })
 					.from(database.tables.records);
+
 				return row?.value ?? null;
 			},
 			uploadBlob: async (_community: string, bytes: Uint8Array, mimeType: string) => {
 				uploads.push({ bytes, mimeType });
+
 				return {
 					$type: "blob" as const,
 					ref: { $link: "bafkreiuploadedblob" },
@@ -135,6 +139,7 @@ beforeEach(async () => {
 			put: async (_community: string, write: { record: Record<string, unknown> }) => {
 				writes.push({ record: write.record });
 				await setRecord(write.record);
+
 				return { uri: "at://x", rkey: SELF };
 			},
 		},
@@ -145,6 +150,7 @@ const useRealWriter = () => {
 	const pds = {
 		uploadBlob: async (_session: unknown, bytes: Uint8Array, mimeType: string) => {
 			uploads.push({ bytes, mimeType });
+
 			return {
 				blob: {
 					$type: "blob" as const,
@@ -156,6 +162,7 @@ const useRealWriter = () => {
 		},
 		putRecord: async (_session: unknown, write: { record: Record<string, unknown> }) => {
 			writes.push({ record: write.record });
+
 			return { uri: "at://x", cid: "bafyreirecord" };
 		},
 		deleteRecord: async () => {},
@@ -185,6 +192,7 @@ const communityRow = async () => {
 		.select()
 		.from(database.tables.communities)
 		.where(eq(database.tables.communities.did, COMMUNITY));
+
 	return row;
 };
 
@@ -205,12 +213,15 @@ describe("community images", () => {
 
 		expect(uploads).toHaveLength(1);
 		expect(uploads[0]?.mimeType).toBe("image/png");
+
 		expect(writes.at(-1)?.record.picture).toMatchObject({
 			$type: "blob",
 			ref: { $link: "bafkreiuploadedblob" },
 			mimeType: "image/png",
 		});
+
 		const picture = new URL(result.community.picture ?? "");
+
 		expect(picture.searchParams.get("cid")).toBe("bafkreiuploadedblob");
 		expect(picture.searchParams.get("variant")).toBe("avatar");
 		expect(picture.searchParams.get("space")).toBe(communitySpaces(COMMUNITY).profile);
@@ -220,33 +231,43 @@ describe("community images", () => {
 
 	it("refuses a member without community.manage", async () => {
 		await setRecord({ $type: COLLECTIONS.community, name: "Test Community" });
+
 		await expect(
 			handlePutCommunityImage(ctx, MEMBER, { community: COMMUNITY, kind: "picture" }, PNG),
 		).rejects.toThrow(/community\.manage/);
+
 		expect(uploads).toHaveLength(0);
 	});
 
 	it("refuses bytes that are not an accepted image", async () => {
 		await setRecord({ $type: COLLECTIONS.community, name: "Test Community" });
+
 		const notAnImage = new TextEncoder().encode("this is definitely not a png");
+
 		await expect(
 			handlePutCommunityImage(ctx, OWNER, { community: COMMUNITY, kind: "banner" }, notAnImage),
 		).rejects.toThrow(/UnsupportedImage|not an accepted/);
+
 		expect(uploads).toHaveLength(0);
 	});
 
 	it("refuses an image over the size cap for its kind", async () => {
 		await setRecord({ $type: COLLECTIONS.community, name: "Test Community" });
+
 		const tooBig = new Uint8Array(1024 * 1024 + 1);
+
 		tooBig.set(PNG, 0);
+
 		await expect(
 			handlePutCommunityImage(ctx, OWNER, { community: COMMUNITY, kind: "picture" }, tooBig),
 		).rejects.toThrow(/exceed/);
+
 		expect(uploads).toHaveLength(0);
 	});
 
 	it("accepts a streamed body and caps it while streaming", async () => {
 		await setRecord({ $type: COLLECTIONS.community, name: "Test Community" });
+
 		const stream = (async function* () {
 			yield PNG.slice(0, 20);
 			yield PNG.slice(20);
@@ -267,6 +288,7 @@ describe("community images", () => {
 			community: COMMUNITY,
 			kind: "picture",
 		});
+
 		expect(writes.at(-1)?.record.picture).toBeUndefined();
 		expect(cleared.community.picture).toBeUndefined();
 
@@ -274,6 +296,7 @@ describe("community images", () => {
 			community: COMMUNITY,
 			kind: "banner",
 		});
+
 		expect(again.community.banner).toBeUndefined();
 	});
 
@@ -284,21 +307,25 @@ describe("community images", () => {
 			mimeType: "image/png",
 			size: 10,
 		};
+
 		const banner = {
 			$type: "blob",
 			ref: { $link: "bafkreibanner" },
 			mimeType: "image/png",
 			size: 20,
 		};
+
 		await setRecord({ $type: COLLECTIONS.community, name: "Test Community", picture, banner });
 
 		const communities = new CommunityViews(ctx, new ActorViews(ctx));
+
 		await handleUpdateCommunity(ctx, communities, OWNER, {
 			community: COMMUNITY,
 			name: "Renamed",
 		});
 
 		const record = writes.filter((w) => w.record.$type === COLLECTIONS.community).at(-1)?.record;
+
 		expect(record?.name).toBe("Renamed");
 		expect(record?.picture).toEqual(picture);
 		expect(record?.banner).toEqual(banner);
@@ -329,12 +356,14 @@ describe("community images, projected through the real writer", () => {
 		await handlePutCommunityImage(ctx, OWNER, { community: COMMUNITY, kind: "picture" }, PNG);
 
 		const communities = new CommunityViews(ctx, new ActorViews(ctx));
+
 		await handleUpdateCommunity(ctx, communities, OWNER, {
 			community: COMMUNITY,
 			name: "Renamed",
 		});
 
 		const row = await communityRow();
+
 		expect(row?.name).toBe("Renamed");
 		expect(row?.pictureCid).toBe(UPLOADED_CID);
 	});
@@ -356,15 +385,18 @@ describe("the name colour override, projected through the real writer", () => {
 
 	it("writes the override to the settings record, the row and the view, and clears it again", async () => {
 		await setRecord({ $type: COLLECTIONS.community, name: "Test Community" });
+
 		const communities = new CommunityViews(ctx, new ActorViews(ctx));
 
 		const on = await handleUpdateCommunity(ctx, communities, OWNER, {
 			community: COMMUNITY,
 			overrideUserNameColors: true,
 		});
+
 		const settingsOn = writes
 			.filter((w) => w.record.$type === COLLECTIONS.communitySettings)
 			.at(-1)?.record;
+
 		expect(settingsOn?.overrideUserNameColors).toBe(true);
 		expect((await communityRow())?.overrideUserNameColors).toBe(true);
 		expect(on.community.overrideUserNameColors).toBe(true);
@@ -373,6 +405,7 @@ describe("the name colour override, projected through the real writer", () => {
 			community: COMMUNITY,
 			name: "Renamed",
 		});
+
 		expect(renamed.community.overrideUserNameColors).toBe(true);
 		expect((await communityRow())?.overrideUserNameColors).toBe(true);
 
@@ -380,9 +413,11 @@ describe("the name colour override, projected through the real writer", () => {
 			community: COMMUNITY,
 			overrideUserNameColors: false,
 		});
+
 		const settingsOff = writes
 			.filter((w) => w.record.$type === COLLECTIONS.communitySettings)
 			.at(-1)?.record;
+
 		expect(settingsOff).not.toHaveProperty("overrideUserNameColors");
 		expect((await communityRow())?.overrideUserNameColors).toBe(false);
 		expect(off.community.overrideUserNameColors).toBe(false);
@@ -396,14 +431,18 @@ describe("the owner badge setting, projected through the real writer", () => {
 
 	it("writes hideOwnerBadge to the settings record, the row and the view, and clears it again", async () => {
 		await setRecord({ $type: COLLECTIONS.community, name: "Test Community" });
+
 		const communities = new CommunityViews(ctx, new ActorViews(ctx));
-		const latestSettings = () =>
-			writes.filter((w) => w.record.$type === COLLECTIONS.communitySettings).at(-1)?.record;
+
+		const latestSettings = () => {
+			return writes.filter((w) => w.record.$type === COLLECTIONS.communitySettings).at(-1)?.record;
+		};
 
 		const on = await handleUpdateCommunity(ctx, communities, OWNER, {
 			community: COMMUNITY,
 			hideOwnerBadge: true,
 		});
+
 		expect(latestSettings()?.hideOwnerBadge).toBe(true);
 		expect((await communityRow())?.hideOwnerBadge).toBe(true);
 		expect(on.community.hideOwnerBadge).toBe(true);
@@ -412,6 +451,7 @@ describe("the owner badge setting, projected through the real writer", () => {
 			community: COMMUNITY,
 			overrideUserNameColors: true,
 		});
+
 		expect(latestSettings()?.hideOwnerBadge).toBe(true);
 		expect(recoloured.community.hideOwnerBadge).toBe(true);
 
@@ -419,6 +459,7 @@ describe("the owner badge setting, projected through the real writer", () => {
 			community: COMMUNITY,
 			hideOwnerBadge: false,
 		});
+
 		expect(latestSettings()).not.toHaveProperty("hideOwnerBadge");
 		expect((await communityRow())?.hideOwnerBadge).toBe(false);
 		expect(off.community.hideOwnerBadge).toBe(false);

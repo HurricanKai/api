@@ -21,12 +21,16 @@ export function applySpeakingTick(
 
 	for (const did of activeSet) {
 		const entry = tracker.get(did);
+
 		if (!entry) {
 			tracker.set(did, { speaking: true, lastActiveAt: now });
 			started.push(did);
+
 			continue;
 		}
+
 		entry.lastActiveAt = now;
+
 		if (!entry.speaking) {
 			entry.speaking = true;
 			started.push(did);

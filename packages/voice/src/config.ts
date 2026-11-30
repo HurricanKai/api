@@ -47,6 +47,7 @@ export function parseIceServers(raw: string | undefined): IceServer[] {
 	}
 
 	let value: unknown;
+
 	try {
 		value = JSON.parse(raw);
 	} catch {
@@ -54,8 +55,10 @@ export function parseIceServers(raw: string | undefined): IceServer[] {
 	}
 
 	const result = z.array(iceServerSchema).safeParse(value);
+
 	if (!result.success) {
 		throw new Error(`SFU_ICE_SERVERS is invalid: ${result.error.message}`);
 	}
+
 	return result.data;
 }

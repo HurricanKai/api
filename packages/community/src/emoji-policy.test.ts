@@ -11,10 +11,12 @@ const local = `at://${COMMUNITY}/blue.moji.collection.item/shipit`;
 const foreign = "at://did:plc:other/blue.moji.collection.item/owl";
 const mention = { $type: "social.colibri.beta.richtext.facet#mention", did: "did:plc:x" };
 
-const facet = (byteStart: number, ...features: unknown[]) => ({
-	index: { byteStart, byteEnd: byteStart + 4 },
-	features,
-});
+const facet = (byteStart: number, ...features: unknown[]) => {
+	return {
+		index: { byteStart, byteEnd: byteStart + 4 },
+		features,
+	};
+};
 
 describe("custom emoji policy", () => {
 	it("reads unknown and missing values as all", () => {
@@ -37,12 +39,17 @@ describe("custom emoji policy", () => {
 			facet(5, { $type: CUSTOM_EMOJI_FEATURE, uri: foreign }),
 			facet(10, mention, { $type: CUSTOM_EMOJI_FEATURE, uri: foreign }),
 		];
+
 		expect(filterCustomEmojiFacets(facets, "all", COMMUNITY)).toEqual(facets);
+
 		const localOnly = filterCustomEmojiFacets(facets, "local", COMMUNITY);
+
 		expect(localOnly).toEqual([facets[0], { ...facets[2], features: [mention] }]);
+
 		expect(filterCustomEmojiFacets(facets, "none", COMMUNITY)).toEqual([
 			{ ...facets[2], features: [mention] },
 		]);
+
 		expect(filterCustomEmojiFacets([facets[1] as never], "none", COMMUNITY)).toBeUndefined();
 	});
 });

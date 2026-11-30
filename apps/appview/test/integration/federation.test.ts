@@ -469,9 +469,11 @@ describe.skipIf(!routed)(
 			const listed = await xrpc(home, member, `${NS}.actor.listCommunities`);
 
 			expect(listed.status).toBe(200);
+
 			expect((listed.body.communities as { did: string }[]).map((view) => view.did)).toContain(
 				community,
 			);
+
 			expect(listed.body.unavailable).toBeUndefined();
 
 			await managing.stop();
@@ -480,6 +482,7 @@ describe.skipIf(!routed)(
 
 			expect(stopped.status).toBe(200);
 			expect(stopped.body.communities).toEqual([]);
+
 			expect(stopped.body.unavailable).toEqual([
 				{
 					did: community,

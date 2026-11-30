@@ -35,15 +35,17 @@ let supported: boolean | undefined;
 let fetched: FetchedRepo;
 let now: string;
 
-const deps = (): PolyfillDeps => ({
-	database,
-	projections,
-	loader: new CommunityLoader({ db: database.db, tables: database.tables }),
-	support: { check: async () => supported },
-	pdsOf: async () => PDS,
-	publish: (change) => published.push(change),
-	fetchRepo: async () => fetched,
-});
+const deps = (): PolyfillDeps => {
+	return {
+		database,
+		projections,
+		loader: new CommunityLoader({ db: database.db, tables: database.tables }),
+		support: { check: async () => supported },
+		pdsOf: async () => PDS,
+		publish: (change) => published.push(change),
+		fetchRepo: async () => fetched,
+	};
+};
 
 const synced = async (change: SpaceChange) => {
 	for (const entry of change.puts) {
@@ -57,6 +59,7 @@ const synced = async (change: SpaceChange) => {
 			indexedAt: now,
 		});
 	}
+
 	await applyChange(projections, change);
 };
 
@@ -69,12 +72,14 @@ const authorityPut = (space: string, collection: string, rkey: string, value: ob
 	});
 };
 
-const message = (text: string, rkey = nextTid()) => ({
-	kind: "create" as const,
-	collection: COLLECTIONS.message,
-	rkey,
-	value: { $type: COLLECTIONS.message, text, createdAt: now },
-});
+const message = (text: string, rkey = nextTid()) => {
+	return {
+		kind: "create" as const,
+		collection: COLLECTIONS.message,
+		rkey,
+		value: { $type: COLLECTIONS.message, text, createdAt: now },
+	};
+};
 
 const write = (writes: Parameters<typeof applyPolyfillWrites>[2]["writes"], space = CHANNEL) => {
 	return applyPolyfillWrites(deps(), MEMBER, { space, writes });
@@ -96,6 +101,7 @@ const errorCode = async (run: Promise<unknown>) => {
 	} catch (error) {
 		return (error as { code?: string }).code;
 	}
+
 	return "resolved";
 };
 
@@ -104,6 +110,7 @@ beforeEach(async () => {
 	database = await openTestDatabase();
 	published = [];
 	supported = false;
+
 	projections = {
 		db: database.db,
 		tables: database.tables,
@@ -121,6 +128,7 @@ beforeEach(async () => {
 		moderationSpace: SPACES.moderation,
 		indexedAt: now,
 	});
+
 	await database.db.insert(database.tables.spaces).values({
 		uri: CHANNEL,
 		authority: COMMUNITY,
@@ -130,6 +138,7 @@ beforeEach(async () => {
 		host: PDS,
 		createdAt: now,
 	});
+
 	await authorityPut(CHANNEL, COLLECTIONS.channel, SELF, { name: "general" });
 
 	for (const did of [MEMBER, SYNCED]) {
@@ -173,9 +182,11 @@ describe("applyWrites", () => {
 
 	it("lets a react-only member write a reaction and refuses their message", async () => {
 		await adoptMember();
+
 		await database.db
 			.delete(database.tables.records)
 			.where(eq(database.tables.records.collection, COLLECTIONS.channel));
+
 		await authorityPut(CHANNEL, COLLECTIONS.channel, SELF, {
 			name: "general",
 			permissionOverrides: [{ member: MEMBER, allow: [], deny: ["message.send"] }],
@@ -273,6 +284,7 @@ describe("applyWrites", () => {
 		const rkey = nextTid();
 		const outcome = await write([message("same text", rkey)]);
 		const [result] = outcome.results as { uri: string; cid: string }[];
+
 		const store = drizzleSyncStore(database, projections, {
 			threadIdleSeconds: 60,
 			probe: async () => true,
@@ -303,6 +315,7 @@ describe("applyWrites", () => {
 		);
 
 		const rows = await database.db.select().from(database.tables.messages);
+
 		const shape = (author: string) => {
 			const {
 				indexedAt: _indexedAt,
@@ -349,6 +362,7 @@ describe("applyWrites", () => {
 			collection: COLLECTIONS.message,
 			rkey,
 		});
+
 		const list = await listPolyfillRecords(deps(), MEMBER, {
 			space: CHANNEL,
 			collection: COLLECTIONS.message,
@@ -387,7 +401,9 @@ describe("applyWrites", () => {
 });
 
 describe("migration", () => {
-	const tables = () => ({ db: database.db, tables: database.tables });
+	const tables = () => {
+		return { db: database.db, tables: database.tables };
+	};
 
 	const pdsCopy = async (): Promise<FetchedRepo> => {
 		const held = await heldRecords(tables(), CHANNEL, MEMBER);
@@ -442,9 +458,11 @@ describe("migration", () => {
 		const outcome = await completeMigration(deps(), MEMBER, { space: CHANNEL });
 
 		expect(outcome.mode).toBe("polyfill");
+
 		expect(outcome.missing).toEqual([
 			spaceRecordUri(CHANNEL, MEMBER, dropped?.collection ?? "", dropped?.rkey ?? ""),
 		]);
+
 		expect((await loadRepo(tables(), CHANNEL, MEMBER))?.mode).toBe("polyfill");
 		expect(await beginMigration(deps(), MEMBER)).toEqual({ spaces: [CHANNEL] });
 	});
@@ -460,6 +478,7 @@ describe("migration", () => {
 		await write([message("three")]);
 
 		const page = await listForMigration(deps(), MEMBER, { space: CHANNEL, limit: 2 });
+
 		const rest = await listForMigration(deps(), MEMBER, {
 			space: CHANNEL,
 			limit: 2,
@@ -469,6 +488,7 @@ describe("migration", () => {
 		expect(page.records).toHaveLength(2);
 		expect(rest.records).toHaveLength(1);
 		expect(rest.cursor).toBeUndefined();
+
 		expect((await getPolyfillStatus(deps(), MEMBER)).migration).toEqual({
 			spacesTotal: 1,
 			spacesDone: 0,
@@ -497,9 +517,11 @@ describe("fallback", () => {
 		});
 
 		expect(await checkFallback({ database, support }, SYNCED, PDS)).toBe(true);
+
 		expect((await loadActor({ db: database.db, tables: database.tables }, SYNCED))?.mode).toBe(
 			"polyfill",
 		);
+
 		expect(
 			await hostedAuthorsIn({ db: database.db, tables: database.tables }, CHANNEL, [
 				SYNCED,

@@ -15,25 +15,32 @@ let repos: Map<string, Repo>;
 
 const repoOf = (did: string): Repo => {
 	const existing = repos.get(did);
+
 	if (existing) return existing;
+
 	const created: Repo = new Map();
+
 	repos.set(did, created);
+
 	return created;
 };
 
 const seed = (did: string, collection: string, rkey: string, value: Record<string, unknown>) => {
 	const repo = repoOf(did);
+
 	repo.set(collection, [...(repo.get(collection) ?? []), { rkey, value }]);
 };
 
-const fakeClient = (): PdsClient =>
-	({
+const fakeClient = (): PdsClient => {
+	return {
 		getPublicRecord: async (repo: string, collection: string, rkey: string) => {
 			const found = repos
 				.get(repo)
 				?.get(collection)
 				?.find((record) => record.rkey === rkey);
+
 			if (!found) throw new Error(`no ${collection}/${rkey} in ${repo}`);
+
 			return { value: found.value };
 		},
 		xrpc: {
@@ -47,7 +54,8 @@ const fakeClient = (): PdsClient =>
 				})),
 			}),
 		},
-	}) as unknown as PdsClient;
+	} as unknown as PdsClient;
+};
 
 const deps = {
 	hostFor: async (did: string) => `https://pds.test/${did}`,
@@ -67,12 +75,15 @@ const seedLegacyCommunity = (
 		description: "a legacy community",
 		...(options.migratedTo ? { migratedTo: options.migratedTo } : {}),
 	});
+
 	seed(did, LEGACY_COLLECTIONS.role, OWNER_ROLE, { name: "Owner", protected: true, position: 100 });
 	seed(did, LEGACY_COLLECTIONS.role, MEMBER_ROLE, { name: "Member", position: 1 });
+
 	seed(did, LEGACY_COLLECTIONS.member, "3lkmember0001", {
 		subject: options.adminIs ?? ACTOR,
 		roles: [options.adminIs === undefined ? MEMBER_ROLE : OWNER_ROLE],
 	});
+
 	for (let index = 0; index < (options.channels ?? 1); index += 1) {
 		seed(did, LEGACY_COLLECTIONS.channel, `3lkchannel000${index}`, { name: "general" });
 	}
@@ -81,6 +92,7 @@ const seedLegacyCommunity = (
 describe("legacyCandidates", () => {
 	it("reads the actor's own repo, keeping the sidebar order and adding joined communities", async () => {
 		seed(ACTOR, LEGACY_COLLECTIONS.actorData, "self", { status: "", communities: [OWNED] });
+
 		seed(ACTOR, LEGACY_COLLECTIONS.membership, "3lkjoin000001", {
 			community: `at://${JOINED}/${LEGACY_COLLECTIONS.community}/self`,
 		});
@@ -101,6 +113,7 @@ describe("legacyCandidates", () => {
 			status: "",
 			communities: [OWNED, OWNED, ACTOR],
 		});
+
 		seed(ACTOR, LEGACY_COLLECTIONS.membership, "3lkjoin000001", {
 			community: `at://${OWNED}/${LEGACY_COLLECTIONS.community}/self`,
 		});
@@ -138,23 +151,28 @@ describe("legacyCandidates", () => {
 
 	it("does not scan messages once another source has named a community", async () => {
 		let messagePages = 0;
+
 		const counting = {
 			...deps,
 			clientFor: () => {
 				const client = fakeClient();
 				const inner = client.xrpc.query.bind(client.xrpc);
+
 				return {
 					...client,
 					xrpc: {
 						query: async (method: string, params: { collection: string }) => {
 							if (params.collection === LEGACY_COLLECTIONS.message) messagePages += 1;
+
 							return inner(method, params as never);
 						},
 					},
 				} as unknown as PdsClient;
 			},
 		};
+
 		seed(ACTOR, LEGACY_COLLECTIONS.actorData, "self", { status: "", communities: [OWNED] });
+
 		seed(ACTOR, LEGACY_COLLECTIONS.message, "3lkmsg00000001", {
 			channel: `at://${JOINED}/${LEGACY_COLLECTIONS.channel}/3lkchannel0000`,
 		});
@@ -197,6 +215,7 @@ describe("readLegacyCommunity", () => {
 			ownerRepo: true,
 			owner: OWNED,
 		});
+
 		expect(await legacyAdmin(deps, OWNED, OWNED)).toBe(false);
 	});
 

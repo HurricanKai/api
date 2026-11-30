@@ -20,8 +20,9 @@ const HIT: VideoHit = {
 	author: "Vortex",
 };
 
-const reachable = (...urls: string[]) =>
-	vi.fn().mockImplementation((url: string) => Promise.resolve(urls.includes(url)));
+const reachable = (...urls: string[]) => {
+	return vi.fn().mockImplementation((url: string) => Promise.resolve(urls.includes(url)));
+};
 
 describe("searchTerm", () => {
 	it("leads with the artist so the uploader ranks first", () => {
@@ -142,6 +143,7 @@ describe("createVideoArtworkClient", () => {
 		expect(await client.thumbnail(QUERY)).toBe(
 			"https://i.ytimg.com/vi/z0i3sjeL60M/maxresdefault.jpg",
 		);
+
 		expect(search).toHaveBeenCalledWith("Vortex DELTARUNE - Blood Crushers (Album Mix)");
 	});
 

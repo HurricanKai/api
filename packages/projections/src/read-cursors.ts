@@ -5,10 +5,13 @@ export type ReadCursor = { channel: string; cursor: string };
 
 const newestPerChannel = (cursors: readonly ReadCursor[]): Map<string, string> => {
 	const newest = new Map<string, string>();
+
 	for (const { channel, cursor } of cursors) {
 		const current = newest.get(channel);
+
 		if (current === undefined || cursor > current) newest.set(channel, cursor);
 	}
+
 	return newest;
 };
 
@@ -19,21 +22,26 @@ export const mergeReadCursors = async (
 	cursors: readonly ReadCursor[],
 ): Promise<ReadCursor[]> => {
 	const newest = newestPerChannel(cursors);
+
 	if (newest.size === 0) return [];
 
 	const table = deps.tables.readCursors;
+
 	const stored = await deps.db
 		.select({ channel: table.channel, cursor: table.cursor })
 		.from(table)
 		.where(and(eq(table.did, did), inArray(table.channel, [...newest.keys()])));
+
 	const held = new Map(stored.map((row) => [row.channel, row.cursor]));
 
 	const moved = [...newest]
 		.filter(([channel, cursor]) => {
 			const current = held.get(channel);
+
 			return current === undefined || cursor > current;
 		})
 		.map(([channel, cursor]) => ({ channel, cursor }));
+
 	if (moved.length === 0) return [];
 
 	await deps.db
@@ -44,5 +52,6 @@ export const mergeReadCursors = async (
 			set: { community, cursor: sql`excluded.cursor` },
 			setWhere: sql`${table.cursor} < excluded.cursor`,
 		});
+
 	return moved;
 };

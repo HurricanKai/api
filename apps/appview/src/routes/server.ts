@@ -13,22 +13,28 @@ const readPackageVersion = (): string => {
 	try {
 		const path = fileURLToPath(new URL("../../package.json", import.meta.url));
 		const parsed = JSON.parse(readFileSync(path, "utf8")) as { version?: string };
+
 		return parsed.version ?? "0.0.0";
 	} catch {
 		return "0.0.0";
 	}
 };
 
-export const resolveVersion = (): string => process.env.VERSION || readPackageVersion();
+export const resolveVersion = (): string => {
+	return process.env.VERSION || readPackageVersion();
+};
 
 export const describeServer = (ctx: AppContext): ServerDescription => {
 	const features: string[] = [];
+
 	if (ctx.config.VOICE_ENABLED) features.push("voice");
 	if (ctx.config.FEDERATION_ENABLED) features.push("federation");
 	if (ctx.config.pushProviders.length > 0) features.push("push");
 	if (ctx.config.gifsEnabled) features.push("gifs");
+
 	features.push("embeds");
 	features.push("emoji");
+
 	if (ctx.clustered) features.push("nodes");
 
 	return {
@@ -73,6 +79,7 @@ export const registerServerRoutes = ({ server, ctx }: RouteDeps): void => {
 			body: await listNodes(ctx),
 		}),
 	});
+
 	publicRoute(server, social.colibri.beta.server.describeServer, {
 		handler: async () => ({
 			encoding: "application/json" as const,

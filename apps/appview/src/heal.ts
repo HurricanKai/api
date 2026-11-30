@@ -12,6 +12,7 @@ import type { AppContext } from "./context.js";
 const failureCode = (error: unknown): string => {
 	if (error instanceof CommunityCredentialError) return error.failure;
 	if (error instanceof XrpcError) return error.code;
+
 	return "Unknown";
 };
 
@@ -25,17 +26,23 @@ const healOverrides = async (ctx: AppContext, community: string): Promise<void> 
 		},
 		community,
 	);
-	if (healed)
+
+	if (healed) {
 		ctx.log.info({ community, ...healed, code: "PermissionOverridesHealed" }, "heal.overrides");
+	}
 };
 
 const backfills = new Map<string, Promise<void>>();
 
 export const backfillDefaultRole = (ctx: AppContext, community: string): Promise<void> => {
 	const running = backfills.get(community);
+
 	if (running) return running;
+
 	const pending = runDefaultRoleBackfill(ctx, community).finally(() => backfills.delete(community));
+
 	backfills.set(community, pending);
+
 	return pending;
 };
 
@@ -50,19 +57,24 @@ const runDefaultRoleBackfill = async (ctx: AppContext, community: string): Promi
 			},
 			community,
 		);
+
 		if (!backfill) {
 			await healOverrides(ctx, community);
+
 			return;
 		}
+
 		if (backfill.created || backfill.normalized) {
 			ctx.announce.toCommunity(
 				community,
 				roleEvent(backfill.created ? "create" : "update", community, backfill.role),
 			);
 		}
+
 		if (backfill.members > 0) {
 			ctx.authzChanges.publish({ community, collection: COLLECTIONS.member });
 		}
+
 		const detail = {
 			community,
 			role: backfill.role,
@@ -76,21 +88,28 @@ const runDefaultRoleBackfill = async (ctx: AppContext, community: string): Promi
 						? "DefaultRoleNormalized"
 						: "DefaultRoleRepaired",
 		};
+
 		await healOverrides(ctx, community);
+
 		if (backfill.failedMembers > 0) {
 			ctx.log.warn(
 				{ ...detail, failedMembers: backfill.failedMembers, code: "MemberWriteFailed" },
 				"heal.defaultRolePartial",
 			);
+
 			return;
 		}
+
 		ctx.log.info(detail, "heal.defaultRole");
 	} catch (error) {
 		const code = failureCode(error);
+
 		if (error instanceof CommunityCredentialError) {
 			ctx.log.info({ community, code }, "heal.defaultRoleSkipped");
+
 			return;
 		}
+
 		ctx.log.warn({ community, code }, "heal.defaultRoleFailed");
 	}
 };
@@ -103,12 +122,14 @@ export const healOwnerRolePermissions = async (ctx: AppContext): Promise<void> =
 	for (const { did } of rows) {
 		try {
 			const healed = await healOwnerPermissions({ loader: ctx.loader, writer: ctx.writer }, did);
+
 			if (healed.length > 0) {
 				ctx.log.info({ community: did, roles: healed }, "heal.ownerPermissions");
 			}
 		} catch (error) {
 			ctx.log.warn({ community: did, err: error }, "heal.ownerPermissionsFailed");
 		}
+
 		await backfillDefaultRole(ctx, did);
 	}
 };

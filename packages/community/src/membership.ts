@@ -78,9 +78,11 @@ export class Membership {
 
 	async join(community: string, actor: string, invitation?: string): Promise<JoinOutcome> {
 		const row = await this.deps.loader.community(community);
+
 		if (!row) throw new MembershipError("communityNotFound", `no community at ${community}`);
 
 		const authz = await this.deps.loader.authz(community, actor);
+
 		if (authz.isBanned) throw new MembershipError("banned", "you are banned from this community");
 		if (authz.member) throw new MembershipError("alreadyMember", "you are already a member");
 
@@ -94,18 +96,21 @@ export class Membership {
 				createdAt: this.now().toISOString(),
 				dismissedAt: null,
 			});
+
 			await (invitation
 				? application.onConflictDoUpdate({
 						target: [this.deps.tables.applications.community, this.deps.tables.applications.did],
 						set: { invitation },
 					})
 				: application.onConflictDoNothing());
+
 			return { status: "pending" };
 		}
 
 		if (invitation) await this.consumeInvitation(invitation);
 
 		const roles = await this.admit(community, actor);
+
 		return { status: "joined", roles };
 	}
 
@@ -121,6 +126,7 @@ export class Membership {
 
 	async admit(community: string, subject: string, granted: string[] = []): Promise<string[]> {
 		const roles = await this.withDefaultRoles(community, granted);
+
 		await this.deps.writer.put(community, {
 			space: this.deps.writer.spaces(community).members,
 			collection: COLLECTIONS.member,
@@ -132,6 +138,7 @@ export class Membership {
 				joinedAt: this.now().toISOString(),
 			},
 		});
+
 		await this.deps.db
 			.delete(this.deps.tables.applications)
 			.where(
@@ -140,6 +147,7 @@ export class Membership {
 					eq(this.deps.tables.applications.did, subject),
 				),
 			);
+
 		return roles;
 	}
 
@@ -154,11 +162,15 @@ export class Membership {
 				),
 			)
 			.limit(1);
+
 		if (!application) {
 			throw new MembershipError("applicationNotFound", `${subject} has not applied to join`);
 		}
+
 		const roles = await this.admit(community, subject);
+
 		if (application.invitation) await this.consumeInvitation(application.invitation);
+
 		return roles;
 	}
 
@@ -174,17 +186,20 @@ export class Membership {
 			)
 			.returning({ did: this.deps.tables.applications.did });
 
-		if (updated.length === 0)
+		if (updated.length === 0) {
 			throw new MembershipError("applicationNotFound", `${subject} has not applied to join`);
+		}
 	}
 
 	private async assertNotSoleOwner(community: string, subject: string): Promise<void> {
 		const authz = await this.deps.loader.authz(community, subject);
+
 		if (!isAdmin(authz)) return;
 
 		const protectedRoles = new Set(
 			(await this.deps.loader.roles(community)).filter((role) => role.protected).map((r) => r.rkey),
 		);
+
 		const members = await this.deps.db
 			.select()
 			.from(this.deps.tables.members)
@@ -193,6 +208,7 @@ export class Membership {
 		const otherAdmins = members.filter(
 			(member) => member.did !== subject && member.roles.some((rkey) => protectedRoles.has(rkey)),
 		);
+
 		if (otherAdmins.length === 0) {
 			throw new MembershipError(
 				"soleOwner",
@@ -203,7 +219,9 @@ export class Membership {
 
 	async leave(community: string, actor: string): Promise<void> {
 		const authz = await this.deps.loader.authz(community, actor);
+
 		if (!authz.member) throw new MembershipError("notMember", "you are not a member");
+
 		await this.assertNotSoleOwner(community, actor);
 		await this.remove(community, actor);
 	}
@@ -213,10 +231,13 @@ export class Membership {
 			this.deps.loader.authz(community, actor),
 			this.deps.loader.authz(community, subject),
 		]);
+
 		if (!target.member) throw new MembershipError("notMember", `${subject} is not a member`);
+
 		if (!outranks(acting, target)) {
 			throw new MembershipError("hierarchy", "you do not outrank that member");
 		}
+
 		await this.remove(community, subject);
 	}
 
@@ -234,6 +255,7 @@ export class Membership {
 		requested: string[],
 	): Promise<string[]> {
 		const roles = await this.withDefaultRoles(community, requested);
+
 		await this.deps.writer.put(community, {
 			space: this.deps.writer.spaces(community).members,
 			collection: COLLECTIONS.member,
@@ -246,6 +268,7 @@ export class Membership {
 				...(member.nickname ? { nickname: member.nickname } : {}),
 			},
 		});
+
 		return roles;
 	}
 
@@ -258,11 +281,14 @@ export class Membership {
 			this.deps.loader.authz(community, actor),
 			this.deps.loader.authz(community, subject),
 		]);
+
 		if (!acting.isOwner && (acting.isBanned || !holdsOwnerRole(acting))) {
 			throw new MembershipError("notOwner", "only an owner can transfer ownership");
 		}
+
 		if (target.isBanned) throw new MembershipError("banned", `${subject} is banned`);
 		if (!target.member) throw new MembershipError("notMember", `${subject} is not a member`);
+
 		if (holdsOwnerRole(target)) {
 			throw new MembershipError("alreadyOwner", `${subject} already owns this community`);
 		}
@@ -273,6 +299,7 @@ export class Membership {
 					.slice(0, 1)
 					.map((role) => role.rkey)
 			: acting.roles.filter((role) => role.protected).map((role) => role.rkey);
+
 		if (ownerRoles.length === 0) {
 			throw new MembershipError("roleNotFound", "this community has no owner role");
 		}
@@ -282,11 +309,13 @@ export class Membership {
 		]);
 
 		if (!acting.member) return { owner, previousOwner: [] };
+
 		const previousOwner = await this.writeRoles(
 			community,
 			acting.member,
 			acting.member.roles.filter((rkey) => !ownerRoles.includes(rkey)),
 		);
+
 		return { owner, previousOwner };
 	}
 
@@ -300,26 +329,34 @@ export class Membership {
 			this.deps.loader.authz(community, actor),
 			this.deps.loader.authz(community, subject),
 		]);
+
 		if (!target.member) throw new MembershipError("notMember", `${subject} is not a member`);
+
 		if (subject !== actor && !outranks(acting, target)) {
 			throw new MembershipError("hierarchy", "you do not outrank that member");
 		}
 
 		const known = await this.deps.loader.roles(community);
+
 		const roles = [
 			...new Set([
 				...requested,
 				...known.filter((role) => role.isDefault).map((role) => role.rkey),
 			]),
 		];
+
 		const byKey = new Map(known.map((role) => [role.rkey, role]));
+
 		const touched = [...new Set([...roles, ...target.member.roles])].filter(
 			(rkey) => !roles.includes(rkey) || !target.member?.roles.includes(rkey),
 		);
+
 		for (const rkey of touched) {
 			const role = byKey.get(rkey);
+
 			if (!role) throw new MembershipError("roleNotFound", `no role ${rkey} in this community`);
 			if (role.isDefault) continue;
+
 			if (!acting.isOwner && !outranksPositionOf(acting, role.position)) {
 				throw new MembershipError("hierarchy", `you do not outrank the role ${role.name}`);
 			}
@@ -337,6 +374,7 @@ export class Membership {
 				...(target.member.nickname ? { nickname: target.member.nickname } : {}),
 			},
 		});
+
 		return roles;
 	}
 }
@@ -347,5 +385,6 @@ const outranksPositionOf = (
 ): boolean => {
 	if (authz.isOwner) return true;
 	if (authz.roles.length === 0) return false;
+
 	return Math.max(...authz.roles.map((role) => role.position)) > position;
 };

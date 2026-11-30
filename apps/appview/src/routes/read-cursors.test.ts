@@ -27,11 +27,12 @@ let announced: { did: string; frame: ServerFrame }[];
 
 const noStatuses = { unreadStatus: async () => [] };
 
-const put = (cursors: { channel: string; cursor: string }[], community = COMMUNITY) =>
-	handlePutReadCursors(ctx, noStatuses, MEMBER, { community, cursors });
+const put = (cursors: { channel: string; cursor: string }[], community = COMMUNITY) => {
+	return handlePutReadCursors(ctx, noStatuses, MEMBER, { community, cursors });
+};
 
-const stored = async () =>
-	(
+const stored = async () => {
+	return (
 		await database.db
 			.select({
 				channel: database.tables.readCursors.channel,
@@ -40,11 +41,13 @@ const stored = async () =>
 			.from(database.tables.readCursors)
 			.where(eq(database.tables.readCursors.did, MEMBER))
 	).sort((a, b) => a.channel.localeCompare(b.channel));
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
 	announced = [];
 	readMoved.mockClear();
+
 	ctx = {
 		announce: {
 			...silentAnnouncer,
@@ -81,6 +84,7 @@ describe("putReadCursors", () => {
 			{ channel: GENERAL, cursor: "3lkaaaaaaaaa2" },
 			{ channel: THREAD, cursor: "3lkaaaaaaaaa3" },
 		]);
+
 		expect(announced).toEqual([
 			{
 				did: MEMBER,
@@ -98,10 +102,12 @@ describe("putReadCursors", () => {
 
 	it("hands the cursors that moved to the push fan-out", async () => {
 		await put([{ channel: GENERAL, cursor: "3lkaaaaaaaaa7" }]);
+
 		await put([
 			{ channel: GENERAL, cursor: "3lkaaaaaaaaa4" },
 			{ channel: RANDOM, cursor: "3lkaaaaaaaaa6" },
 		]);
+
 		await put([{ channel: RANDOM, cursor: "3lkaaaaaaaaa6" }]);
 
 		expect(readMoved.mock.calls).toEqual([
@@ -122,6 +128,7 @@ describe("putReadCursors", () => {
 			{ channel: GENERAL, cursor: "3lkaaaaaaaaa2" },
 			{ channel: RANDOM, cursor: "3lkaaaaaaaaa3" },
 		]);
+
 		await put([{ channel: GENERAL, cursor: "3lkaaaaaaaaa5" }]);
 
 		expect(await stored()).toEqual([
@@ -135,6 +142,7 @@ describe("putReadCursors", () => {
 			{ channel: GENERAL, cursor: "3lkaaaaaaaaa7" },
 			{ channel: RANDOM, cursor: "3lkaaaaaaaaa3" },
 		]);
+
 		announced = [];
 
 		await put([

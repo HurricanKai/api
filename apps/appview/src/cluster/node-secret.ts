@@ -64,6 +64,7 @@ export const joinCluster = async (options: JoinOptions): Promise<NodeCredentials
 	}
 
 	const request = options.fetch ?? fetch;
+
 	const response = await request(new URL(JOIN_PATH, options.mainUrl), {
 		method: "POST",
 		headers: { "content-type": "application/json" },

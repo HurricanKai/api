@@ -37,34 +37,40 @@ let ctx: AppContext;
 let published: Published[];
 let writes: RecordWrite[];
 
-const recordingAnnouncer = (): Announcer => ({
-	...silentAnnouncer,
-	toChannel: (space, frame) => {
-		published.push({ space, frame });
-	},
-	message: (space, event, message) => {
-		published.push({ space, frame: messageEvent(event, space, message) });
-	},
-});
+const recordingAnnouncer = (): Announcer => {
+	return {
+		...silentAnnouncer,
+		toChannel: (space, frame) => {
+			published.push({ space, frame });
+		},
+		message: (space, event, message) => {
+			published.push({ space, frame: messageEvent(event, space, message) });
+		},
+	};
+};
 
-const fakeWriter = (): CommunityWriter =>
-	({
+const fakeWriter = (): CommunityWriter => {
+	return {
 		spaces: (community: string) => communitySpaces(community),
 		put: async (community: string, write: RecordWrite) => {
 			writes.push(write);
+
 			const rkey = write.rkey ?? nextTid();
+
 			return { uri: `at://${community}/${write.collection}/${rkey}`, rkey };
 		},
-	}) as unknown as CommunityWriter;
+	} as unknown as CommunityWriter;
+};
 
-const putChannel = (space: string, skey: string) =>
-	database.db.insert(database.tables.channels).values({
+const putChannel = (space: string, skey: string) => {
+	return database.db.insert(database.tables.channels).values({
 		space,
 		community: COMMUNITY,
 		spaceType: SPACE_TYPES.channelText,
 		skey,
 		name: skey,
 	});
+};
 
 const putMessage = async (rkey: string) => {
 	await database.db.insert(database.tables.messages).values({
@@ -82,12 +88,14 @@ const putMessage = async (rkey: string) => {
 const move = (rkeys: string[]) => {
 	const writer = fakeWriter();
 	const channels = new ChannelViews(ctx, new ActorViews(ctx));
+
 	const membership = new Membership({
 		db: database.db,
 		tables: database.tables,
 		loader: ctx.loader,
 		writer,
 	});
+
 	const moderation = new Moderation({
 		db: database.db,
 		tables: database.tables,
@@ -95,6 +103,7 @@ const move = (rkeys: string[]) => {
 		writer,
 		membership,
 	});
+
 	return moveMessages(
 		{ ctx, channels, threads: new ThreadViews(ctx, channels), moderation },
 		MOVER,
@@ -110,6 +119,7 @@ beforeEach(async () => {
 	database = await openTestDatabase();
 	published = [];
 	writes = [];
+
 	ctx = {
 		announce: recordingAnnouncer(),
 		database,
@@ -136,6 +146,7 @@ beforeEach(async () => {
 	} as unknown as AppContext;
 
 	const spaces = communitySpaces(COMMUNITY);
+
 	await database.db.insert(database.tables.communities).values({
 		did: COMMUNITY,
 		name: "Test",
@@ -146,6 +157,7 @@ beforeEach(async () => {
 		moderationSpace: spaces.moderation,
 		indexedAt: NOW,
 	});
+
 	await database.db.insert(database.tables.roles).values({
 		community: COMMUNITY,
 		rkey: "movers",
@@ -158,6 +170,7 @@ beforeEach(async () => {
 		protected: false,
 		channelOverrides: [],
 	});
+
 	await database.db.insert(database.tables.members).values({
 		community: COMMUNITY,
 		did: MOVER,
@@ -165,6 +178,7 @@ beforeEach(async () => {
 		joinedAt: NOW,
 		nickname: null,
 	});
+
 	await putChannel(SOURCE, "3lkchannelsrc00");
 	await putChannel(DESTINATION, "3lkchanneldst00");
 });
@@ -177,13 +191,16 @@ describe("moving messages", () => {
 	it("labels each message in its source and announces it in the destination", async () => {
 		const first = nextTid();
 		const second = nextTid();
+
 		await putMessage(first);
 		await putMessage(second);
 
 		const result = await move([first, second]);
 
 		expect(result.count).toBe(2);
+
 		const labels = published.filter(({ frame }) => frame.$type.endsWith("#labelEvent"));
+
 		expect(labels).toEqual(
 			[first, second].map((rkey) => ({
 				space: SOURCE,
@@ -195,7 +212,9 @@ describe("moving messages", () => {
 				}),
 			})),
 		);
+
 		const arrivals = published.filter(({ frame }) => frame.$type.endsWith("#messageEvent"));
+
 		expect(arrivals).toEqual(
 			[first, second].map((rkey) => ({
 				space: DESTINATION,
@@ -210,6 +229,7 @@ describe("moving messages", () => {
 
 	it("writes a moved label that points at the destination", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 
 		await move([rkey]);

@@ -51,8 +51,8 @@ const REGISTRATION = "3lkbridgeaaaa";
 const GUILD = "guild-1";
 const ROOM = "room-1";
 
-const registration = (overrides: Partial<RegistrationView> = {}): RegistrationView =>
-	({
+const registration = (overrides: Partial<RegistrationView> = {}): RegistrationView => {
+	return {
 		id: REGISTRATION,
 		community: COMMUNITY,
 		bridge: BRIDGE_DID,
@@ -64,10 +64,11 @@ const registration = (overrides: Partial<RegistrationView> = {}): RegistrationVi
 		createdBy: MEMBER,
 		createdAt: "2026-09-24T00:00:00.000Z",
 		...overrides,
-	}) as RegistrationView;
+	} as RegistrationView;
+};
 
-const messageView = (overrides: Record<string, unknown> = {}): MessageView =>
-	({
+const messageView = (overrides: Record<string, unknown> = {}): MessageView => {
+	return {
 		uri: `at://${MEMBER}/social.colibri.beta.message/3lkmsg0000001`,
 		rkey: "3lkmsg0000001",
 		channel: CHANNEL,
@@ -84,7 +85,8 @@ const messageView = (overrides: Record<string, unknown> = {}): MessageView =>
 		reactions: [],
 		labels: [],
 		...overrides,
-	}) as unknown as MessageView;
+	} as unknown as MessageView;
+};
 
 class FakeConnector implements ReactingConnector, ThreadingConnector, ModeratingConnector {
 	readonly platform = "test";
@@ -109,6 +111,7 @@ class FakeConnector implements ReactingConnector, ThreadingConnector, Moderating
 	}
 	async sendMessage(message: OutboundMessage) {
 		this.sent.push(message);
+
 		return `remote-${this.nextId++}`;
 	}
 	async editMessage(edit: OutboundEdit) {
@@ -126,6 +129,7 @@ class FakeConnector implements ReactingConnector, ThreadingConnector, Moderating
 	}
 	async createThread(thread: OutboundThread) {
 		this.threads.push(thread);
+
 		return `remote-thread-${this.threads.length}`;
 	}
 	async renameThread(thread: OutboundThreadChange) {
@@ -141,6 +145,7 @@ class FakeConnector implements ReactingConnector, ThreadingConnector, Moderating
 
 const fakeClient = (registrations: () => RegistrationView[]) => {
 	let rkeys = 0;
+
 	const client = {
 		did: BRIDGE_DID,
 		appviewUrl: "https://appview.test",
@@ -190,6 +195,7 @@ const fakeClient = (registrations: () => RegistrationView[]) => {
 		leave: vi.fn(async () => {}),
 		replaceAvatar: vi.fn(async () => 0),
 	};
+
 	return client;
 };
 
@@ -208,6 +214,7 @@ beforeEach(async () => {
 	client = fakeClient(() => current);
 	subscribed = [];
 	store = new MemoryBridgeStore();
+
 	bridge = new Bridge({
 		client: client as unknown as ColibriClient,
 		connector,
@@ -215,6 +222,7 @@ beforeEach(async () => {
 		sleep: async () => {},
 		createEventStream: (options: EventStreamOptions) => {
 			deliver = options.onFrame;
+
 			return {
 				start: () => {},
 				stop: () => {},
@@ -224,6 +232,7 @@ beforeEach(async () => {
 			};
 		},
 	});
+
 	await bridge.start();
 });
 
@@ -231,8 +240,8 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-const inboundMessage = (id: string, markdown: string, extra: Record<string, unknown> = {}) =>
-	connector.context?.emit({
+const inboundMessage = (id: string, markdown: string, extra: Record<string, unknown> = {}) => {
+	return connector.context?.emit({
 		type: "message",
 		remoteSpace: GUILD,
 		remoteRoom: ROOM,
@@ -241,10 +250,12 @@ const inboundMessage = (id: string, markdown: string, extra: Record<string, unkn
 		markdown,
 		...extra,
 	});
+};
 
 describe("configuration", () => {
 	it("subscribes to linked channels and reports the connector's rooms", () => {
 		expect(subscribed).toEqual([CHANNEL]);
+
 		expect(client.putRemoteRooms).toHaveBeenCalledWith(
 			{ community: COMMUNITY, registration: REGISTRATION },
 			[{ id: ROOM, name: "general" }],
@@ -262,9 +273,11 @@ describe("configuration", () => {
 
 	it("keeps trying to load its configuration until the AppView answers", async () => {
 		const later = fakeClient(() => [registration()]);
+
 		later.getConfiguration
 			.mockRejectedValueOnce(new Error("connect ECONNREFUSED"))
 			.mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
+
 		const retrying = new Bridge({
 			client: later as unknown as ColibriClient,
 			connector: new FakeConnector(),
@@ -294,6 +307,7 @@ describe("configuration", () => {
 		client.leave.mockImplementation(async () => {
 			current = [];
 		});
+
 		connector.context?.emit({ type: "spaceLeft", remoteSpace: GUILD });
 		await vi.waitFor(() => expect(subscribed).toEqual([]));
 
@@ -305,10 +319,12 @@ describe("configuration", () => {
 
 	it("lists the communities a remote space is connected to", async () => {
 		const other = "did:plc:otherxxxxxxxxxxxxxxxxxxxxxxx";
+
 		current = [
 			registration({ communityName: "Birds" }),
 			registration({ community: other, id: "3lkbridgebbbb", links: [] }),
 		];
+
 		await bridge.refresh();
 
 		expect(connector.context?.connections(GUILD)).toEqual([
@@ -319,6 +335,7 @@ describe("configuration", () => {
 
 	it("disconnects only the picked community when the remote side asks", async () => {
 		const other = "did:plc:otherxxxxxxxxxxxxxxxxxxxxxxx";
+
 		current = [registration(), registration({ community: other, id: "3lkbridgebbbb" })];
 		await bridge.refresh();
 
@@ -331,6 +348,7 @@ describe("configuration", () => {
 
 	it("disconnects every community of the remote space without a pick", async () => {
 		const other = "did:plc:otherxxxxxxxxxxxxxxxxxxxxxxx";
+
 		current = [registration(), registration({ community: other, id: "3lkbridgebbbb" })];
 		await bridge.refresh();
 
@@ -342,6 +360,7 @@ describe("configuration", () => {
 		expect(await connector.context?.disconnect(GUILD, "did:plc:nobodyxxxxxxxxxxxxxxxxxxxxx")).toBe(
 			0,
 		);
+
 		expect(client.leave).not.toHaveBeenCalled();
 	});
 
@@ -397,6 +416,7 @@ describe("from the other service into Colibri", () => {
 		await bridge.idle();
 
 		const first = await client.postMessage.mock.results[0]?.value;
+
 		expect(client.postMessage.mock.calls[1]?.[0]).toMatchObject({
 			parent: { did: COMMUNITY, rkey: first.rkey },
 		});
@@ -405,6 +425,7 @@ describe("from the other service into Colibri", () => {
 	it("edits and deletes the messages it posted", async () => {
 		inboundMessage("m1", "first");
 		await bridge.idle();
+
 		connector.context?.emit({
 			type: "messageEdit",
 			remoteSpace: GUILD,
@@ -412,12 +433,14 @@ describe("from the other service into Colibri", () => {
 			id: "m1",
 			markdown: "second",
 		});
+
 		connector.context?.emit({
 			type: "messageDelete",
 			remoteSpace: GUILD,
 			remoteRoom: ROOM,
 			id: "m1",
 		});
+
 		await bridge.idle();
 
 		expect(client.editMessage).toHaveBeenCalledWith(expect.objectContaining({ text: "second" }));
@@ -433,6 +456,7 @@ describe("from the other service into Colibri", () => {
 			author: { id: "alice-1", name: "Alice" },
 			markdown: "nobody hears this",
 		});
+
 		await bridge.idle();
 
 		expect(client.postMessage).not.toHaveBeenCalled();
@@ -445,6 +469,7 @@ describe("from the other service into Colibri", () => {
 				{ url: "https://cdn.test/huge.png", size: 999_999_999 },
 			],
 		});
+
 		await bridge.idle();
 
 		expect(client.postMessage.mock.calls[0]?.[0].attachments).toEqual([
@@ -461,6 +486,7 @@ describe("from the other service into Colibri", () => {
 		client.postMessage.mockRejectedValueOnce(
 			new ColibriRequestError(429, "RateLimited", "slow down", 1),
 		);
+
 		inboundMessage("m1", "eventually");
 		await bridge.idle();
 
@@ -470,6 +496,7 @@ describe("from the other service into Colibri", () => {
 	it("adds a reaction to a relayed message", async () => {
 		inboundMessage("m1", "react to me");
 		await bridge.idle();
+
 		connector.context?.emit({
 			type: "reactionAdd",
 			remoteSpace: GUILD,
@@ -478,9 +505,11 @@ describe("from the other service into Colibri", () => {
 			author: { id: "bob-1", name: "Bob" },
 			emoji: "👍",
 		});
+
 		await bridge.idle();
 
 		const posted = await client.postMessage.mock.results[0]?.value;
+
 		expect(client.addReaction).toHaveBeenCalledWith(
 			expect.objectContaining({
 				target: { did: COMMUNITY, rkey: posted.rkey },
@@ -492,10 +521,11 @@ describe("from the other service into Colibri", () => {
 });
 
 describe("avatars", () => {
-	const withAvatar = (id: string, avatarUrl?: string) =>
-		inboundMessage(id, "hi", {
+	const withAvatar = (id: string, avatarUrl?: string) => {
+		return inboundMessage(id, "hi", {
 			author: { id: "alice-1", name: "Alice", ...(avatarUrl ? { avatarUrl } : {}) },
 		});
+	};
 
 	it("uploads an avatar once while it stays the same", async () => {
 		withAvatar("m1", "https://cdn.test/a.png");
@@ -509,12 +539,14 @@ describe("avatars", () => {
 	it("swaps the old avatar out of earlier records when it changes", async () => {
 		withAvatar("m1", "https://cdn.test/a.png");
 		await bridge.idle();
+
 		client.uploadBlob.mockResolvedValueOnce({
 			$type: "blob",
 			ref: { $link: "bafynew" },
 			mimeType: "image/png",
 			size: 1,
 		});
+
 		withAvatar("m2", "https://cdn.test/b.png");
 		await bridge.idle();
 
@@ -541,13 +573,14 @@ describe("avatars", () => {
 });
 
 describe("from Colibri to the other service", () => {
-	const messageFrame = (event: "create" | "update", message: MessageView) =>
-		deliver({
+	const messageFrame = (event: "create" | "update", message: MessageView) => {
+		return deliver({
 			$type: "social.colibri.beta.sync.defs#messageEvent",
 			event,
 			channel: CHANNEL,
 			message,
 		});
+	};
 
 	it("sends a Colibri message as markdown under the author's name", async () => {
 		messageFrame("create", messageView());
@@ -576,6 +609,7 @@ describe("from Colibri to the other service", () => {
 			"update",
 			messageView({ text: "changed", facets: [], updatedAt: "2026-09-24T00:01:00.000Z" }),
 		);
+
 		await bridge.idle();
 
 		expect(connector.sent).toEqual([]);
@@ -600,11 +634,14 @@ describe("from Colibri to the other service", () => {
 			rkey: `${legacyChannel} ${MEMBER} 3lkmsg0000001`,
 			origin: "colibri",
 		});
+
 		messageFrame("create", messageView());
+
 		messageFrame(
 			"update",
 			messageView({ text: "changed", facets: [], updatedAt: "2026-09-24T00:01:00.000Z" }),
 		);
+
 		await bridge.idle();
 
 		expect(connector.sent).toEqual([]);
@@ -619,6 +656,7 @@ describe("from Colibri to the other service", () => {
 			message: messageView(),
 			imported: true,
 		});
+
 		await bridge.idle();
 
 		expect(connector.sent).toEqual([]);
@@ -637,6 +675,7 @@ describe("from Colibri to the other service", () => {
 				},
 			}),
 		);
+
 		await bridge.idle();
 
 		expect(connector.sent).toEqual([]);
@@ -655,6 +694,7 @@ describe("from Colibri to the other service", () => {
 				},
 			}),
 		);
+
 		await bridge.idle();
 
 		expect(connector.sent).toHaveLength(1);
@@ -663,16 +703,19 @@ describe("from Colibri to the other service", () => {
 	it("edits and deletes what it sent", async () => {
 		messageFrame("create", messageView());
 		await bridge.idle();
+
 		messageFrame(
 			"update",
 			messageView({ text: "changed", facets: [], updatedAt: "2026-09-24T00:01:00.000Z" }),
 		);
+
 		deliver({
 			$type: "social.colibri.beta.sync.defs#messageEvent",
 			event: "delete",
 			channel: CHANNEL,
 			subject: { did: MEMBER, rkey: "3lkmsg0000001" },
 		});
+
 		await bridge.idle();
 
 		expect(connector.edits).toEqual([{ id: "remote-1", markdown: "changed" }]);
@@ -702,6 +745,7 @@ describe("from Colibri to the other service", () => {
 				suppressedEmbeds: ["https://hidden.test"],
 			}),
 		);
+
 		await bridge.idle();
 
 		expect(connector.sent[0]?.attachments).toEqual([
@@ -716,6 +760,7 @@ describe("from Colibri to the other service", () => {
 				height: 3,
 			},
 		]);
+
 		expect(connector.sent[0]?.embeds).toEqual([
 			{ url: "https://example.com", title: "Example", imageUrl: "https://img.test/1" },
 		]);
@@ -729,6 +774,7 @@ describe("from Colibri to the other service", () => {
 				suppressedEmbeds: ["https://example.com"],
 			}),
 		);
+
 		await bridge.idle();
 
 		expect(connector.sent[0]?.embeds).toEqual([]);
@@ -737,6 +783,7 @@ describe("from Colibri to the other service", () => {
 	it("sends link previews with an edit", async () => {
 		messageFrame("create", messageView());
 		await bridge.idle();
+
 		messageFrame(
 			"update",
 			messageView({
@@ -744,6 +791,7 @@ describe("from Colibri to the other service", () => {
 				embeds: [{ uri: "https://example.com", siteName: "Example" }],
 			}),
 		);
+
 		await bridge.idle();
 
 		expect(connector.editEmbeds).toEqual([[{ url: "https://example.com", siteName: "Example" }]]);
@@ -752,8 +800,9 @@ describe("from Colibri to the other service", () => {
 	it("reacts once per emoji and takes the reaction back when the last person does", async () => {
 		messageFrame("create", messageView());
 		await bridge.idle();
-		const reaction = (event: "create" | "delete", actor: string) =>
-			deliver({
+
+		const reaction = (event: "create" | "delete", actor: string) => {
+			return deliver({
 				$type: "social.colibri.beta.sync.defs#reactionEvent",
 				event,
 				channel: CHANNEL,
@@ -761,6 +810,7 @@ describe("from Colibri to the other service", () => {
 				emoji: "🎉",
 				actor,
 			});
+		};
 
 		reaction("create", MEMBER);
 		reaction("create", "did:plc:secondmemberxxxxxxxxxxxxxx");
@@ -839,32 +889,35 @@ describe("open channels", () => {
 	let hear: (frame: ServerFrame) => void;
 	let heardChannels: string[];
 
-	const openRegistration = (overrides: Partial<RegistrationView> = {}) =>
-		registration({ links: [], channels: [OPEN], ...overrides } as Partial<RegistrationView>);
+	const openRegistration = (overrides: Partial<RegistrationView> = {}) => {
+		return registration({ links: [], channels: [OPEN], ...overrides } as Partial<RegistrationView>);
+	};
 
 	const openFrame = (
 		event: "create" | "update",
 		message: MessageView,
 		extra: Record<string, unknown> = {},
-	) =>
-		hear({
+	) => {
+		return hear({
 			$type: "social.colibri.beta.sync.defs#messageEvent",
 			event,
 			channel: OPEN,
 			message,
 			...extra,
 		});
+	};
 
-	const deleteFrame = (did: string, rkey: string, channel = OPEN) =>
-		hear({
+	const deleteFrame = (did: string, rkey: string, channel = OPEN) => {
+		return hear({
 			$type: "social.colibri.beta.sync.defs#messageEvent",
 			event: "delete",
 			channel,
 			subject: { did, rkey },
 		});
+	};
 
-	const hiddenFrame = (did: string, rkey: string) =>
-		hear({
+	const hiddenFrame = (did: string, rkey: string) => {
+		return hear({
 			$type: "social.colibri.beta.sync.defs#labelEvent",
 			event: "create",
 			space: OPEN,
@@ -872,6 +925,7 @@ describe("open channels", () => {
 			val: "hidden",
 			src: COMMUNITY,
 		});
+	};
 
 	const bridgeOwnAuthor = {
 		did: COMMUNITY,
@@ -889,6 +943,7 @@ describe("open channels", () => {
 			sleep: async () => {},
 			createEventStream: (options: EventStreamOptions) => {
 				hear = options.onFrame;
+
 				return {
 					start: () => {},
 					stop: () => {},
@@ -940,6 +995,7 @@ describe("open channels", () => {
 			author: { id: "alice-1", name: "Alice" },
 			markdown: "hi",
 		});
+
 		await openBridge.idle();
 
 		expect(client.postMessage).not.toHaveBeenCalled();
@@ -991,6 +1047,7 @@ describe("open channels", () => {
 				updatedAt: "2026-09-24T00:02:00.000Z",
 			}),
 		);
+
 		await openBridge.idle();
 
 		expect(open.heard).toEqual([
@@ -1044,6 +1101,7 @@ describe("open channels", () => {
 				updatedAt: "2026-09-24T00:02:00.000Z",
 			},
 		]);
+
 		expect(client.getMember).toHaveBeenCalledWith({
 			community: COMMUNITY,
 			registration: REGISTRATION,
@@ -1060,6 +1118,7 @@ describe("open channels", () => {
 		expect(open.edits).toEqual([
 			expect.objectContaining({ rkey: "3lkmsg0000001", markdown: "changed" }),
 		]);
+
 		expect(open.deletes).toEqual([
 			{
 				community: COMMUNITY,
@@ -1105,8 +1164,8 @@ describe("open channels", () => {
 	});
 
 	it("routes reactions with their custom emoji and skips the ones it added", async () => {
-		const reaction = (event: "create" | "delete", extra: Record<string, unknown> = {}) =>
-			hear({
+		const reaction = (event: "create" | "delete", extra: Record<string, unknown> = {}) => {
+			return hear({
 				$type: "social.colibri.beta.sync.defs#reactionEvent",
 				event,
 				channel: OPEN,
@@ -1116,13 +1175,16 @@ describe("open channels", () => {
 				customEmoji: { uri: `at://${MEMBER}/social.colibri.beta.emoji/party`, cid: "bafy" },
 				...extra,
 			});
+		};
 
 		reaction("create");
 		reaction("delete");
+
 		reaction("create", {
 			actor: COMMUNITY,
 			bridged: { registration: REGISTRATION, platform: "test", remoteId: "bob", name: "Bob" },
 		});
+
 		await openBridge.idle();
 
 		const expected = {
@@ -1135,6 +1197,7 @@ describe("open channels", () => {
 			actor: MEMBER,
 			customEmoji: { uri: `at://${MEMBER}/social.colibri.beta.emoji/party` },
 		};
+
 		expect(open.reactions).toEqual([
 			{ event: "add", reaction: expected },
 			{ event: "remove", reaction: expected },
@@ -1169,6 +1232,7 @@ describe("open channels", () => {
 			channel: OPEN_THREAD,
 			message: messageView({ channel: OPEN_THREAD }),
 		});
+
 		hear(threadFrame("update", { channel: OPEN, thread: { ...openThread, name: "Solved" } }));
 		hear(threadFrame("delete", { channel: OPEN, space: OPEN_THREAD }));
 		await openBridge.idle();
@@ -1176,12 +1240,15 @@ describe("open channels", () => {
 		expect(open.heard).toEqual([
 			expect.objectContaining({ channel: OPEN, thread: OPEN_THREAD, rkey: "3lkmsg0000001" }),
 		]);
+
 		const ref = { community: COMMUNITY, registration: REGISTRATION, channel: OPEN };
+
 		expect(open.threads).toEqual([
 			{ event: "create", thread: { ...ref, thread: OPEN_THREAD, name: "Help" } },
 			{ event: "update", thread: { ...ref, thread: OPEN_THREAD, name: "Solved" } },
 			{ event: "delete", thread: { ...ref, thread: OPEN_THREAD } },
 		]);
+
 		expect(heardChannels).toEqual([OPEN]);
 	});
 
@@ -1189,11 +1256,13 @@ describe("open channels", () => {
 		client.listThreads.mockResolvedValueOnce({
 			threads: [threadView({ space: OPEN_THREAD, channel: OPEN })],
 		});
+
 		await openBridge.refresh();
 
 		expect(client.listThreads).toHaveBeenLastCalledWith(
 			expect.objectContaining({ community: COMMUNITY, channel: OPEN }),
 		);
+
 		expect(heardChannels).toEqual([OPEN, OPEN_THREAD]);
 	});
 
@@ -1214,6 +1283,7 @@ describe("open channels", () => {
 			openRegistration({ channels: [OPEN, SECOND] } as Partial<RegistrationView>),
 			openRegistration({ id: other }),
 		];
+
 		await openBridge.refresh();
 		await openBridge.idle();
 
@@ -1286,6 +1356,7 @@ describe("open channels", () => {
 		it("posts a message with avatar, attachments, a reply and a forward", async () => {
 			client.fetchBytes.mockImplementation(async (url: string) => {
 				if (url.includes("broken")) throw new Error("404");
+
 				return { bytes: new Uint8Array([1]), mimeType: "image/png" };
 			});
 
@@ -1314,6 +1385,7 @@ describe("open channels", () => {
 					{ url: "https://cdn.test/huge.png", size: 999_999_999, reason: "tooLarge" },
 				],
 			});
+
 			expect(client.postMessage).toHaveBeenLastCalledWith({
 				community: COMMUNITY,
 				registration: REGISTRATION,
@@ -1344,17 +1416,19 @@ describe("open channels", () => {
 					text: "old",
 				},
 			});
+
 			expect(client.fetchBytes).toHaveBeenCalledWith("https://cdn.test/bot.png");
 		});
 
 		it("uploads an author's avatar once", async () => {
-			const post = () =>
-				open.context?.openEmit({
+			const post = () => {
+				return open.context?.openEmit({
 					...ref,
 					type: "message",
 					author: { id: "bot", name: "Helper", avatarUrl: "https://cdn.test/bot.png" },
 					markdown: "hi",
 				});
+			};
 
 			await post();
 			await post();
@@ -1369,6 +1443,7 @@ describe("open channels", () => {
 					thread: threadView({ space: OPEN_THREAD, channel: OPEN }),
 				}),
 			);
+
 			await openBridge.idle();
 
 			await open.context?.openEmit({
@@ -1391,11 +1466,13 @@ describe("open channels", () => {
 				rkey: "3lkmine000001",
 				markdown: "*new*",
 			});
+
 			const deleted = await open.context?.openEmit({
 				...ref,
 				type: "messageDelete",
 				rkey: "3lkmine000001",
 			});
+
 			const reacted = await open.context?.openEmit({
 				...ref,
 				type: "reactionAdd",
@@ -1404,6 +1481,7 @@ describe("open channels", () => {
 				author: { id: "bot", name: "Helper" },
 				emoji: "👍",
 			});
+
 			await open.context?.openEmit({ ...ref, type: "reactionRemove", rkey: reacted?.rkey ?? "" });
 
 			expect(client.editMessage).toHaveBeenCalledWith({
@@ -1412,14 +1490,17 @@ describe("open channels", () => {
 				text: "new",
 				facets: [expect.anything()],
 			});
+
 			expect(deleted).toEqual({ rkey: "3lkmine000001", dropped: [] });
 			expect(client.deleteMessage).toHaveBeenCalledWith({ ...ref, rkey: "3lkmine000001" });
+
 			expect(client.addReaction).toHaveBeenCalledWith({
 				...ref,
 				author: { id: "bot", name: "Helper" },
 				target: { did: MEMBER, rkey: "3lkmsg0000001" },
 				emoji: "👍",
 			});
+
 			expect(reacted?.rkey).toMatch(/^3lkreact/);
 			expect(client.removeReaction).toHaveBeenCalledWith({ ...ref, rkey: reacted?.rkey });
 
@@ -1441,10 +1522,12 @@ describe("open channels", () => {
 					rkey: "3lkmsg0000001",
 				}),
 			).rejects.toThrow(/mirrorModeration/);
+
 			expect(client.hideMessage).not.toHaveBeenCalled();
 
 			current = [openRegistration({ mirrorModeration: true })];
 			await openBridge.refresh();
+
 			await open.context?.openEmit({
 				...ref,
 				type: "messageRemove",
@@ -1477,12 +1560,14 @@ describe("open channels", () => {
 			});
 
 			expect(created).toEqual({ thread: OPEN_THREAD, dropped: [] });
+
 			expect(client.createThread).toHaveBeenCalledWith({
 				...ref,
 				name: "Ticket",
 				author: { id: "bot", name: "Helper" },
 				anchor: { did: MEMBER, rkey: "3lkmsg0000001" },
 			});
+
 			expect(heardChannels).toEqual([OPEN, OPEN_THREAD]);
 
 			hear(
@@ -1496,6 +1581,7 @@ describe("open channels", () => {
 					}),
 				}),
 			);
+
 			await openBridge.idle();
 			expect(open.threads).toEqual([]);
 
@@ -1505,6 +1591,7 @@ describe("open channels", () => {
 				thread: OPEN_THREAD,
 				name: "Closed",
 			});
+
 			await open.context?.openEmit({ ...ref, type: "threadDelete", thread: OPEN_THREAD });
 
 			expect(client.updateThread).toHaveBeenCalledWith({
@@ -1513,11 +1600,13 @@ describe("open channels", () => {
 				thread: OPEN_THREAD,
 				name: "Closed",
 			});
+
 			expect(client.deleteThread).toHaveBeenCalledWith({
 				community: COMMUNITY,
 				registration: REGISTRATION,
 				thread: OPEN_THREAD,
 			});
+
 			expect(heardChannels).toEqual([OPEN]);
 		});
 
@@ -1531,6 +1620,7 @@ describe("open channels", () => {
 					markdown: "hi",
 				}),
 			).rejects.toThrow(/is not an open channel/);
+
 			await expect(
 				open.context?.openEmit({
 					...ref,
@@ -1539,6 +1629,7 @@ describe("open channels", () => {
 					rkey: "3lkmine000001",
 				}),
 			).rejects.toThrow(/is not a thread of the open channel/);
+
 			expect(client.postMessage).not.toHaveBeenCalled();
 		});
 
@@ -1550,6 +1641,7 @@ describe("open channels", () => {
 			await expect(
 				open.context?.openEmit({ ...ref, type: "messageDelete", rkey: "3lkmsg0000001" }),
 			).rejects.toThrow("not yours");
+
 			expect(client.deleteMessage).toHaveBeenCalledTimes(2);
 		});
 	});
@@ -1571,6 +1663,7 @@ describe("open channels", () => {
 				around: "3lkmsg0000001",
 				limit: expect.any(Number),
 			});
+
 			expect(found).toMatchObject({ rkey: "3lkmsg0000001", markdown: "hello **bold**" });
 		});
 
@@ -1597,10 +1690,12 @@ describe("open channels", () => {
 			const history = await open.context?.history({ ...ref, before: "3lkmsg0000004", limit: 3 });
 
 			expect(history?.map((message) => message.rkey)).toEqual(["3lkmsg0000003", "3lkmsg0000002"]);
+
 			expect(client.listMessages).toHaveBeenNthCalledWith(1, OPEN, {
 				around: "3lkmsg0000004",
 				limit: 3,
 			});
+
 			expect(client.listMessages).toHaveBeenNthCalledWith(2, OPEN, { cursor: "next", limit: 2 });
 		});
 
@@ -1615,6 +1710,7 @@ describe("pairing", () => {
 		const pairing = await connector.context?.pair({ remoteSpace: GUILD, remoteSpaceName: "Guild" });
 
 		expect(pairing?.code).toBe("ABCD2345");
+
 		expect(client.createPairing).toHaveBeenCalledWith({
 			platform: "test",
 			remoteSpace: GUILD,
@@ -1623,31 +1719,37 @@ describe("pairing", () => {
 	});
 });
 
-const threadView = (overrides: Record<string, unknown> = {}) => ({
-	space: THREAD,
-	channel: CHANNEL,
-	community: COMMUNITY,
-	name: "Plans",
-	createdBy: MEMBER,
-	createdAt: "2026-09-24T00:00:00.000Z",
-	lastActivityAt: "2026-09-24T00:00:00.000Z",
-	messageCount: 0,
-	participants: [],
-	viewer: {},
-	...overrides,
-});
+const threadView = (overrides: Record<string, unknown> = {}) => {
+	return {
+		space: THREAD,
+		channel: CHANNEL,
+		community: COMMUNITY,
+		name: "Plans",
+		createdBy: MEMBER,
+		createdAt: "2026-09-24T00:00:00.000Z",
+		lastActivityAt: "2026-09-24T00:00:00.000Z",
+		messageCount: 0,
+		participants: [],
+		viewer: {},
+		...overrides,
+	};
+};
 
-const threadFrame = (event: string, detail: Record<string, unknown>): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#threadEvent",
-	event,
-	community: COMMUNITY,
-	...detail,
-});
+const threadFrame = (event: string, detail: Record<string, unknown>): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#threadEvent",
+		event,
+		community: COMMUNITY,
+		...detail,
+	};
+};
 
 const relayed = async (id: string) => {
 	inboundMessage(id, "anchor");
 	await bridge.idle();
+
 	const call = client.postMessage.mock.results.at(-1)?.value as Promise<{ rkey: string }>;
+
 	return (await call).rkey;
 };
 
@@ -1660,6 +1762,7 @@ describe("threads", () => {
 		await bridge.idle();
 
 		expect(client.createThread).toHaveBeenCalledTimes(1);
+
 		expect(client.createThread).toHaveBeenCalledWith(
 			expect.objectContaining({
 				channel: CHANNEL,
@@ -1668,9 +1771,11 @@ describe("threads", () => {
 				remoteThread: "t1",
 			}),
 		);
+
 		expect(client.postMessage).toHaveBeenLastCalledWith(
 			expect.objectContaining({ channel: THREAD, text: "second" }),
 		);
+
 		expect(subscribed).toEqual([CHANNEL, THREAD]);
 	});
 
@@ -1690,6 +1795,7 @@ describe("threads", () => {
 			name: "Plans",
 			author: { id: "alice-1", name: "Alice" },
 		});
+
 		connector.context?.emit({
 			type: "threadUpdate",
 			remoteSpace: GUILD,
@@ -1697,17 +1803,20 @@ describe("threads", () => {
 			id: "t1",
 			name: "Better plans",
 		});
+
 		connector.context?.emit({
 			type: "threadDelete",
 			remoteSpace: GUILD,
 			remoteRoom: ROOM,
 			id: "t1",
 		});
+
 		await bridge.idle();
 
 		expect(client.updateThread).toHaveBeenCalledWith(
 			expect.objectContaining({ thread: THREAD, name: "Better plans" }),
 		);
+
 		expect(client.deleteThread).toHaveBeenCalledWith(expect.objectContaining({ thread: THREAD }));
 		expect(subscribed).toEqual([CHANNEL]);
 	});
@@ -1719,7 +1828,9 @@ describe("threads", () => {
 			channel: CHANNEL,
 			message: messageView(),
 		});
+
 		await bridge.idle();
+
 		client.listMessages.mockResolvedValueOnce({
 			messages: [
 				messageView({ rkey: "3lkmsg0000002", channel: THREAD, text: "early", facets: [] }),
@@ -1734,15 +1845,18 @@ describe("threads", () => {
 				}),
 			}),
 		);
+
 		await bridge.idle();
 
 		expect(connector.threads).toEqual([
 			{ remoteSpace: GUILD, remoteRoom: ROOM, name: "Plans", anchor: "remote-1" },
 		]);
+
 		expect(connector.sent.at(-1)).toMatchObject({
 			remoteThread: "remote-thread-1",
 			markdown: "early",
 		});
+
 		expect(subscribed).toEqual([CHANNEL, THREAD]);
 	});
 
@@ -1758,6 +1872,7 @@ describe("threads", () => {
 		await bridge.idle();
 
 		expect(connector.threads).toEqual([]);
+
 		expect(connector.archived).toEqual([
 			{ remoteSpace: GUILD, remoteRoom: ROOM, remoteThread: "t1", id: "t1" },
 		]);
@@ -1770,10 +1885,13 @@ describe("mentions", () => {
 			"m1",
 			"[@Bob](bridge:user/bob-1) see [#general](bridge:room/room-1) [#x](bridge:room/9)",
 		);
+
 		await bridge.idle();
 
 		const input = client.postMessage.mock.calls[0]?.[0];
+
 		expect(input?.text).toBe("@Bob see #general #x");
+
 		expect(input?.facets?.map((facet) => facet.features[0])).toEqual([
 			{
 				$type: "social.colibri.beta.richtext.facet#bridgedMention",
@@ -1813,6 +1931,7 @@ describe("mentions", () => {
 				],
 			}),
 		});
+
 		await bridge.idle();
 
 		expect(connector.sent[0]?.markdown).toBe(
@@ -1825,7 +1944,9 @@ describe("mentions", () => {
 		await bridge.idle();
 
 		const input = client.postMessage.mock.calls[0]?.[0];
+
 		expect(input?.text).toBe("meet noon");
+
 		expect(input?.facets).toMatchObject([
 			{
 				index: { byteStart: 5, byteEnd: 9 },
@@ -1845,6 +1966,7 @@ describe("mentions", () => {
 		await bridge.idle();
 
 		const input = client.postMessage.mock.calls[0]?.[0];
+
 		expect(input?.text).toBe("meet noon");
 		expect(input?.facets ?? []).toEqual([]);
 	});
@@ -1879,6 +2001,7 @@ describe("mentions", () => {
 				],
 			}),
 		});
+
 		await bridge.idle();
 
 		expect(connector.sent[0]?.markdown).toBe(
@@ -1888,8 +2011,8 @@ describe("mentions", () => {
 });
 
 describe("moderation", () => {
-	const hide = (did: string, rkey: string) =>
-		deliver({
+	const hide = (did: string, rkey: string) => {
+		return deliver({
 			$type: "social.colibri.beta.sync.defs#labelEvent",
 			event: "create",
 			space: CHANNEL,
@@ -1897,6 +2020,7 @@ describe("moderation", () => {
 			val: "hidden",
 			src: COMMUNITY,
 		});
+	};
 
 	it("deletes its copy of a Colibri message a moderator hid", async () => {
 		deliver({
@@ -1905,6 +2029,7 @@ describe("moderation", () => {
 			channel: CHANNEL,
 			message: messageView(),
 		});
+
 		await bridge.idle();
 
 		hide(MEMBER, "3lkmsg0000001");
@@ -1915,6 +2040,7 @@ describe("moderation", () => {
 
 	it("removes the original of a hidden message only when mirroring is on", async () => {
 		const rkey = await relayed("m1");
+
 		hide(COMMUNITY, rkey);
 		await bridge.idle();
 		expect(connector.removed).toEqual([]);
@@ -1930,12 +2056,14 @@ describe("moderation", () => {
 	it("hides a Colibri message when a moderator removes its copy, if mirroring is on", async () => {
 		current = [registration({ mirrorModeration: true })];
 		await bridge.refresh();
+
 		deliver({
 			$type: "social.colibri.beta.sync.defs#messageEvent",
 			event: "create",
 			channel: CHANNEL,
 			message: messageView(),
 		});
+
 		await bridge.idle();
 
 		connector.context?.emit({
@@ -1944,6 +2072,7 @@ describe("moderation", () => {
 			remoteRoom: ROOM,
 			id: "remote-1",
 		});
+
 		await bridge.idle();
 
 		expect(client.hideMessage).toHaveBeenCalledWith(
@@ -1967,6 +2096,7 @@ describe("forwards", () => {
 			text: "",
 			forward: { source: { space: CHANNEL, did: COMMUNITY, rkey: source }, text: "anchor" },
 		});
+
 		expect(client.postMessage.mock.calls[2]?.[0]).toMatchObject({ text: "look\n\nold news" });
 		expect(client.postMessage.mock.calls[2]?.[0]).not.toHaveProperty("forward");
 	});
@@ -1975,17 +2105,22 @@ describe("forwards", () => {
 describe("history import", () => {
 	const SINCE = "2026-09-01T00:00:00.000Z";
 	const REQUESTED = "2026-09-20T00:00:00.000Z";
-	const at = (day: number, hour = 0) =>
-		`2026-09-${String(day).padStart(2, "0")}T${String(hour).padStart(2, "0")}:00:00.000Z`;
-	const history = (id: string, createdAt: string, extra: Partial<HistoryMessage> = {}) => ({
-		remoteSpace: GUILD,
-		remoteRoom: ROOM,
-		id,
-		author: { id: "alice-1", name: "Alice" },
-		markdown: `message ${id}`,
-		createdAt,
-		...extra,
-	});
+
+	const at = (day: number, hour = 0) => {
+		return `2026-09-${String(day).padStart(2, "0")}T${String(hour).padStart(2, "0")}:00:00.000Z`;
+	};
+
+	const history = (id: string, createdAt: string, extra: Partial<HistoryMessage> = {}) => {
+		return {
+			remoteSpace: GUILD,
+			remoteRoom: ROOM,
+			id,
+			author: { id: "alice-1", name: "Alice" },
+			markdown: `message ${id}`,
+			createdAt,
+			...extra,
+		};
+	};
 
 	class HistoryFake extends FakeConnector implements HistoryConnector {
 		rooms: HistoryMessage[] = [];
@@ -1997,12 +2132,15 @@ describe("history import", () => {
 			const source = request.remoteThread
 				? (this.threadMessages.get(request.remoteThread) ?? [])
 				: this.rooms;
+
 			const eligible = source.filter(
 				(message) => !request.since || message.createdAt >= request.since,
 			);
+
 			const start = request.after
 				? eligible.findIndex((message) => message.id === request.after) + 1
 				: 0;
+
 			return eligible.slice(start, start + this.pageSize);
 		}
 		async listThreads() {
@@ -2016,12 +2154,13 @@ describe("history import", () => {
 	let history_: HistoryFake;
 	let store: BridgeStore;
 
-	const withHistory = (backfill: { since?: string; requestedAt: string }) =>
-		registration({
+	const withHistory = (backfill: { since?: string; requestedAt: string }) => {
+		return registration({
 			links: [
 				{ channel: CHANNEL, remoteRoom: ROOM, remoteName: "general", backfill },
 			] as RegistrationView["links"],
 		});
+	};
 
 	const importClient = () => {
 		const importMessages = vi.fn(
@@ -2031,7 +2170,9 @@ describe("history import", () => {
 					rkey: `3lkimp${message.remoteMessage}`,
 				})),
 		);
+
 		const reportBackfill = vi.fn(async (_input: Record<string, unknown>) => {});
+
 		return Object.assign(
 			fakeClient(() => current),
 			{ importMessages, reportBackfill },
@@ -2050,18 +2191,23 @@ describe("history import", () => {
 			backfillReportIntervalMs: 0,
 			createEventStream: () => ({ start: () => {}, stop: () => {}, setChannels: () => {} }),
 		});
+
 		await running.start();
 		await running.idle();
+
 		return running;
 	};
 
-	const imported = () =>
-		importing.importMessages.mock.calls.map(([input]) => ({
+	const imported = () => {
+		return importing.importMessages.mock.calls.map(([input]) => ({
 			channel: input.channel,
 			ids: input.messages.map((message) => message.remoteMessage),
 		}));
+	};
 
-	const lastReport = () => importing.reportBackfill.mock.calls.at(-1)?.[0];
+	const lastReport = () => {
+		return importing.reportBackfill.mock.calls.at(-1)?.[0];
+	};
 
 	beforeEach(() => {
 		history_ = new HistoryFake();
@@ -2077,6 +2223,7 @@ describe("history import", () => {
 			history("m3", at(4)),
 			history("m4", at(21)),
 		];
+
 		history_.pageSize = 10;
 
 		await run();
@@ -2085,13 +2232,16 @@ describe("history import", () => {
 			{ channel: CHANNEL, ids: ["m1"] },
 			{ channel: CHANNEL, ids: ["m2", "m3"] },
 		]);
+
 		const second = importing.importMessages.mock.calls[1]?.[0] as unknown as {
 			messages: Array<{ parent?: unknown; createdAt: string }>;
 		};
+
 		expect(second.messages[0]).toMatchObject({
 			parent: { did: COMMUNITY, rkey: "3lkimpm1" },
 			createdAt: at(3),
 		});
+
 		expect(lastReport()).toMatchObject({
 			channel: CHANNEL,
 			requestedAt: REQUESTED,
@@ -2105,6 +2255,7 @@ describe("history import", () => {
 
 	it("skips messages the bridge already relayed", async () => {
 		history_.rooms = [history("m1", at(2)), history("m2", at(3)), history("m3", at(4))];
+
 		await store.put({
 			registration: `${COMMUNITY} ${REGISTRATION}`,
 			channel: CHANNEL,
@@ -2122,6 +2273,7 @@ describe("history import", () => {
 
 	it("imports a thread when the walk reaches it, before newer channel messages", async () => {
 		history_.rooms = [history("m1", at(2)), history("m3", at(5))];
+
 		history_.threadList = [
 			{
 				id: "t1",
@@ -2131,6 +2283,7 @@ describe("history import", () => {
 				createdAt: at(3),
 			},
 		];
+
 		history_.threadMessages.set("t1", [
 			history("tm1", at(3, 1), { remoteThread: "t1" }),
 			history("tm2", at(6), { remoteThread: "t1" }),
@@ -2147,6 +2300,7 @@ describe("history import", () => {
 				createdAt: at(3),
 			}),
 		);
+
 		expect(imported()).toEqual([
 			{ channel: CHANNEL, ids: ["m1"] },
 			{ channel: THREAD, ids: ["tm1", "tm2"] },
@@ -2156,6 +2310,7 @@ describe("history import", () => {
 
 	it("resumes from its stored cursor after a restart", async () => {
 		history_.rooms = [history("m1", at(2)), history("m2", at(3)), history("m3", at(4))];
+
 		await store.putBackfill(`${COMMUNITY} ${REGISTRATION} ${CHANNEL} ${REQUESTED}`, {
 			state: "running",
 			from: SINCE,
@@ -2176,9 +2331,11 @@ describe("history import", () => {
 		history_.rooms = [history("m1", at(2)), history("m2", at(3)), history("m3", at(4))];
 
 		const running = await run(history_, 1);
+
 		const reached = importing.reportBackfill.mock.calls
 			.map(([input]) => input.reached as string | undefined)
 			.filter((value): value is string => Boolean(value));
+
 		expect(reached).toEqual([...reached].sort());
 		expect(reached.at(-1)).toBe(at(4));
 		await running.stop();
@@ -2189,6 +2346,7 @@ describe("history import", () => {
 		await run();
 
 		expect(imported().flatMap((call) => call.ids)).toEqual(["m5"]);
+
 		expect(lastReport()).toMatchObject({
 			requestedAt: "2026-09-22T00:00:00.000Z",
 			from: "2020-01-01T00:00:00.000Z",
@@ -2198,6 +2356,7 @@ describe("history import", () => {
 
 	it("marks the import failed when the AppView refuses it", async () => {
 		history_.rooms = [history("m1", at(2))];
+
 		importing.importMessages.mockRejectedValueOnce(
 			new ColibriRequestError(400, "OutsideBackfillRange", "outside", null),
 		);

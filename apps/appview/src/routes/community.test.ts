@@ -35,11 +35,13 @@ let preferencesAccess: Map<string, Date>;
 const asListCommunitiesOutput = (body: unknown): void => {
 	const { output } = l.getMain(social.colibri.beta.actor.listCommunities);
 	const result = output.schema.safeValidate(body);
+
 	if (!result.success) throw new Error(result.reason.message);
 };
 
 const insertCommunity = async (did: string, name: string, managingApp: string | null = null) => {
 	const spaces = communitySpaces(did);
+
 	await database.db.insert(database.tables.communities).values({
 		did,
 		handle: null,
@@ -75,7 +77,9 @@ const insertMember = async (
 	});
 };
 
-const memberDid = (index: number) => `did:plc:member${String(index).padStart(20, "0")}`;
+const memberDid = (index: number) => {
+	return `did:plc:member${String(index).padStart(20, "0")}`;
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -95,7 +99,9 @@ beforeEach(async () => {
 		identity: {
 			resolveDid: async (did: string) => {
 				const handle = didDocumentHandles.get(did);
+
 				if (!handle) throw new Error(`no DID document for ${did}`);
+
 				return { did, handle, pds: "https://pds.test", signingKey: "did:key:zQ3sh" };
 			},
 			resolveVerifiedHandles: async (dids: readonly string[]) =>
@@ -130,6 +136,7 @@ describe("listChannels", () => {
 		await insertMember(COMMUNITY, MEMBER, NOW);
 
 		const space = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannel1");
+
 		await database.db.insert(database.tables.channels).values({
 			space,
 			community: COMMUNITY,
@@ -153,6 +160,7 @@ describe("listChannels", () => {
 		});
 
 		const result = await handleListChannels(ctx, communities, COMMUNITY, MEMBER);
+
 		expect(result.channels).toHaveLength(1);
 		expect(result.channels[0]?.space).toBe(space);
 	});
@@ -207,6 +215,7 @@ describe("member-only reads", () => {
 describe("getInvitation", () => {
 	it("works without authentication", async () => {
 		await insertCommunity(COMMUNITY, "Protocol Nerds");
+
 		await database.db.insert(database.tables.invitations).values({
 			code: "welcome-code",
 			community: COMMUNITY,
@@ -219,6 +228,7 @@ describe("getInvitation", () => {
 		});
 
 		const result = await handleGetInvitation(ctx, communities, "welcome-code", null);
+
 		expect(result.invitation.code).toBe("welcome-code");
 		expect(result.community.did).toBe(COMMUNITY);
 	});
@@ -254,6 +264,7 @@ describe("getInvitation", () => {
 		await insertBan(COMMUNITY, OUTSIDER);
 
 		const result = await handleGetInvitation(ctx, communities, "welcome-code", OUTSIDER);
+
 		expect(result.community.viewer.isBanned).toBe(true);
 		expect(result.community.viewer.isMember).toBe(false);
 	});
@@ -264,6 +275,7 @@ describe("getInvitation", () => {
 		await insertMember(COMMUNITY, MEMBER, NOW);
 
 		const result = await handleGetInvitation(ctx, communities, "welcome-code", MEMBER);
+
 		expect(result.community.viewer.isMember).toBe(true);
 		expect(result.community.viewer.isBanned).toBe(false);
 	});
@@ -274,6 +286,7 @@ describe("getInvitation", () => {
 		await insertBan(COMMUNITY, OUTSIDER);
 
 		const result = await handleGetInvitation(ctx, communities, "welcome-code", null);
+
 		expect(result.community.viewer.isBanned).toBe(false);
 		expect(result.community.viewer.isMember).toBe(false);
 	});
@@ -284,6 +297,7 @@ describe("managingApp", () => {
 		await insertCommunity(COMMUNITY, "Protocol Nerds");
 
 		const result = await handleGetCommunity(ctx, communities, COMMUNITY, OUTSIDER);
+
 		expect(result.community.managingApp).toBe("did:web:appview.test");
 	});
 
@@ -305,6 +319,7 @@ describe("managingApp", () => {
 		await insertCommunity(COMMUNITY, "Protocol Nerds", "did:web:hub.example");
 
 		const result = await handleGetCommunity(ctx, communities, COMMUNITY, OUTSIDER);
+
 		expect(result.community.managingApp).toBe("did:web:hub.example");
 	});
 });
@@ -331,6 +346,7 @@ describe("listCommunities", () => {
 		});
 
 		const result = await handleListCommunities(ctx, communities, MEMBER);
+
 		expect(result.communities.map((view) => view.did)).toEqual([C, A, B]);
 	});
 
@@ -373,6 +389,7 @@ describe("listCommunities", () => {
 	it("lists a community once when the user is a local member and kept a remote record", async () => {
 		await insertCommunity(COMMUNITY, "Protocol Nerds");
 		await insertMember(COMMUNITY, MEMBER, "2026-01-01T00:00:00.000Z");
+
 		await database.db.insert(database.tables.remoteSpaces).values({
 			did: MEMBER,
 			community: COMMUNITY,
@@ -393,6 +410,7 @@ describe("the handle on a community view", () => {
 		didDocumentHandles.set(COMMUNITY, "nerds.spaces.example");
 
 		const result = await handleGetCommunity(ctx, communities, COMMUNITY, OUTSIDER);
+
 		expect(result.community.handle).toBe("nerds.spaces.example");
 	});
 
@@ -400,6 +418,7 @@ describe("the handle on a community view", () => {
 		await insertCommunity(COMMUNITY, "Protocol Nerds");
 
 		const result = await handleGetCommunity(ctx, communities, COMMUNITY, OUTSIDER);
+
 		expect(result.community.handle).toBe("handle.invalid");
 	});
 
@@ -430,8 +449,11 @@ describe("listMembers", () => {
 				cursor,
 				...(role ? { role } : {}),
 			});
+
 			seen.push(...result.members.map((member) => member.actor.did));
+
 			if (!result.cursor) return { seen, ranOut: false };
+
 			cursor = result.cursor;
 		}
 
@@ -444,6 +466,7 @@ describe("listMembers", () => {
 
 	it("walks every member exactly once across pages", async () => {
 		const dids = Array.from({ length: 7 }, (_, i) => memberDid(i));
+
 		for (const did of dids) await insertMember(COMMUNITY, did, NOW);
 
 		const { seen, ranOut } = await walk(2);
@@ -457,6 +480,7 @@ describe("listMembers", () => {
 		for (let i = 0; i < 5; i++) await insertMember(COMMUNITY, memberDid(i), NOW);
 
 		const first = await communities.members(COMMUNITY, { limit: 2 });
+
 		const second = await communities.members(COMMUNITY, {
 			limit: 2,
 			cursor: first.cursor as string,
@@ -513,6 +537,7 @@ describe("invitation sync frames", () => {
 
 	beforeEach(async () => {
 		sent = [];
+
 		ctx = {
 			...ctx,
 			announce: {
@@ -526,6 +551,7 @@ describe("invitation sync frames", () => {
 				},
 			},
 		} as unknown as AppContext;
+
 		await insertCommunity(COMMUNITY, "Protocol Nerds");
 	});
 
@@ -548,6 +574,7 @@ describe("invitation sync frames", () => {
 
 	it("tells them when one is deleted", async () => {
 		const { invitation } = await handleCreateInvitation(ctx, COMMUNITY, { community: COMMUNITY });
+
 		sent = [];
 
 		await handleDeleteInvitation(ctx, COMMUNITY, COMMUNITY, invitation.code);
@@ -568,6 +595,7 @@ describe("invitation sync frames", () => {
 		await expect(
 			handleCreateInvitation(ctx, MEMBER, { community: COMMUNITY }),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
+
 		expect(sent).toEqual([]);
 	});
 });

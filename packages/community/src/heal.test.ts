@@ -14,15 +14,17 @@ const COMMUNITY = "did:plc:communityxxxxxxxxxxxxxxxxxxx";
 
 let database: TestDatabase;
 
-const stubWriter = (writes: RecordWrite[]) =>
-	({
+const stubWriter = (writes: RecordWrite[]) => {
+	return {
 		spaces: (community: string) => communitySpaces(community),
 		currentRecord: async () => null,
 		put: async (_community: string, write: RecordWrite) => {
 			writes.push(write);
+
 			return { uri: `at://${COMMUNITY}/${write.collection}/${write.rkey}`, rkey: write.rkey ?? "" };
 		},
-	}) as unknown as CommunityWriter;
+	} as unknown as CommunityWriter;
+};
 
 const seedRole = async (rkey: string, permissions: string[], isProtected: boolean) => {
 	await database.db.insert(database.tables.roles).values({
@@ -35,14 +37,15 @@ const seedRole = async (rkey: string, permissions: string[], isProtected: boolea
 	});
 };
 
-const heal = (writes: RecordWrite[]) =>
-	healOwnerPermissions(
+const heal = (writes: RecordWrite[]) => {
+	return healOwnerPermissions(
 		{
 			loader: new CommunityLoader({ db: database.db, tables: database.tables }),
 			writer: stubWriter(writes),
 		},
 		COMMUNITY,
 	);
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -63,7 +66,9 @@ describe("healOwnerPermissions", () => {
 		expect(writes).toHaveLength(1);
 
 		const write = writes[0];
+
 		if (!write) throw new Error("expected a role write");
+
 		expect(write.collection).toBe(COLLECTIONS.role);
 		expect(write.rkey).toBe("3lkowner");
 		expect(write.record.permissions).toEqual([...PERMISSIONS]);
@@ -89,21 +94,22 @@ describe("healOwnerPermissions", () => {
 	});
 });
 
-const seedMember = (did: string, roles: string[], nickname: string | null = null) =>
-	database.db.insert(database.tables.members).values({
+const seedMember = (did: string, roles: string[], nickname: string | null = null) => {
+	return database.db.insert(database.tables.members).values({
 		community: COMMUNITY,
 		did,
 		roles,
 		joinedAt: "2026-10-01T00:00:00.000Z",
 		nickname,
 	});
+};
 
 const ensure = (
 	writes: RecordWrite[],
 	fail: (write: RecordWrite) => boolean = () => false,
 	records: Record<string, Record<string, unknown>> = {},
-) =>
-	ensureDefaultRole(
+) => {
+	return ensureDefaultRole(
 		{
 			db: database.db,
 			tables: database.tables,
@@ -118,13 +124,16 @@ const ensure = (
 				) => records[rkey] ?? null,
 				put: async (_community: string, write: RecordWrite) => {
 					if (fail(write)) throw new Error("write refused");
+
 					writes.push(write);
+
 					return { uri: "at://written", rkey: write.rkey ?? "" };
 				},
 			} as unknown as CommunityWriter,
 		},
 		COMMUNITY,
 	);
+};
 
 describe("ensureDefaultRole", () => {
 	it("creates a members role below every other role and hands it to every member", async () => {
@@ -135,14 +144,17 @@ describe("ensureDefaultRole", () => {
 
 		const writes: RecordWrite[] = [];
 		const backfill = await ensure(writes);
+
 		if (!backfill) throw new Error("expected a backfill");
 
 		expect(backfill.members).toBe(2);
 		expect(backfill.failedMembers).toBe(0);
 
 		const [role, ...members] = writes;
+
 		expect(role?.collection).toBe(COLLECTIONS.role);
 		expect(role?.rkey).toBe(backfill.role);
+
 		expect(role?.record).toMatchObject({
 			name: "Members",
 			permissions: [...DEFAULT_ROLE_PERMISSIONS],
@@ -154,6 +166,7 @@ describe("ensureDefaultRole", () => {
 		const records = members
 			.map((write) => write.record)
 			.sort((a, b) => String(a.subject).localeCompare(String(b.subject)));
+
 		expect(records).toEqual([
 			{
 				$type: COLLECTIONS.member,
@@ -171,8 +184,8 @@ describe("ensureDefaultRole", () => {
 		]);
 	});
 
-	const seedDefaultRole = (permissions: string[] = [...DEFAULT_ROLE_PERMISSIONS]) =>
-		database.db.insert(database.tables.roles).values({
+	const seedDefaultRole = (permissions: string[] = [...DEFAULT_ROLE_PERMISSIONS]) => {
+		return database.db.insert(database.tables.roles).values({
 			community: COMMUNITY,
 			rkey: "3lkmembers",
 			name: "Members",
@@ -180,6 +193,7 @@ describe("ensureDefaultRole", () => {
 			position: 0,
 			isDefault: true,
 		});
+	};
 
 	it("does nothing when the default role exists and every member holds it", async () => {
 		await seedDefaultRole();
@@ -196,6 +210,7 @@ describe("ensureDefaultRole", () => {
 		await seedMember("did:plc:member", ["3lkmembers"]);
 
 		const writes: RecordWrite[] = [];
+
 		const backfill = await ensure(writes, () => false, {
 			"3lkmembers": {
 				$type: COLLECTIONS.role,
@@ -224,8 +239,10 @@ describe("ensureDefaultRole", () => {
 			],
 			members: 0,
 		});
+
 		expect(writes).toHaveLength(1);
 		expect(writes[0]?.rkey).toBe("3lkmembers");
+
 		expect(writes[0]?.record).toMatchObject({
 			name: "Everyone",
 			permissions: [
@@ -261,6 +278,7 @@ describe("ensureDefaultRole", () => {
 			"voice.screenshare",
 			"voice.chat",
 		]);
+
 		expect([...((writes[0]?.record.permissions as string[]) ?? [])].sort()).toEqual(
 			[...DEFAULT_ROLE_PERMISSIONS].sort(),
 		);
@@ -270,6 +288,7 @@ describe("ensureDefaultRole", () => {
 		await seedDefaultRole(["thread.create"]);
 
 		await ensure([]);
+
 		await database.db
 			.update(database.tables.roles)
 			.set({ permissions: ["thread.create", "voice.listen"] });
@@ -284,6 +303,7 @@ describe("ensureDefaultRole", () => {
 		const earlier = DEFAULT_ROLE_PERMISSIONS.filter((key) => key !== "message.react");
 
 		await seedDefaultRole(earlier.filter((key) => key !== "voice.camera"));
+
 		await database.db.insert(database.tables.serviceState).values({
 			key: offeredDefaultsKey(COMMUNITY),
 			value: JSON.stringify(earlier),
@@ -295,6 +315,7 @@ describe("ensureDefaultRole", () => {
 
 		expect(backfill?.granted).toEqual(["message.react"]);
 		expect(writes[0]?.record.permissions).not.toContain("voice.camera");
+
 		const loader = new CommunityLoader({ db: database.db, tables: database.tables });
 
 		expect(await loader.offeredDefaults(COMMUNITY)).toEqual([...DEFAULT_ROLE_PERMISSIONS]);
@@ -316,6 +337,7 @@ describe("ensureDefaultRole", () => {
 			"voice.screenshare",
 			"voice.chat",
 		]);
+
 		expect(writes[0]?.record.permissions).not.toContain("thread.create");
 	});
 
@@ -345,6 +367,7 @@ describe("ensureDefaultRole", () => {
 			position: 0,
 			isDefault: true,
 		});
+
 		await database.db.update(database.tables.members).set({ roles: [created?.role ?? ""] });
 
 		const writes: RecordWrite[] = [];
@@ -368,6 +391,7 @@ describe("ensureDefaultRole", () => {
 			members: 1,
 			failedMembers: 0,
 		});
+
 		expect(writes).toHaveLength(1);
 		expect(writes[0]?.record.roles).toEqual(["3lkmod", "3lkmembers"]);
 	});
@@ -377,10 +401,12 @@ describe("ensureDefaultRole", () => {
 		await seedMember("did:plc:a", []);
 
 		const partial = await ensure([], (write) => write.rkey === "did:plc:a");
+
 		expect(partial).toMatchObject({ members: 0, failedMembers: 1 });
 
 		const retry: RecordWrite[] = [];
 		const healed = await ensure(retry);
+
 		expect(healed).toMatchObject({ created: false, members: 1, failedMembers: 0 });
 		expect(retry.map((write) => write.rkey)).toEqual(["did:plc:a"]);
 	});
@@ -401,6 +427,7 @@ describe("ensureDefaultRole", () => {
 		await seedMember("did:plc:member", ["3lkmembers"]);
 
 		const writes: RecordWrite[] = [];
+
 		const backfill = await ensure(writes, () => false, {
 			"3lkmembers": {
 				$type: COLLECTIONS.role,
@@ -414,6 +441,7 @@ describe("ensureDefaultRole", () => {
 		});
 
 		expect(backfill).toMatchObject({ created: false, normalized: true, members: 0 });
+
 		expect(writes[0]?.record).toMatchObject({
 			name: "Everyone",
 			hoisted: false,

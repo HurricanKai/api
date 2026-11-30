@@ -114,11 +114,13 @@ export const copyDatabase = async (options: CopyOptions): Promise<TableCopy[]> =
 	await runMigrations(target);
 
 	const keys = Object.keys(source.tables).sort() as (keyof Schema)[];
+
 	const pairs = keys.map((key) => ({
 		key,
 		from: source.tables[key] as AnyTable,
 		to: target.tables[key] as AnyTable,
 	}));
+
 	const filled: string[] = [];
 
 	for (const pair of pairs) {
@@ -133,10 +135,12 @@ export const copyDatabase = async (options: CopyOptions): Promise<TableCopy[]> =
 
 	if (filled.length > 0) {
 		await options.beforeTruncate?.(filled);
+
 		await truncateAll(
 			target,
 			pairs.map((pair) => pair.to),
 		);
+
 		print(`Emptied ${filled.length} tables in the target.`);
 	}
 

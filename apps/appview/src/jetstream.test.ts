@@ -22,8 +22,8 @@ let upgradeServer: Server | null;
 let userFrames: Array<{ did: string; frame: Record<string, unknown> }> = [];
 let declaredUpdates: Array<{ did: string; appviews: string[] }> = [];
 
-const identityFrame = (seq: number, did = DID) =>
-	JSON.stringify({
+const identityFrame = (seq: number, did = DID) => {
+	return JSON.stringify({
 		$type: "message",
 		payload: {
 			$type: "network.bsky.jetstream.subscribeEvents#identity",
@@ -33,9 +33,10 @@ const identityFrame = (seq: number, did = DID) =>
 			time: "2026-08-23T01:17:44.164880Z",
 		},
 	});
+};
 
-const accountFrame = (seq: number, active: boolean, status?: string) =>
-	JSON.stringify({
+const accountFrame = (seq: number, active: boolean, status?: string) => {
+	return JSON.stringify({
 		$type: "message",
 		payload: {
 			$type: "network.bsky.jetstream.subscribeEvents#account",
@@ -51,6 +52,7 @@ const accountFrame = (seq: number, active: boolean, status?: string) =>
 			time: "2026-08-23T01:17:44.165065Z",
 		},
 	});
+};
 
 const commitFrame = (
 	seq: number,
@@ -59,8 +61,8 @@ const commitFrame = (
 	record?: Record<string, unknown>,
 	did = DID,
 	rkey = "self",
-) =>
-	JSON.stringify({
+) => {
+	return JSON.stringify({
 		$type: "message",
 		payload: {
 			$type: "network.bsky.jetstream.subscribeEvents#commit",
@@ -74,6 +76,7 @@ const commitFrame = (
 			time: "2026-08-23T01:17:44.164880Z",
 		},
 	});
+};
 
 const cacheProfile = async (colibri: unknown, bsky: unknown, did = DID) => {
 	await database.db.insert(database.tables.profileCache).values({
@@ -89,11 +92,12 @@ const cachedProfile = async (did = DID) => {
 		.select()
 		.from(database.tables.profileCache)
 		.where(eq(database.tables.profileCache.did, did));
+
 	return row ?? null;
 };
 
-const contextFor = (url: string): AppContext =>
-	({
+const contextFor = (url: string): AppContext => {
+	return {
 		config: {
 			JETSTREAM_ENABLED: true,
 			JETSTREAM_URL: url,
@@ -114,13 +118,18 @@ const contextFor = (url: string): AppContext =>
 		artwork: createTtlCache<ArtworkEntry>(),
 		identity: { resolveDid: async () => ({ pds: null }) },
 		log: { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} },
-	}) as unknown as AppContext;
+	} as unknown as AppContext;
+};
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+const settle = () => {
+	return new Promise((resolve) => setTimeout(resolve, 50));
+};
 
 const waitForConnection = async () => {
 	for (let attempt = 0; attempt < 100 && connections.length === 0; attempt += 1) await settle();
+
 	if (connections.length === 0) throw new Error("the client never connected");
+
 	return connections[0] as WebSocket;
 };
 
@@ -129,6 +138,7 @@ const storedCursor = async () => {
 		.select()
 		.from(database.tables.serviceState)
 		.where(eq(database.tables.serviceState.key, CURSOR_KEY));
+
 	return row?.value ?? null;
 };
 
@@ -155,19 +165,24 @@ beforeEach(async () => {
 afterEach(async () => {
 	await jetstream?.stop();
 	await new Promise((resolve) => server.close(resolve));
+
 	if (upgradeServer) await new Promise((resolve) => upgradeServer?.close(() => resolve(null)));
+
 	await database.destroy();
 });
 
 const startAgainstServer = async (options = {}) => {
 	const { port } = server.address() as AddressInfo;
+
 	jetstream = new Jetstream(contextFor(`ws://127.0.0.1:${port}`), options);
 	await jetstream.start();
+
 	return waitForConnection();
 };
 
 const waitFor = async (done: () => boolean, attempts = 160) => {
 	for (let attempt = 0; attempt < attempts && !done(); attempt += 1) await settle();
+
 	return done();
 };
 
@@ -176,13 +191,16 @@ type Rejection = { status: number; body: string };
 const startRejectingJetstream = async (rejectionFor: (url: URL) => Rejection | null) => {
 	const sockets = new WebSocketServer({ noServer: true });
 	const http = createServer();
+
 	upgradeServer = http;
 
 	http.on("upgrade", (request, socket, head) => {
 		const url = new URL(request.url ?? "/", "http://localhost");
+
 		requests.push(url);
 
 		const rejection = rejectionFor(url);
+
 		if (rejection) {
 			socket.end(
 				`HTTP/1.1 ${rejection.status} Bad Request\r\n` +
@@ -191,6 +209,7 @@ const startRejectingJetstream = async (rejectionFor: (url: URL) => Rejection | n
 					"connection: close\r\n\r\n" +
 					rejection.body,
 			);
+
 			return;
 		}
 
@@ -198,7 +217,9 @@ const startRejectingJetstream = async (rejectionFor: (url: URL) => Rejection | n
 	});
 
 	await new Promise((resolve) => http.listen(0, () => resolve(null)));
+
 	const { port } = http.address() as AddressInfo;
+
 	jetstream = new Jetstream(contextFor(`ws://127.0.0.1:${port}`));
 	await jetstream.start();
 };
@@ -229,9 +250,12 @@ describe("rejected handshakes", () => {
 
 	it("keeps one reconnect in flight instead of forking on every rejection", async () => {
 		let rejectFirst = true;
+
 		await startRejectingJetstream(() => {
 			if (!rejectFirst) return null;
+
 			rejectFirst = false;
+
 			return cursorTooOld;
 		});
 
@@ -275,6 +299,7 @@ describe("backpressure", () => {
 
 	const gatedContext = (url: string): AppContext => {
 		const base = contextFor(url);
+
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
 		});
@@ -351,6 +376,7 @@ describe("endpoint", () => {
 
 	it("leaves an explicit path alone", () => {
 		const explicit = "wss://jetstream.internal/xrpc/network.bsky.jetstream.subscribeEvents";
+
 		expect(jetstreamEndpoint(explicit).toString()).toBe(explicit);
 	});
 
@@ -363,10 +389,12 @@ describe("endpoint", () => {
 describe("subscription", () => {
 	it("asks for identity, account, profile, AppView, listening and emoji commits only", async () => {
 		await startAgainstServer();
+
 		const request = requests[0] as URL;
 
 		expect(request.pathname).toBe("/xrpc/network.bsky.jetstream.subscribeEvents");
 		expect(request.searchParams.getAll("kinds")).toEqual(["commit", "identity", "account"]);
+
 		expect(request.searchParams.getAll("collections")).toEqual([
 			"social.colibri.beta.actor.profile",
 			"social.colibri.beta.actor.appview",
@@ -380,11 +408,13 @@ describe("subscription", () => {
 			"blue.moji.packs.pack",
 			"blue.moji.packs.packitem",
 		]);
+
 		expect(request.searchParams.has("wantedCollections")).toBe(false);
 	});
 
 	it("negotiates the xrpc.v1.json subprotocol", async () => {
 		const socket = await startAgainstServer();
+
 		expect(socket.protocol).toBe("xrpc.v1.json");
 	});
 
@@ -422,6 +452,7 @@ describe("events", () => {
 		});
 
 		const identified: string[] = [];
+
 		const socket = await startAgainstServer({
 			onIdentity: (did: string) => identified.push(did),
 		});
@@ -433,12 +464,14 @@ describe("events", () => {
 			.select()
 			.from(database.tables.identityCache)
 			.where(eq(database.tables.identityCache.did, DID));
+
 		expect(rows).toHaveLength(0);
 		expect(identified).toEqual([DID]);
 	});
 
 	it("reports an account that is no longer active", async () => {
 		const gone: string[] = [];
+
 		const socket = await startAgainstServer({
 			onAccountGone: (did: string) => gone.push(did),
 		});
@@ -454,6 +487,7 @@ describe("events", () => {
 
 	it("ignores a frame that is not a message envelope", async () => {
 		const identified: string[] = [];
+
 		const socket = await startAgainstServer({
 			onIdentity: (did: string) => identified.push(did),
 		});
@@ -465,6 +499,7 @@ describe("events", () => {
 				message: "too slow",
 			}),
 		);
+
 		socket.send(JSON.stringify({ notAFrame: true }));
 		socket.send("this is not json");
 		await settle();
@@ -477,6 +512,7 @@ describe("events", () => {
 
 		socket.send(identityFrame(24990989093));
 		await settle();
+
 		socket.send(
 			JSON.stringify({
 				$type: "message",
@@ -487,6 +523,7 @@ describe("events", () => {
 				},
 			}),
 		);
+
 		await settle();
 
 		await jetstream.stop();
@@ -515,6 +552,7 @@ describe("AppView declarations", () => {
 		socket.send(
 			commitFrame(1, APPVIEW, "create", { $type: APPVIEW, appviews: ["did:web:home.example"] }),
 		);
+
 		socket.send(commitFrame(2, APPVIEW, "delete"));
 		await settle();
 
@@ -540,12 +578,14 @@ describe("profile commits", () => {
 
 	it("replaces the cached colibri profile in place, leaving the bluesky one alone", async () => {
 		await cacheProfile({ displayName: "old" }, { displayName: "bsky" });
+
 		const socket = await startAgainstServer();
 
 		socket.send(commitFrame(1, COLIBRI, "update", { $type: COLIBRI, displayName: "new" }));
 		await settle();
 
 		const row = await cachedProfile();
+
 		expect(row?.colibri).toMatchObject({ displayName: "new" });
 		expect(row?.bsky).toMatchObject({ displayName: "bsky" });
 		expect(row?.fetchedAt).not.toBe("2020-01-01T00:00:00.000Z");
@@ -553,24 +593,28 @@ describe("profile commits", () => {
 
 	it("replaces the cached bluesky profile without touching the colibri one", async () => {
 		await cacheProfile({ displayName: "colibri" }, { displayName: "old" });
+
 		const socket = await startAgainstServer();
 
 		socket.send(commitFrame(1, BSKY, "update", { $type: BSKY, displayName: "new" }));
 		await settle();
 
 		const row = await cachedProfile();
+
 		expect(row?.colibri).toMatchObject({ displayName: "colibri" });
 		expect(row?.bsky).toMatchObject({ displayName: "new" });
 	});
 
 	it("clears the column a delete removed", async () => {
 		await cacheProfile({ displayName: "colibri" }, { displayName: "bsky" });
+
 		const socket = await startAgainstServer();
 
 		socket.send(commitFrame(1, COLIBRI, "delete"));
 		await settle();
 
 		const row = await cachedProfile();
+
 		expect(row?.colibri).toBeNull();
 		expect(row?.bsky).toMatchObject({ displayName: "bsky" });
 	});
@@ -584,6 +628,7 @@ describe("profile commits", () => {
 				displayName: "stranger",
 			}),
 		);
+
 		await settle();
 
 		expect(await cachedProfile()).toBeNull();
@@ -591,12 +636,14 @@ describe("profile commits", () => {
 
 	it("ignores a commit in a collection it did not ask for", async () => {
 		await cacheProfile({ displayName: "colibri" }, { displayName: "bsky" });
+
 		const socket = await startAgainstServer();
 
 		socket.send(commitFrame(1, "app.bsky.feed.post", "create", { text: "hello" }));
 		await settle();
 
 		const row = await cachedProfile();
+
 		expect(row?.colibri).toMatchObject({ displayName: "colibri" });
 		expect(row?.fetchedAt).toBe("2020-01-01T00:00:00.000Z");
 	});
@@ -617,25 +664,28 @@ describe("listening commits", () => {
 	const ATRADIO = "fm.atradio.actor.status";
 	const GAMES = "games.atmosphere.status";
 
-	const shares = () =>
-		database.db
+	const shares = () => {
+		return database.db
 			.insert(database.tables.actorSettings)
 			.values({ did: DID, shareActivity: true })
 			.onConflictDoUpdate({
 				target: database.tables.actorSettings.did,
 				set: { shareActivity: true },
 			});
+	};
 
 	const storedActivity = async () => {
 		const [row] = await database.db
 			.select()
 			.from(database.tables.actorActivity)
 			.where(eq(database.tables.actorActivity.did, DID));
+
 		return row ?? null;
 	};
 
 	it("stores the track a rocksky commit carries", async () => {
 		await shares();
+
 		const socket = await startAgainstServer();
 
 		socket.send(
@@ -650,15 +700,18 @@ describe("listening commits", () => {
 				startedAt: new Date(Date.now() - 10_000).toISOString(),
 			}),
 		);
+
 		await settle();
 
 		const row = await storedActivity();
+
 		expect(row?.source).toBe("rocksky.app");
 		expect(row?.title).toBe("The Diary of Jane");
 	});
 
 	it("stores the station an atradio commit carries", async () => {
 		await shares();
+
 		const socket = await startAgainstServer();
 
 		socket.send(
@@ -672,15 +725,18 @@ describe("listening commits", () => {
 				playedAt: new Date().toISOString(),
 			}),
 		);
+
 		await settle();
 
 		const row = await storedActivity();
+
 		expect(row?.source).toBe("atradio.fm");
 		expect(row?.linkUri).toBe("http://www.rockantenne.de/");
 	});
 
 	it("stores the game a games commit carries", async () => {
 		await shares();
+
 		const socket = await startAgainstServer();
 
 		socket.send(
@@ -696,9 +752,11 @@ describe("listening commits", () => {
 				staleAt: new Date(Date.now() + 600_000).toISOString(),
 			}),
 		);
+
 		await settle();
 
 		const row = await storedActivity();
+
 		expect(row?.source).toBe("atmosphere.games");
 		expect(row?.kind).toBe("playing");
 		expect(row?.title).toBe("Wuthering Waves");
@@ -706,6 +764,7 @@ describe("listening commits", () => {
 
 	it("clears the activity when the record is deleted", async () => {
 		await shares();
+
 		const socket = await startAgainstServer();
 
 		socket.send(
@@ -715,6 +774,7 @@ describe("listening commits", () => {
 				playedAt: new Date().toISOString(),
 			}),
 		);
+
 		await settle();
 		expect(await storedActivity()).not.toBeNull();
 
@@ -738,6 +798,7 @@ describe("listening commits", () => {
 				startedAt: new Date().toISOString(),
 			}),
 		);
+
 		await settle();
 
 		expect(await storedActivity()).toBeNull();
@@ -747,6 +808,7 @@ describe("listening commits", () => {
 describe("emoji commits", () => {
 	const ITEM = "blue.moji.collection.item";
 	const BLOB = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiibsojllbf5xhqzy6a";
+
 	const wave = {
 		$type: ITEM,
 		name: ":wave:",
@@ -757,16 +819,18 @@ describe("emoji commits", () => {
 		},
 	};
 
-	const track = () =>
-		database.db
+	const track = () => {
+		return database.db
 			.insert(database.tables.emojiBackfills)
 			.values({ owner: DID, completedAt: "2026-10-18T00:00:00.000Z" });
+	};
 
-	const storedItems = () =>
-		database.db
+	const storedItems = () => {
+		return database.db
 			.select()
 			.from(database.tables.emojiItems)
 			.where(eq(database.tables.emojiItems.owner, DID));
+	};
 
 	beforeEach(() => {
 		userFrames = [];
@@ -774,6 +838,7 @@ describe("emoji commits", () => {
 
 	it("stores an emoji of a tracked repo and tells its owner", async () => {
 		await track();
+
 		const socket = await startAgainstServer();
 
 		socket.send(commitFrame(1, ITEM, "create", wave, DID, "wave"));
@@ -781,9 +846,11 @@ describe("emoji commits", () => {
 		await vi.waitFor(() => expect(userFrames).toHaveLength(1), { timeout: 5_000 });
 
 		const rows = await storedItems();
+
 		expect(rows.map((row) => [row.rkey, row.name, row.provider])).toEqual([
 			["wave", "wave", "blue.moji"],
 		]);
+
 		expect(userFrames).toHaveLength(1);
 		expect(userFrames[0]?.frame.$type).toBe("social.colibri.beta.sync.defs#emojiLibraryEvent");
 	});
@@ -791,7 +858,9 @@ describe("emoji commits", () => {
 	it("sends a fresh library to followers of the changed repo and nobody else", async () => {
 		const FOLLOWER = "did:plc:followeraaaaaaaaaaaaaaaaaa";
 		const BYSTANDER = "did:plc:bystanderaaaaaaaaaaaaaaaaa";
+
 		await track();
+
 		await database.db.insert(database.tables.emojiFollows).values([
 			{
 				follower: FOLLOWER,
@@ -808,6 +877,7 @@ describe("emoji commits", () => {
 				createdAt: "2026-10-18T00:00:00.000Z",
 			},
 		]);
+
 		const socket = await startAgainstServer();
 
 		socket.send(commitFrame(1, ITEM, "create", wave, DID, "wave"));
@@ -816,10 +886,12 @@ describe("emoji commits", () => {
 			() => expect(userFrames.map((entry) => entry.did).sort()).toEqual([DID, FOLLOWER].sort()),
 			{ timeout: 5_000 },
 		);
+
 		const follower = userFrames.find((entry) => entry.did === FOLLOWER)?.frame as {
 			$type: string;
 			library: { follows: Array<{ state: string; emojis: Array<{ name: string }> }> };
 		};
+
 		expect(follower.$type).toBe("social.colibri.beta.sync.defs#emojiLibraryEvent");
 		expect(follower.library.follows).toHaveLength(1);
 		expect(follower.library.follows[0]?.state).toBe("available");
@@ -838,6 +910,7 @@ describe("emoji commits", () => {
 
 	it("drops an emoji when its record is deleted", async () => {
 		await track();
+
 		const socket = await startAgainstServer();
 
 		socket.send(commitFrame(1, ITEM, "create", wave, DID, "wave"));
@@ -859,9 +932,11 @@ describe("eventTime", () => {
 		expect(eventTime({ seq: 1, time: "2026-08-23T01:17:44.164880Z" })).toBe(
 			Date.parse("2026-08-23T01:17:44.164Z"),
 		);
+
 		expect(eventTime({ seq: 1, identity: { time: "2026-08-23T01:17:43.936Z" } })).toBe(
 			Date.parse("2026-08-23T01:17:43.936Z"),
 		);
+
 		expect(eventTime({ seq: 1, time: "soon" })).toBeNull();
 		expect(eventTime({ seq: 1 })).toBeNull();
 	});

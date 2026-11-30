@@ -114,6 +114,7 @@ export const createContext = async (config: Config) => {
 	const keypair = await Secp256k1Keypair.import(config.SIGNING_KEY, {
 		exportable: true,
 	});
+
 	const secrets = await SecretBox.fromBase64(config.CREDENTIAL_ENCRYPTION_KEY);
 
 	const identityFetch =
@@ -139,6 +140,7 @@ export const createContext = async (config: Config) => {
 	});
 
 	const pds = new PdsClient({ service: config.PDS_URL });
+
 	const admin = config.PDS_ADMIN_PASSWORD
 		? new PdsAdmin(pds.xrpc, { password: config.PDS_ADMIN_PASSWORD })
 		: null;
@@ -159,6 +161,7 @@ export const createContext = async (config: Config) => {
 		oauth: {
 			open: async (community) => {
 				if (!hostOAuth) throw new Error("host sign-in is not configured");
+
 				return hostOAuth.open(community);
 			},
 			revoke: async (community) => {
@@ -245,16 +248,20 @@ export const createContext = async (config: Config) => {
 		hosts: {
 			hostFor: async (did) => {
 				const resolved = await identity.resolveDid(did).catch((error: unknown) => {
-					if (error instanceof MissingPdsError)
+					if (error instanceof MissingPdsError) {
 						throw new RepoHostMissingError(did, { cause: error });
+					}
+
 					throw error;
 				});
+
 				return resolved.pds ?? config.PDS_URL;
 			},
 		},
 		keys: identity,
 		canRenew: async (space) => {
 			const authority = authorityOf(space);
+
 			return authority !== null && (await credentials.has(authority));
 		},
 		concurrency: config.SYNC_WORKERS,
@@ -344,24 +351,29 @@ export const createContext = async (config: Config) => {
 	});
 
 	const gifs = config.KLIPY_API_KEY ? createGifsClient({ apiKey: config.KLIPY_API_KEY }) : null;
+
 	const previews = createPreviewCache<LinkEmbed>({
 		maxEntries: PREVIEW_CACHE_MAX_ENTRIES,
 		ttlMs: PREVIEW_CACHE_TTL_MS,
 	});
+
 	const linkEmbeds = createLinkEmbedResolver({
 		cache: previews,
 		log,
 		stored: drizzleStoredPreviews(database),
 		gifs,
 	});
+
 	const artwork = createTtlCache<ArtworkEntry>({
 		maxEntries: ARTWORK_CACHE_MAX_ENTRIES,
 		ttlMs: ARTWORK_CACHE_TTL_MS,
 	});
+
 	const games = createTtlCache<GameEntry>({
 		maxEntries: GAME_CACHE_MAX_ENTRIES,
 		ttlMs: GAME_CACHE_TTL_MS,
 	});
+
 	const videoArtwork = config.VIDEO_ARTWORK_ENABLED ? createVideoArtworkClient({ log }) : null;
 
 	const voice =
@@ -376,9 +388,11 @@ export const createContext = async (config: Config) => {
 					...(config.SFU_ANNOUNCED_IP ? { announcedIp: config.SFU_ANNOUNCED_IP } : {}),
 				})
 			: null;
+
 	voice?.on("room-close-failed", ({ channel, error }) =>
 		log.error({ channel, err: error }, "voice.roomCloseFailed"),
 	);
+
 	voice?.on("worker-died", ({ pid, error }) => log.error({ pid, err: error }, "voice.workerDied"));
 
 	const didDocuments = buildDidDocuments(
@@ -388,18 +402,23 @@ export const createContext = async (config: Config) => {
 
 	async function delegationFor(space: string): Promise<string | null> {
 		const authority = authorityOf(space);
+
 		if (!authority) return null;
 		if (!(await credentials.has(authority))) return null;
+
 		const host = await credentials.connect(authority);
+
 		return host.pds.getDelegationToken(host.session, space);
 	}
 
 	const peers = createPeerStore(database);
+
 	const declaredAppviews = createDeclaredStore({
 		database,
 		identity,
 		clientFor: (endpoint) => credentials.clientFor(endpoint),
 	});
+
 	const spaceHosts = createSpaceHosts({
 		database,
 		identity,

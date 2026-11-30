@@ -96,9 +96,11 @@ export const migrationProgress = async (
 
 const settleActor = async (deps: PolyfillDeps, author: string): Promise<HostMode> => {
 	const actor = await loadActor(tablesOf(deps), author);
+
 	if (actor?.mode !== "migrating") return actor?.mode ?? "native";
 
 	const repos = await listRepos(tablesOf(deps), author);
+
 	if (repos.some((repo) => repo.mode !== "native")) return "migrating";
 
 	assertTransition("migrating", "native");
@@ -112,10 +114,12 @@ export const beginMigration = async (
 	author: string,
 ): Promise<{ spaces: string[] }> => {
 	const actor = await loadActor(tablesOf(deps), author);
+
 	if (!actor || actor.mode === "native") return { spaces: [] };
 
 	const pds = await deps.pdsOf(author);
 	const supported = pds ? await deps.support.check(pds) : undefined;
+
 	if (!pds || supported !== true) throw spacesUnsupported();
 
 	const now = nowOf(deps);
@@ -131,6 +135,7 @@ export const beginMigration = async (
 
 	for (const repo of await listRepos(tablesOf(deps), author)) {
 		if (repo.mode !== "polyfill") continue;
+
 		await setRepoMode(tablesOf(deps), repo.space, author, "polyfill", "migrating", updatedAt);
 	}
 
@@ -145,6 +150,7 @@ const parseCursor = (cursor: string | undefined) => {
 	if (!cursor) return null;
 
 	const split = cursor.lastIndexOf(CURSOR_SEPARATOR);
+
 	if (split <= 0 || split === cursor.length - 1) throw invalidRequest("That cursor isn't valid.");
 
 	return { collection: cursor.slice(0, split), rkey: cursor.slice(split + 1) };
@@ -163,6 +169,7 @@ export const listForMigration = async (
 	const { records } = deps.database.tables;
 	const limit = Math.min(Math.max(params.limit ?? DEFAULT_PAGE, 1), MAX_PAGE);
 	const from = parseCursor(params.cursor);
+
 	const after = from
 		? or(
 				gt(records.collection, from.collection),
@@ -251,10 +258,12 @@ export const completeMigration = async (
 	const updatedAt = nowOf(deps).toISOString();
 
 	let fetched: FetchedRepo;
+
 	try {
 		fetched = await deps.fetchRepo(space.uri, author);
 	} catch (cause) {
 		await setRepoMode(tables, space.uri, author, "migrating", "polyfill", updatedAt);
+
 		throw verificationFailed(
 			cause instanceof Error
 				? `Your server's copy couldn't be checked: ${cause.message}`
@@ -265,6 +274,7 @@ export const completeMigration = async (
 	if (fetched.setHashBase64 === expected) {
 		const handedOff = await deps.database.primary.transaction(async (tx) => {
 			const db = tx as unknown as Queryable;
+
 			const changed = await db
 				.update(deps.database.tables.polyfillRepos)
 				.set({ mode: "native", migratedRev: fetched.rev, setHash: expected, updatedAt })
@@ -325,6 +335,7 @@ export const fallBackToPolyfill = async (
 
 	const repos = await listRepos(tables, author);
 	const moved = repos.filter((repo) => repo.mode !== "polyfill").map((repo) => repo.space);
+
 	if (moved.length === 0) return true;
 
 	await tables.db
@@ -346,6 +357,7 @@ export const checkFallback = async (
 	pds: string,
 ): Promise<boolean> => {
 	const supported = await deps.support.check(pds, { fresh: true });
+
 	if (supported !== false) return false;
 
 	return fallBackToPolyfill(deps, author, pds);

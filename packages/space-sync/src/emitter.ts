@@ -7,8 +7,10 @@ export class Emitter<Events extends EventMap> {
 
 	on<K extends keyof Events>(event: K, listener: Events[K]): () => void {
 		const set = this.listeners.get(event) ?? new Set<AnyListener>();
+
 		set.add(listener as unknown as AnyListener);
 		this.listeners.set(event, set);
+
 		return () => {
 			set.delete(listener as unknown as AnyListener);
 		};

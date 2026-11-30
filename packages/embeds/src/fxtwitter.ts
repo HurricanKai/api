@@ -70,41 +70,56 @@ export type XStatusLink = {
 	themeColor: string;
 };
 
-const stripWww = (host: string) => host.toLowerCase().replace(/^www\./, "");
+const stripWww = (host: string) => {
+	return host.toLowerCase().replace(/^www\./, "");
+};
 
 const hostInfo = (host: string): Pick<XStatusLink, "provider" | "themeColor"> | undefined => {
 	const bare = stripWww(host);
+
 	if (X_HOSTS.has(bare)) return { provider: X_PROVIDER, themeColor: X_COLOR };
+
 	const fixer = FIXER_HOSTS.find(
 		(entry) => bare === entry.domain || bare.endsWith(`.${entry.domain}`),
 	);
+
 	return fixer ? { provider: fixer.provider, themeColor: fixer.themeColor } : undefined;
 };
 
 export function parseXStatusUrl(rawUrl: string): XStatusLink | undefined {
 	let url: URL;
+
 	try {
 		url = new URL(rawUrl);
 	} catch {
 		return undefined;
 	}
+
 	if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+
 	const info = hostInfo(url.hostname);
+
 	if (!info) return undefined;
 
 	const segments = url.pathname.split("/").filter((segment) => segment.length > 0);
+
 	const statusIndex = segments.findIndex(
 		(segment) => segment === "status" || segment === "statuses",
 	);
+
 	if (statusIndex < 1) return undefined;
+
 	const id = segments[statusIndex + 1];
+
 	if (!id || !STATUS_ID.test(id)) return undefined;
 
 	const owner = segments[statusIndex - 1];
 	const handle = owner && owner !== "i" && HANDLE.test(owner) ? owner : undefined;
 
 	let rest = segments.slice(statusIndex + 2);
+
 	if (rest[0] && MEDIA_SEGMENTS.has(rest[0])) rest = rest.slice(2);
+
 	const language = rest.length === 1 && LANGUAGE.test(rest[0] ?? "") ? rest[0] : undefined;
 
 	return {
@@ -187,21 +202,25 @@ type ApiStatus = z.infer<typeof baseStatusSchema>;
 
 const httpUrl = (raw: string | null | undefined): string | undefined => {
 	if (!raw) return undefined;
+
 	try {
 		const url = new URL(raw);
+
 		return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined;
 	} catch {
 		return undefined;
 	}
 };
 
-const count = (value: number | null | undefined): number | undefined =>
-	value !== null && value !== undefined && Number.isFinite(value) && value >= 0
+const count = (value: number | null | undefined): number | undefined => {
+	return value !== null && value !== undefined && Number.isFinite(value) && value >= 0
 		? Math.floor(value)
 		: undefined;
+};
 
 const positive = (value: number | null | undefined): number | undefined => {
 	const rounded = count(value);
+
 	return rounded !== undefined && rounded > 0 ? rounded : undefined;
 };
 
@@ -220,6 +239,7 @@ const facetHref = (facet: z.infer<typeof facetSchema>, text: string): string | u
 
 export function rawTextToBlocks(raw: z.infer<typeof rawTextSchema>): RichBlock[] {
 	const [start, end] = raw.display_text_range ?? [0, raw.text.length];
+
 	const facets = [...(raw.facets ?? [])]
 		.filter((facet) => facet.indices[0] >= start && facet.indices[1] <= end)
 		.sort((a, b) => a.indices[0] - b.indices[0]);
@@ -230,21 +250,31 @@ export function rawTextToBlocks(raw: z.infer<typeof rawTextSchema>): RichBlock[]
 
 	const spans: RichSpan[] = [];
 	let cursor = start;
+
 	for (const facet of facets) {
 		const [from, to] = facet.indices;
+
 		if (from < cursor) continue;
 		if (from > cursor) spans.push({ text: part(cursor, from) });
+
 		const original = part(from, to);
+
 		cursor = to;
+
 		if (facet.type === "media") continue;
+
 		if (facet.type === "bold") {
 			spans.push({ text: original, bold: true });
+
 			continue;
 		}
+
 		const text = facet.type === "url" ? (facet.display ?? original) : original;
 		const href = facetHref(facet, original);
+
 		spans.push(href ? { text, href } : { text });
 	}
+
 	if (cursor < end) spans.push({ text: part(cursor, end) });
 
 	return textBlocks(spans);
@@ -253,28 +283,37 @@ export function rawTextToBlocks(raw: z.infer<typeof rawTextSchema>): RichBlock[]
 const textBlocks = (spans: RichSpan[]): RichBlock[] => {
 	const trimmed = spans.filter((span) => span.text.length > 0);
 	const first = trimmed[0];
+
 	if (first) first.text = first.text.replace(/^\s+/, "");
+
 	const last = trimmed[trimmed.length - 1];
+
 	if (last) last.text = last.text.replace(/\s+$/, "");
+
 	const kept = trimmed.filter((span) => span.text.length > 0);
+
 	return kept.length > 0 ? [{ kind: "paragraph", spans: kept }] : [];
 };
 
 const bodyOf = (status: ApiStatus): { body: RichBlock[]; translatedFrom?: string } => {
 	if (status.translation?.text) {
 		const source = status.translation.source_lang?.trim();
+
 		return {
 			body: textBlocks([{ text: status.translation.text }]),
 			...(source ? { translatedFrom: source } : {}),
 		};
 	}
+
 	if (status.raw_text) return { body: rawTextToBlocks(status.raw_text) };
+
 	return { body: textBlocks([{ text: status.text ?? "" }]) };
 };
 
 const authorOf = (status: ApiStatus): EmbedAuthor => {
 	const avatar = httpUrl(status.author.avatar_url);
 	const profile = httpUrl(status.author.url);
+
 	return {
 		name: status.author.name?.trim() || status.author.screen_name,
 		handle: status.author.screen_name,
@@ -285,23 +324,32 @@ const authorOf = (status: ApiStatus): EmbedAuthor => {
 
 const mediaOf = (status: ApiStatus): EmbedMedia[] => {
 	const out: EmbedMedia[] = [];
+
 	for (const item of status.media?.all ?? []) {
 		const url = httpUrl(item.url);
+
 		if (!url) continue;
+
 		const width = positive(item.width);
 		const height = positive(item.height);
 		const alt = item.altText?.trim();
+
 		const sized = {
 			...(width !== undefined ? { width } : {}),
 			...(height !== undefined ? { height } : {}),
 			...(alt ? { alt } : {}),
 		};
+
 		if (item.type === "photo") {
 			out.push({ kind: "image", url, ...sized });
+
 			continue;
 		}
+
 		if (item.type !== "video" && item.type !== "gif") continue;
+
 		const previewUrl = httpUrl(item.thumbnail_url);
+
 		out.push({
 			kind: item.type === "gif" ? "gifv" : "video",
 			url,
@@ -310,11 +358,13 @@ const mediaOf = (status: ApiStatus): EmbedMedia[] => {
 			...sized,
 		});
 	}
+
 	return out.slice(0, MAX_MEDIA);
 };
 
 const publishedAtOf = (status: ApiStatus): string | undefined => {
 	const seconds = count(status.created_timestamp);
+
 	return seconds ? new Date(seconds * 1000).toISOString() : undefined;
 };
 
@@ -324,19 +374,24 @@ const statsOf = (status: ApiStatus): EmbedStats | undefined => {
 	const reposts = count(status.reposts ?? status.retweets);
 	const likes = count(status.likes);
 	const views = count(status.views);
+
 	if (replies !== undefined) stats.replies = replies;
 	if (reposts !== undefined) stats.reposts = reposts;
 	if (likes !== undefined) stats.likes = likes;
 	if (views !== undefined) stats.views = views;
+
 	return Object.keys(stats).length > 0 ? stats : undefined;
 };
 
 const quoteOf = (status: ApiStatus): EmbedQuote | undefined => {
 	const uri = httpUrl(status.url);
+
 	if (!uri) return undefined;
+
 	const { body, translatedFrom } = bodyOf(status);
 	const media = mediaOf(status);
 	const publishedAt = publishedAtOf(status);
+
 	return {
 		uri,
 		author: authorOf(status),
@@ -353,7 +408,9 @@ export function xStatusToEmbed(
 	json: unknown,
 ): LinkEmbed | undefined {
 	const parsed = responseSchema.safeParse(json);
+
 	if (!parsed.success) return undefined;
+
 	const status = parsed.data.status;
 	const author = authorOf(status);
 	const { body, translatedFrom } = bodyOf(status);
@@ -389,7 +446,9 @@ export type XStatusOptions = {
 
 export function xStatusApiUrl(link: XStatusLink): string {
 	const url = new URL(`/2/status/${link.id}`, API_ORIGIN);
+
 	if (link.language) url.searchParams.set("lang", link.language);
+
 	return url.href;
 }
 
@@ -399,6 +458,7 @@ export async function fetchXStatusPreview(
 	options: XStatusOptions = {},
 ): Promise<LinkEmbed | undefined> {
 	let result: GuardedFetchResult;
+
 	try {
 		result = await guardedFetch(xStatusApiUrl(link), {
 			headers: { accept: "application/json" },
@@ -410,12 +470,16 @@ export async function fetchXStatusPreview(
 	} catch {
 		return undefined;
 	}
+
 	if (result.statusCode < 200 || result.statusCode >= 300 || result.truncated) return undefined;
+
 	let json: unknown;
+
 	try {
 		json = JSON.parse(result.body.toString("utf8"));
 	} catch {
 		return undefined;
 	}
+
 	return xStatusToEmbed(rawUrl, link, json);
 }

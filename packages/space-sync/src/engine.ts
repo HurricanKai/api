@@ -21,10 +21,13 @@ import type {
 } from "./types.js";
 import { inlineVerifier, type Verifier, VerifierPool } from "./verify-pool.js";
 
-const hostLacksSpaces = (error: unknown): boolean =>
-	error instanceof XrpcError &&
-	error.code === "InvalidToken" &&
-	error.message.includes("Atproto-Space");
+const hostLacksSpaces = (error: unknown): boolean => {
+	return (
+		error instanceof XrpcError &&
+		error.code === "InvalidToken" &&
+		error.message.includes("Atproto-Space")
+	);
+};
 
 const lacksKemKey = (error: unknown): boolean => {
 	if (!(error instanceof Error)) return false;
@@ -33,8 +36,9 @@ const lacksKemKey = (error: unknown): boolean => {
 	return error.cause instanceof Error && error.cause.name === "MissingKemKeyError";
 };
 
-export const signalsSpacesUnsupported = (error: unknown): boolean =>
-	hostLacksSpaces(error) || lacksKemKey(error);
+export const signalsSpacesUnsupported = (error: unknown): boolean => {
+	return hostLacksSpaces(error) || lacksKemKey(error);
+};
 
 const causeCode = (error: Error): unknown => {
 	const cause = error.cause;
@@ -103,9 +107,14 @@ export type SyncEngineOptions = {
 };
 
 const KEY_SEPARATOR = " ";
-const encodeKey = (space: string, author: string) => `${space}${KEY_SEPARATOR}${author}`;
+
+const encodeKey = (space: string, author: string) => {
+	return `${space}${KEY_SEPARATOR}${author}`;
+};
+
 const decodeKey = (key: string) => {
 	const [space = "", author = ""] = key.split(KEY_SEPARATOR);
+
 	return { space, author };
 };
 
@@ -127,6 +136,7 @@ const backoffFor = (failures: number, maxMs: number) => {
 const laterRev = (a: string | null, b: string | null): string | null => {
 	if (!a) return b;
 	if (!b) return a;
+
 	return a > b ? a : b;
 };
 
@@ -148,8 +158,9 @@ type RegistrationState = {
 	dormant: boolean;
 };
 
-const isMissingDelegation = (error: unknown): boolean =>
-	error instanceof SpaceCredentialError && error.reason === "noDelegationToken";
+const isMissingDelegation = (error: unknown): boolean => {
+	return error instanceof SpaceCredentialError && error.reason === "noDelegationToken";
+};
 
 const isSpaceDeleted = (error: unknown): boolean => {
 	return error instanceof SpaceCredentialError && error.reason === "spaceDeleted";
@@ -180,6 +191,7 @@ export class SpaceSyncEngine {
 	constructor(private readonly options: SyncEngineOptions) {
 		this.now = options.now ?? (() => new Date());
 		this.ownsVerifier = options.verifier === undefined;
+
 		this.verifier =
 			options.verifier ??
 			(options.workerThreads
@@ -188,6 +200,7 @@ export class SpaceSyncEngine {
 						onWorkerDied: (error) => this.log("verify.workerDied", { error }),
 					})
 				: inlineVerifier());
+
 		this.repos =
 			options.repos ??
 			new RepoSync({
@@ -199,10 +212,12 @@ export class SpaceSyncEngine {
 				...(options.pageLimit === undefined ? {} : { pageLimit: options.pageLimit }),
 				...(options.maxRepoBytes === undefined ? {} : { maxRepoBytes: options.maxRepoBytes }),
 			});
+
 		this.queue = new KeyedWorkQueue((key) => this.syncOne(key), {
 			concurrency: options.concurrency ?? 16,
 			onError: (key, error) => {
 				const { space, author } = decodeKey(key);
+
 				this.emit("failed", space, author, error);
 			},
 		});
@@ -226,6 +241,7 @@ export class SpaceSyncEngine {
 
 	async start(): Promise<void> {
 		if (this.started) return;
+
 		this.started = true;
 		this.paused = false;
 		this.queue.resume();
@@ -236,21 +252,28 @@ export class SpaceSyncEngine {
 		if (this.paused) return;
 
 		const interval = this.options.sweepIntervalMs ?? 300_000;
+
 		this.sweepTimer = setInterval(() => void this.sweep(), interval);
 		this.sweepTimer.unref?.();
+
 		this.registrationTimer = setInterval(
 			() => void this.renewRegistrations(),
 			REGISTRATION_TICK_MS,
 		);
+
 		this.registrationTimer.unref?.();
 	}
 
 	pause(): void {
 		this.started = false;
 		this.paused = true;
+
 		if (this.sweepTimer) clearInterval(this.sweepTimer);
+
 		this.sweepTimer = null;
+
 		if (this.registrationTimer) clearInterval(this.registrationTimer);
+
 		this.registrationTimer = null;
 		this.clearChases();
 		this.queue.stop();
@@ -258,6 +281,7 @@ export class SpaceSyncEngine {
 
 	async stop(): Promise<void> {
 		this.pause();
+
 		if (this.ownsVerifier) await this.verifier.close();
 	}
 
@@ -269,23 +293,28 @@ export class SpaceSyncEngine {
 		if (host === null || !this.parkedHosts.has(host)) return;
 
 		this.parkedHosts.delete(host);
+
 		await this.options.store
 			.unparkHost?.(host)
 			.catch((error: unknown) => this.log("unparkHost.failed", { host, error }));
+
 		this.log("host.unparked", { host, reason: "notified" });
 	}
 
 	notifyWrite(space: string, author: string, hint: NotifyWriteHint = {}): void {
 		if (hint.spaceRev) this.trackSpaceRev(space, hint.spaceRev, hint.prevSpaceRev);
+
 		const key = encodeKey(space, author);
 		const rev = hint.rev ?? null;
 
 		if (rev && this.isApplied(key, rev)) {
 			this.log("repo.notifySkipped", { space, author, rev }, "debug");
+
 			return;
 		}
 
 		const existing = this.targets.get(key);
+
 		this.targets.set(key, {
 			rev: laterRev(existing?.rev ?? null, rev),
 			setHashBase64: hint.setHashBase64 ?? existing?.setHashBase64 ?? null,
@@ -318,6 +347,7 @@ export class SpaceSyncEngine {
 		await this.register(space, this.trackSpace(space));
 
 		const checkpoint = this.spaceRevs.get(space);
+
 		if (checkpoint !== undefined && spaceRev <= checkpoint) return;
 
 		await this.catchUp(space);
@@ -339,35 +369,48 @@ export class SpaceSyncEngine {
 
 	private trackSpaceRev(space: string, spaceRev: string, prevSpaceRev?: string): void {
 		const checkpoint = this.spaceRevs.get(space);
+
 		if (checkpoint === undefined) {
 			if (!prevSpaceRev) this.spaceRevs.set(space, spaceRev);
+
 			return;
 		}
+
 		if (spaceRev <= checkpoint) return;
+
 		if (prevSpaceRev && prevSpaceRev <= checkpoint) {
 			this.spaceRevs.set(space, spaceRev);
+
 			return;
 		}
+
 		this.log("space.revGap", { space, checkpoint, prevSpaceRev, spaceRev }, "debug");
 		void this.catchUp(space);
 	}
 
 	async catchUp(space: string): Promise<void> {
 		if (this.catchingUp.has(space)) return;
+
 		this.catchingUp.add(space);
+
 		try {
 			let latest = this.spaceRevs.get(space) ?? null;
+
 			for await (const entry of this.options.client.allWriters(space, latest ?? undefined)) {
 				latest = laterRev(latest, entry.spaceRev);
 				await this.applyWriter(space, entry);
 			}
+
 			if (latest) this.spaceRevs.set(space, latest);
 		} catch (error) {
 			if (isSpaceDeleted(error)) {
 				await this.dropSpace(space);
+
 				return;
 			}
+
 			if (await this.park(space, error)) return;
+
 			this.log("catchUp.failed", { space, error });
 		} finally {
 			this.catchingUp.delete(space);
@@ -376,7 +419,9 @@ export class SpaceSyncEngine {
 
 	wake(space: string): void {
 		const state = this.registrations.get(space);
+
 		if (!state?.dormant) return;
+
 		state.dormant = false;
 		state.retryAt = null;
 		state.failures = 0;
@@ -401,21 +446,30 @@ export class SpaceSyncEngine {
 	async sweep(): Promise<void> {
 		if (this.sweeping) {
 			this.log("sweep.skipped", {}, "debug");
+
 			return;
 		}
+
 		this.sweeping = true;
+
 		try {
 			await this.loadParkedHosts();
+
 			const spaces = await this.options.store.listSpaces();
+
 			for (const space of spaces) {
 				if (this.paused) break;
 				if (this.registrations.get(space.uri)?.dormant) continue;
+
 				if (!(await this.sweepEligible(space.uri))) {
 					this.log("sweep.idle", { space: space.uri }, "debug");
+
 					continue;
 				}
+
 				await this.sweepSpace(space.uri).catch(async (error) => {
 					if (await this.park(space.uri, error)) return;
+
 					this.log("sweep.failed", { space: space.uri, error });
 				});
 			}
@@ -430,8 +484,10 @@ export class SpaceSyncEngine {
 		if (!(await this.ensureRegistered(space))) return;
 
 		const cursors = new Map<string, RepoCursor>();
+
 		for (const cursor of await this.options.store.listCursors(space)) {
 			cursors.set(cursor.author, cursor);
+
 			if (cursor.appliedRev) {
 				this.appliedRevs.set(encodeKey(space, cursor.author), cursor.appliedRev);
 			}
@@ -445,27 +501,37 @@ export class SpaceSyncEngine {
 		try {
 			for await (const entry of this.options.client.allWriters(space)) {
 				latest = laterRev(latest, entry.spaceRev);
+
 				if (entry.$type === REPO_REMOVED_TYPE) {
 					removed.add(entry.repo);
+
 					continue;
 				}
+
 				seen.add(entry.repo);
+
 				const cursor = cursors.get(entry.repo);
+
 				if (this.shouldSync(cursor, entry.repoRev)) stale.push(encodeKey(space, entry.repo));
 			}
 		} catch (error) {
 			if (isSpaceDeleted(error)) {
 				await this.dropSpace(space);
+
 				return;
 			}
+
 			if (await this.park(space, error)) return;
+
 			throw error;
 		}
 
 		const expected = new Set(await this.expectedRepos(space));
+
 		for (const repo of expected) {
 			if (seen.has(repo) || removed.has(repo)) continue;
 			if (!this.mayHaveAdvanced(cursors.get(repo))) continue;
+
 			stale.push(encodeKey(space, repo));
 		}
 
@@ -473,12 +539,16 @@ export class SpaceSyncEngine {
 
 		for (const [author, cursor] of cursors) {
 			if (seen.has(author) || hosted.has(author)) continue;
+
 			const kept = expected.has(author) || cursor.state === "gone";
+
 			if (kept && !removed.has(author)) continue;
+
 			await this.removeRepo(space, author);
 		}
 
 		if (latest) this.spaceRevs.set(space, latest);
+
 		this.queue.pushAll(stale.filter((key) => !hosted.has(decodeKey(key).author)));
 	}
 
@@ -504,16 +574,20 @@ export class SpaceSyncEngine {
 
 	private async sweepEligible(space: string): Promise<boolean> {
 		if (!this.options.store.sweepEligible) return true;
+
 		return this.options.store.sweepEligible(space).catch((error: unknown) => {
 			this.log("sweepEligible.failed", { space, error });
+
 			return true;
 		});
 	}
 
 	private async expectedRepos(space: string): Promise<string[]> {
 		if (!this.options.store.expectedRepos) return [];
+
 		return this.options.store.expectedRepos(space).catch((error: unknown) => {
 			this.log("expectedRepos.failed", { space, error });
+
 			return [];
 		});
 	}
@@ -521,6 +595,7 @@ export class SpaceSyncEngine {
 	private mayHaveAdvanced(cursor: RepoCursor | undefined): boolean {
 		if (!cursor) return true;
 		if (cursor.state === "gone") return false;
+
 		return !cursor.retryAfter || cursor.retryAfter <= this.now();
 	}
 
@@ -529,16 +604,19 @@ export class SpaceSyncEngine {
 		if (cursor.state === "gone") return false;
 		if (cursor.retryAfter && cursor.retryAfter > this.now()) return false;
 		if (cursor.appliedRev === null) return true;
+
 		return cursor.appliedRev < remoteRev;
 	}
 
 	private isApplied(key: string, rev: string): boolean {
 		const applied = this.appliedRevs.get(key);
+
 		return applied !== undefined && applied >= rev;
 	}
 
 	private forgetRepo(space: string, author: string): void {
 		const key = encodeKey(space, author);
+
 		this.targets.delete(key);
 		this.appliedRevs.delete(key);
 		this.advancedAt.delete(key);
@@ -557,6 +635,7 @@ export class SpaceSyncEngine {
 		if (hosts === null) return;
 
 		this.parkedHosts.clear();
+
 		for (const host of hosts) this.parkedHosts.add(host);
 	}
 
@@ -589,15 +668,19 @@ export class SpaceSyncEngine {
 		await this.options.store
 			.parkHost?.(host, reason, lastError)
 			.catch((cause: unknown) => this.log("parkHost.failed", { host, error: cause }));
+
 		this.log("host.parked", { host, reason, space, author, error });
 	}
 
 	private async loadRegistrations(): Promise<void> {
 		if (!this.options.store.listRegistrations) return;
+
 		const rows = await this.options.store.listRegistrations().catch((error: unknown) => {
 			this.log("listRegistrations.failed", { error });
+
 			return [];
 		});
+
 		for (const row of rows) {
 			this.registrations.set(row.space, {
 				expiresAt: row.expiresAt,
@@ -611,8 +694,10 @@ export class SpaceSyncEngine {
 
 	private async ensureRegistered(space: string): Promise<boolean> {
 		const state = this.trackSpace(space);
+
 		if (state.dormant) return false;
 		if (this.registrationDue(state, this.now())) await this.register(space, state);
+
 		return this.registrations.get(space)?.dormant === false;
 	}
 
@@ -622,7 +707,9 @@ export class SpaceSyncEngine {
 
 	private trackSpace(space: string): RegistrationState {
 		const existing = this.registrations.get(space);
+
 		if (existing) return existing;
+
 		const fresh: RegistrationState = {
 			expiresAt: null,
 			registeredAt: null,
@@ -630,7 +717,9 @@ export class SpaceSyncEngine {
 			failures: 0,
 			dormant: false,
 		};
+
 		this.registrations.set(space, fresh);
+
 		return fresh;
 	}
 
@@ -638,9 +727,13 @@ export class SpaceSyncEngine {
 		const configured =
 			this.options.registrationRenewMarginMs ??
 			Math.max(2 * (this.options.sweepIntervalMs ?? 300_000), DEFAULT_RENEW_MARGIN_MS);
+
 		if (!state.expiresAt || !state.registeredAt) return configured;
+
 		const lifetime = state.expiresAt.getTime() - state.registeredAt.getTime();
+
 		if (lifetime <= 0) return configured;
+
 		return Math.min(configured, lifetime / 2);
 	}
 
@@ -648,6 +741,7 @@ export class SpaceSyncEngine {
 		if (state.dormant) return false;
 		if (state.retryAt) return state.retryAt <= now;
 		if (!state.expiresAt) return true;
+
 		return now.getTime() >= state.expiresAt.getTime() - this.renewMarginFor(state);
 	}
 
@@ -658,9 +752,11 @@ export class SpaceSyncEngine {
 
 		try {
 			const now = this.now();
+
 			for (const [space, state] of this.registrations) {
 				if (this.paused) break;
 				if (!this.registrationDue(state, now)) continue;
+
 				await this.register(space, state).catch((error: unknown) =>
 					this.log("registration.renewFailed", { space, error }),
 				);
@@ -676,28 +772,37 @@ export class SpaceSyncEngine {
 		if (await this.orphaned(space)) {
 			this.log("space.orphaned", { space });
 			await this.dropSpace(space);
+
 			return true;
 		}
 
 		const state = this.trackSpace(space);
+
 		if (state.dormant) return true;
+
 		state.dormant = true;
 		state.retryAt = null;
+
 		const level = (await this.renewable(space)) ? "warn" : "debug";
+
 		this.log("space.dormant", { space, failures: state.failures }, level);
+
 		return true;
 	}
 
 	private async orphaned(space: string): Promise<boolean> {
 		if (!this.options.store.isOrphaned) return false;
+
 		return this.options.store.isOrphaned(space).catch((error: unknown) => {
 			this.log("isOrphaned.failed", { space, error });
+
 			return false;
 		});
 	}
 
 	private async register(space: string, state: RegistrationState): Promise<void> {
 		const now = this.now();
+
 		if (state.expiresAt && state.expiresAt <= now) {
 			this.log("registration.lapsed", {
 				space,
@@ -724,10 +829,14 @@ export class SpaceSyncEngine {
 		} catch (error) {
 			if (isSpaceDeleted(error)) {
 				await this.dropSpace(space);
+
 				return;
 			}
+
 			if (await this.park(space, error)) return;
+
 			state.failures += 1;
+
 			state.retryAt = new Date(
 				now.getTime() +
 					Math.min(
@@ -735,12 +844,14 @@ export class SpaceSyncEngine {
 						REGISTRATION_RETRY_BASE_MS * 2 ** (state.failures - 1),
 					),
 			);
+
 			this.log("registration.failed", { space, failures: state.failures, error });
 		}
 	}
 
 	private checkSpaceRev(space: string, spaceRev: string): void {
 		const checkpoint = this.spaceRevs.get(space);
+
 		if (checkpoint === undefined || spaceRev <= checkpoint) return;
 
 		this.log("space.revGap", { space, checkpoint, spaceRev }, "debug");
@@ -750,12 +861,15 @@ export class SpaceSyncEngine {
 	private async dropSpace(space: string): Promise<void> {
 		this.registrations.delete(space);
 		this.spaceRevs.delete(space);
+
 		for (const key of [...this.targets.keys()]) {
 			if (decodeKey(key).space === space) this.targets.delete(key);
 		}
+
 		for (const key of [...this.appliedRevs.keys()]) {
 			if (decodeKey(key).space === space) this.appliedRevs.delete(key);
 		}
+
 		await this.options.credentials.invalidate(space);
 		await this.options.store.dropSpace(space);
 		this.emit("spaceDeleted", space);
@@ -794,18 +908,21 @@ export class SpaceSyncEngine {
 		if (target?.rev && this.isApplied(key, target.rev)) {
 			this.targets.delete(key);
 			this.log("repo.notifySkipped", { space, author, rev: target.rev }, "debug");
+
 			return;
 		}
 
 		if (await this.isHosted(space, author)) {
 			this.targets.delete(key);
 			this.log("repo.hostedSkipped", { space, author }, "debug");
+
 			return;
 		}
 
 		if (await this.onParkedHost(author)) {
 			this.targets.delete(key);
 			this.log("repo.hostParkedSkipped", { space, author }, "debug");
+
 			return;
 		}
 
@@ -816,6 +933,7 @@ export class SpaceSyncEngine {
 			if (outcome.kind === "gone") {
 				this.forgetRepo(space, author);
 				this.emit("repoGone", space, author);
+
 				return;
 			}
 
@@ -823,6 +941,7 @@ export class SpaceSyncEngine {
 
 			if (outcome.kind === "advanced" || outcome.kind === "recovered") {
 				this.advancedAt.set(key, committedAt);
+
 				this.emit("changed", {
 					...outcome.change,
 					timing: this.timingFor(target, startedAt, committedAt),
@@ -847,6 +966,7 @@ export class SpaceSyncEngine {
 		} catch (error) {
 			this.targets.delete(key);
 			await this.recordFailure(space, author, error);
+
 			throw error;
 		}
 	}
@@ -878,20 +998,25 @@ export class SpaceSyncEngine {
 
 	private settleTarget(key: string, outcome: SyncedOutcome): void {
 		const target = this.targets.get(key);
+
 		if (!target) return;
 
 		if (this.reached(key, target, outcome)) {
 			this.targets.delete(key);
+
 			return;
 		}
 
 		const appliedRev = outcome.appliedRev;
 
 		const { space, author } = decodeKey(key);
+
 		target.attempts += 1;
+
 		if (target.attempts >= (this.options.maxChaseAttempts ?? DEFAULT_CHASE_ATTEMPTS)) {
 			this.targets.delete(key);
 			this.log("repo.chaseExhausted", { space, author, wanted: target.rev, appliedRev });
+
 			return;
 		}
 
@@ -900,6 +1025,7 @@ export class SpaceSyncEngine {
 			{ space, author, wanted: target.rev, appliedRev, attempt: target.attempts },
 			"debug",
 		);
+
 		this.scheduleChase(key, target.attempts);
 	}
 
@@ -943,6 +1069,7 @@ export class SpaceSyncEngine {
 	private async recordFailure(space: string, author: string, error: unknown): Promise<void> {
 		const cursor = await this.options.store.loadCursor(space, author);
 		const failures = (cursor?.consecutiveFailures ?? 0) + 1;
+
 		await this.options.store.saveCursor({
 			space,
 			author,
@@ -954,6 +1081,7 @@ export class SpaceSyncEngine {
 				this.now().getTime() + backoffFor(failures, this.options.maxBackoffMs ?? 3_600_000),
 			),
 		});
+
 		const unsupported = signalsSpacesUnsupported(error);
 		const incompatibility = hostIncompatibility(error);
 		const quiet = unsupported || incompatibility !== null;
@@ -969,6 +1097,7 @@ export class SpaceSyncEngine {
 
 	private reportUnsupported(space: string, author: string): void {
 		const store = this.options.store;
+
 		if (!store.spacesUnsupported) return;
 
 		void this.options.hosts

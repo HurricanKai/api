@@ -31,20 +31,22 @@ export const HOST_OAUTH_PATHS = {
 
 const STATE_TTL_MS = 60 * 60 * 1000;
 
-export const hostOAuthScope = (appviewDid: string): string =>
-	[
+export const hostOAuthScope = (appviewDid: string): string => {
+	return [
 		"atproto",
 		"blob:*/*",
 		`repo:${COLLECTIONS.communityHost}`,
 		`include:social.colibri.beta.permissionCommunity?aud=${appviewDid}#colibri_appview`,
 		`include:social.colibri.beta.permissionMessaging?aud=${appviewDid}#colibri_appview`,
 	].join(" ");
+};
 
 export const hostOAuthMetadata = (
 	publicUrl: string,
 	appviewDid: string,
 ): OAuthClientMetadataInput => {
 	const base = publicUrl.replace(/\/$/, "");
+
 	return {
 		client_id: `${base}${HOST_OAUTH_PATHS.metadata}`,
 		client_name: "Colibri",
@@ -61,41 +63,52 @@ export const hostOAuthMetadata = (
 	} as OAuthClientMetadataInput;
 };
 
-export const isAuthorizationLost = (error: unknown): boolean =>
-	error instanceof TokenRefreshError ||
-	error instanceof TokenRevokedError ||
-	error instanceof TokenInvalidError;
+export const isAuthorizationLost = (error: unknown): boolean => {
+	return (
+		error instanceof TokenRefreshError ||
+		error instanceof TokenRevokedError ||
+		error instanceof TokenInvalidError
+	);
+};
 
 const sealedStore = <V>(
 	secrets: SecretBox,
 	read: (key: string) => Promise<{ ciphertextBase64: string; nonceBase64: string } | undefined>,
 	write: (key: string, sealed: { ciphertextBase64: string; nonceBase64: string }) => Promise<void>,
 	remove: (key: string) => Promise<void>,
-) => ({
-	async get(key: string): Promise<V | undefined> {
-		const row = await read(key);
-		if (!row) return undefined;
-		const plain = await secrets.open(row).catch(() => null);
-		return plain === null ? undefined : (JSON.parse(plain) as V);
-	},
-	async set(key: string, value: V): Promise<void> {
-		await write(key, await secrets.seal(JSON.stringify(value)));
-	},
-	async del(key: string): Promise<void> {
-		await remove(key);
-	},
-});
+) => {
+	return {
+		async get(key: string): Promise<V | undefined> {
+			const row = await read(key);
+
+			if (!row) return undefined;
+
+			const plain = await secrets.open(row).catch(() => null);
+
+			return plain === null ? undefined : (JSON.parse(plain) as V);
+		},
+		async set(key: string, value: V): Promise<void> {
+			await write(key, await secrets.seal(JSON.stringify(value)));
+		},
+		async del(key: string): Promise<void> {
+			await remove(key);
+		},
+	};
+};
 
 const sessionStore = (database: Database, secrets: SecretBox): NodeSavedSessionStore => {
 	const table = database.tables.hostOauthSessions;
+
 	return sealedStore<NodeSavedSession>(
 		secrets,
 		async (sub) => {
 			const [row] = await database.db.select().from(table).where(eq(table.sub, sub)).limit(1);
+
 			return row;
 		},
 		async (sub, sealed) => {
 			const row = { sub, ...sealed, updatedAt: new Date().toISOString() };
+
 			await database.db
 				.insert(table)
 				.values(row)
@@ -109,16 +122,21 @@ const sessionStore = (database: Database, secrets: SecretBox): NodeSavedSessionS
 
 const stateStore = (database: Database, secrets: SecretBox): NodeSavedStateStore => {
 	const table = database.tables.hostOauthStates;
+
 	return sealedStore<NodeSavedState>(
 		secrets,
 		async (key) => {
 			const [row] = await database.db.select().from(table).where(eq(table.key, key)).limit(1);
+
 			return row;
 		},
 		async (key, sealed) => {
 			const cutoff = new Date(Date.now() - STATE_TTL_MS).toISOString();
+
 			await database.db.delete(table).where(lt(table.createdAt, cutoff));
+
 			const row = { key, ...sealed, createdAt: new Date().toISOString() };
+
 			await database.db
 				.insert(table)
 				.values(row)
@@ -140,6 +158,7 @@ const oauthHostSession = (
 		fetch: (input, init) =>
 			session.fetchHandler(input instanceof Request ? input.url : String(input), init),
 	};
+
 	return {
 		did: session.did,
 		handle,
@@ -149,8 +168,10 @@ const oauthHostSession = (
 			} catch (error) {
 				if (isAuthorizationLost(error)) {
 					onLost(error);
+
 					throw new HostAuthorizationLost(session.did, { cause: error });
 				}
+
 				throw error;
 			}
 		},
@@ -184,6 +205,7 @@ export class HostOAuth implements OAuthHosts {
 
 	static async create(deps: HostOAuthDeps): Promise<HostOAuth> {
 		const key = await JoseKey.fromImportable(deps.privateKey.replace(/\\n/g, "\n"), deps.keyId);
+
 		const client = new NodeOAuthClient({
 			clientMetadata: hostOAuthMetadata(deps.publicUrl, deps.appviewDid),
 			keyset: [key],
@@ -193,6 +215,7 @@ export class HostOAuth implements OAuthHosts {
 			plcDirectoryUrl: deps.plcUrl,
 			allowHttp: deps.allowHttp ?? false,
 		});
+
 		return new HostOAuth(client, deps);
 	}
 
@@ -213,18 +236,23 @@ export class HostOAuth implements OAuthHosts {
 
 	async callback(params: URLSearchParams): Promise<HostSignIn> {
 		const { session, state } = await this.client.callback(params);
+
 		if (!state) throw new Error("the sign-in came back without its request");
+
 		return { session, host: await this.hostFor(session), request: state };
 	}
 
 	async open(community: string): Promise<CommunityHost> {
 		let session: OAuthSession;
+
 		try {
 			session = await this.client.restore(community, "auto");
 		} catch (error) {
 			if (isAuthorizationLost(error)) throw new HostAuthorizationLost(community, { cause: error });
+
 			throw error;
 		}
+
 		return this.hostFor(session);
 	}
 
@@ -235,6 +263,7 @@ export class HostOAuth implements OAuthHosts {
 	private async hostFor(session: OAuthSession): Promise<CommunityHost> {
 		const info = await session.getTokenInfo(false);
 		const handle = await this.deps.handleOf(session.did).catch(() => session.did);
+
 		return {
 			pds: new PdsClient({ service: info.aud.replace(/\/$/, "") }),
 			session: oauthHostSession(session, handle, () => this.deps.onLost(session.did)),

@@ -8,6 +8,7 @@ const DASH = /\s+[-–—]\s+/;
 const CHANNEL_SUFFIX = /\s*(?:vevo|topic|official(?:\s+channel)?|music)$/;
 const BRACKETED = /[([]([^)\]]*)[)\]]/g;
 const DIGITS = /^\d+$/;
+
 const DECORATION_WORDS = new Set([
 	"official",
 	"video",
@@ -55,59 +56,77 @@ type SearchResult = {
 	author?: { name?: unknown } | null;
 };
 
-const normalize = (value: string): string =>
-	value
+const normalize = (value: string): string => {
+	return value
 		.normalize("NFKD")
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, " ")
 		.trim();
+};
 
-const words = (value: string): string[] => normalize(value).split(" ").filter(Boolean);
+const words = (value: string): string[] => {
+	return normalize(value).split(" ").filter(Boolean);
+};
 
 const decorative = (group: string): boolean => {
 	const parts = words(group);
+
 	if (parts.length === 0) return false;
 	if (!parts.some((part) => DECORATION_WORDS.has(part))) return false;
+
 	return parts.every((part) => DECORATION_WORDS.has(part) || DIGITS.test(part));
 };
 
-const undecorated = (value: string): string =>
-	value.replace(BRACKETED, (group, inner: string) => (decorative(inner) ? " " : group));
+const undecorated = (value: string): string => {
+	return value.replace(BRACKETED, (group, inner: string) => (decorative(inner) ? " " : group));
+};
 
 const trimDecorated = (value: string): string => {
 	const parts = value.split(" ");
+
 	while (parts.length > 1 && DECORATION_WORDS.has(parts[parts.length - 1] as string)) parts.pop();
+
 	return parts.join(" ");
 };
 
-const canon = (value: string): string => trimDecorated(normalize(undecorated(value)));
+const canon = (value: string): string => {
+	return trimDecorated(normalize(undecorated(value)));
+};
 
-const text = (value: unknown): string | undefined =>
-	typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+const text = (value: unknown): string | undefined => {
+	return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+};
 
 export const artistVariants = (artist: string | undefined): string[] => {
 	if (!artist) return [];
+
 	const parts = [artist, ...artist.split(",")].map(canon).filter((part) => part.length > 0);
+
 	return [...new Set(parts)];
 };
 
 const splitDash = (title: string, from: "first" | "last"): [string, string] | undefined => {
 	const parts = title.split(DASH);
+
 	if (parts.length < 2) return undefined;
 	if (from === "first") return [parts[0] as string, parts.slice(1).join(" - ")];
+
 	return [parts.slice(0, -1).join(" - "), parts[parts.length - 1] as string];
 };
 
 export const titleMatches = (title: string, track: string, artists: string[]): boolean => {
 	const wanted = canon(track);
+
 	if (wanted.length === 0) return false;
 	if (canon(title) === wanted) return true;
 	if (artists.length === 0) return false;
 
 	const leading = splitDash(title, "first");
+
 	if (leading && artists.includes(canon(leading[0])) && canon(leading[1]) === wanted) return true;
 
 	const trailing = splitDash(title, "last");
+
 	return (
 		trailing !== undefined && artists.includes(canon(trailing[1])) && canon(trailing[0]) === wanted
 	);
@@ -115,24 +134,33 @@ export const titleMatches = (title: string, track: string, artists: string[]): b
 
 export const channelMatches = (author: string | undefined, artists: string[]): boolean => {
 	if (!author) return false;
+
 	let name = canon(author);
+
 	for (let pass = 0; pass < 2; pass += 1) {
 		if (artists.includes(name)) return true;
+
 		const stripped = name.replace(CHANNEL_SUFFIX, "").trim();
+
 		if (stripped === name) return false;
+
 		name = stripped;
 	}
+
 	return artists.includes(name);
 };
 
-export const searchTerm = (query: ArtworkQuery): string =>
-	[query.artist, query.track].filter((part) => part && part.length > 0).join(" ");
+export const searchTerm = (query: ArtworkQuery): string => {
+	return [query.artist, query.track].filter((part) => part && part.length > 0).join(" ");
+};
 
-export const thumbnailCandidates = (id: string): string[] =>
-	THUMBNAIL_VARIANTS.map((variant) => `https://i.ytimg.com/vi/${id}/${variant}.jpg`);
+export const thumbnailCandidates = (id: string): string[] => {
+	return THUMBNAIL_VARIANTS.map((variant) => `https://i.ytimg.com/vi/${id}/${variant}.jpg`);
+};
 
 export const pickVideo = (hits: VideoHit[], query: ArtworkQuery): VideoHit | undefined => {
 	const artists = artistVariants(query.artist);
+
 	return hits
 		.slice(0, MAX_CANDIDATES)
 		.find(
@@ -144,13 +172,16 @@ export const pickVideo = (hits: VideoHit[], query: ArtworkQuery): VideoHit | und
 
 const titleOf = (result: SearchResult): string | undefined => {
 	const title = result.title;
+
 	return typeof title === "string" ? text(title) : text(title?.text);
 };
 
 const toHit = (result: SearchResult): VideoHit | undefined => {
 	const id = text(result.id) ?? text(result.video_id);
 	const title = titleOf(result);
+
 	if (!id || !title) return undefined;
+
 	return { id, title, author: text(result.author?.name) };
 };
 
@@ -165,6 +196,7 @@ const youtubeSearch = (log: ArtworkLog): VideoSearch => {
 
 			return Innertube.create({ retrieve_player: false });
 		});
+
 		return pending;
 	};
 
@@ -173,12 +205,14 @@ const youtubeSearch = (log: ArtworkLog): VideoSearch => {
 			const search = (await (await client()).search(term, { type: "video" })) as {
 				results?: SearchResult[];
 			};
+
 			return (search.results ?? [])
 				.slice(0, MAX_CANDIDATES)
 				.map(toHit)
 				.filter((hit): hit is VideoHit => hit !== undefined);
 		} catch (error) {
 			pending = undefined;
+
 			throw error;
 		}
 	};
@@ -191,6 +225,7 @@ const reachable = async (url: string): Promise<boolean> => {
 			timeoutMs: HEAD_TIMEOUT_MS,
 			maxResponseBytes: 1,
 		});
+
 		return response.statusCode === 200;
 	} catch {
 		return false;
@@ -207,8 +242,10 @@ export const createVideoArtworkClient = (options: VideoArtworkOptions): VideoArt
 
 			const term = searchTerm(query);
 			const hit = pickVideo(await search(term), query);
+
 			if (!hit) {
 				options.log.debug({ term }, "activity.artwork.videoNoMatch");
+
 				return undefined;
 			}
 
@@ -217,6 +254,7 @@ export const createVideoArtworkClient = (options: VideoArtworkOptions): VideoArt
 			}
 
 			options.log.debug({ term, video: hit.id }, "activity.artwork.videoNoThumbnail");
+
 			return undefined;
 		},
 	};

@@ -147,6 +147,7 @@ export const askAlive = async (node: NodeRow, timeoutMs = 2_000): Promise<Alive 
 		const response = await fetch(new URL(ALIVE_PATH, node.tailnetUrl), {
 			signal: AbortSignal.timeout(timeoutMs),
 		});
+
 		const parsed = response.ok ? aliveSchema.safeParse(await response.json()) : null;
 
 		return parsed?.success ? parsed.data : null;
@@ -227,6 +228,7 @@ export const fenceHost = async (
 
 		await client.query("alter system set default_transaction_read_only = on");
 		await client.query("select pg_reload_conf()");
+
 		await client.query(
 			`select pg_terminate_backend(pid) from pg_stat_activity
 			where pid <> pg_backend_pid() and backend_type in ${kinds}${
@@ -262,8 +264,10 @@ export const unfenceHost = async (url: string): Promise<void> => {
 export const createFailoverWatch = (deps: FailoverWatchDeps) => {
 	const now = deps.now ?? Date.now;
 	const probe = deps.probe ?? probeHost;
+
 	const promote =
 		deps.promote ?? (async (options: PromoteOptions) => void (await promoteLocal(options)));
+
 	let cached: NodeRow[] = [];
 	let promoted = false;
 	let running = false;
@@ -296,6 +300,7 @@ export const createFailoverWatch = (deps: FailoverWatchDeps) => {
 						answer: await deps.ask(node),
 					})),
 				);
+
 				const decision = decidePromotion({
 					selfDownSince: deps.primary(),
 					witnesses,
@@ -338,6 +343,7 @@ export const createFailoverWatch = (deps: FailoverWatchDeps) => {
 						.map((node) => slotName(node.id)),
 					log: deps.log,
 				});
+
 				promoted = true;
 				deps.onPromoted();
 

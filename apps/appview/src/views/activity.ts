@@ -19,12 +19,15 @@ export type ActivityRow = {
 
 export const activityIsCurrent = (row: Pick<ActivityRow, "endsAt">, nowMs: number): boolean => {
 	if (!row.endsAt) return true;
+
 	const endsAt = Date.parse(row.endsAt);
+
 	return Number.isNaN(endsAt) || endsAt > nowMs;
 };
 
 const uriOrUndefined = (value: string | null): ActivityView["linkUri"] => {
 	if (!value) return undefined;
+
 	try {
 		return asUri(value);
 	} catch {
@@ -34,6 +37,7 @@ const uriOrUndefined = (value: string | null): ActivityView["linkUri"] => {
 
 const datetimeOrUndefined = (value: string | null): ActivityView["startedAt"] => {
 	if (!value) return undefined;
+
 	try {
 		return asDatetime(value);
 	} catch {
@@ -41,8 +45,8 @@ const datetimeOrUndefined = (value: string | null): ActivityView["startedAt"] =>
 	}
 };
 
-const proxiedImage = (ctx: AppContext, imageUrl: string | null): string | undefined =>
-	imageUrl
+const proxiedImage = (ctx: AppContext, imageUrl: string | null): string | undefined => {
+	return imageUrl
 		? embedMediaUrl(
 				{
 					publicUrl: ctx.config.PUBLIC_URL,
@@ -53,24 +57,29 @@ const proxiedImage = (ctx: AppContext, imageUrl: string | null): string | undefi
 				imageUrl,
 			)
 		: undefined;
+};
 
-export const activityView = (ctx: AppContext, row: ActivityRow): ActivityView => ({
-	kind: row.kind as ActivityView["kind"],
-	title: row.title,
-	subtitle: row.subtitle ?? undefined,
-	detail: row.detail ?? undefined,
-	imageUri: uriOrUndefined(proxiedImage(ctx, row.imageUrl) ?? null),
-	linkUri: uriOrUndefined(row.linkUri),
-	startedAt: datetimeOrUndefined(row.startedAt),
-	endsAt: datetimeOrUndefined(row.endsAt),
-	source: row.source,
-});
+export const activityView = (ctx: AppContext, row: ActivityRow): ActivityView => {
+	return {
+		kind: row.kind as ActivityView["kind"],
+		title: row.title,
+		subtitle: row.subtitle ?? undefined,
+		detail: row.detail ?? undefined,
+		imageUri: uriOrUndefined(proxiedImage(ctx, row.imageUrl) ?? null),
+		linkUri: uriOrUndefined(row.linkUri),
+		startedAt: datetimeOrUndefined(row.startedAt),
+		endsAt: datetimeOrUndefined(row.endsAt),
+		source: row.source,
+	};
+};
 
 const startedFirst = (left: ActivityRow, right: ActivityRow): number => {
 	const started = Date.parse(right.startedAt ?? "") - Date.parse(left.startedAt ?? "");
+
 	if (!Number.isNaN(started) && started !== 0) return started;
 	if (left.startedAt && !right.startedAt) return -1;
 	if (!left.startedAt && right.startedAt) return 1;
+
 	return left.source.localeCompare(right.source);
 };
 
@@ -79,9 +88,11 @@ export const loadActivities = async (
 	dids: readonly string[],
 ): Promise<Map<string, ActivityView[]>> => {
 	const out = new Map<string, ActivityView[]>();
+
 	if (dids.length === 0) return out;
 
 	const { db, tables } = ctx.database;
+
 	const rows = await db
 		.select({ activity: tables.actorActivity })
 		.from(tables.actorActivity)
@@ -95,9 +106,12 @@ export const loadActivities = async (
 
 	const now = Date.now();
 	const current = new Map<string, ActivityRow[]>();
+
 	for (const { activity } of rows) {
 		if (!activityIsCurrent(activity, now)) continue;
+
 		const forDid = current.get(activity.did) ?? [];
+
 		forDid.push(activity);
 		current.set(activity.did, forDid);
 	}
@@ -108,8 +122,13 @@ export const loadActivities = async (
 			forDid.sort(startedFirst).map((row) => activityView(ctx, row)),
 		);
 	}
+
 	return out;
 };
 
-export const loadActorActivities = async (ctx: AppContext, did: string): Promise<ActivityView[]> =>
-	(await loadActivities(ctx, [did])).get(did) ?? [];
+export const loadActorActivities = async (
+	ctx: AppContext,
+	did: string,
+): Promise<ActivityView[]> => {
+	return (await loadActivities(ctx, [did])).get(did) ?? [];
+};

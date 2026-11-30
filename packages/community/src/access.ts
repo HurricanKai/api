@@ -34,8 +34,13 @@ export type SpaceAccessInput = {
 	collection?: string;
 };
 
-const allow = (reason: string): AccessDecision => ({ authorized: true, reason });
-const deny = (reason: string): AccessDecision => ({ authorized: false, reason });
+const allow = (reason: string): AccessDecision => {
+	return { authorized: true, reason };
+};
+
+const deny = (reason: string): AccessDecision => {
+	return { authorized: false, reason };
+};
 
 export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
 	const { spaceType, authz, visibility, channel, thread, collection, access = "read" } = input;
@@ -51,6 +56,7 @@ export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
 		case SPACE_TYPES.communityProfile:
 			if (writing) return deny("only the community writes to its profile space");
 			if (visibility.profileIsPublic) return allow("the community profile is public");
+
 			return isMember(authz)
 				? allow("the requester is a member of a private community")
 				: deny("this community's profile is not public");
@@ -58,6 +64,7 @@ export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
 		case SPACE_TYPES.communityConfiguration:
 		case SPACE_TYPES.communityMembers:
 			if (writing) return deny("only the community writes to this space");
+
 			return isMember(authz)
 				? allow("the requester is a member")
 				: deny("the requester is not a member");
@@ -65,34 +72,45 @@ export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
 		case SPACE_TYPES.communityModeration:
 			if (writing) return deny("only the community writes to the moderation log");
 			if (!isMember(authz)) return deny("the requester is not a member");
+
 			return has(authz, "moderation.viewLog")
 				? allow("the requester may read the moderation log")
 				: deny("the requester lacks moderation.viewLog");
 
 		case SPACE_TYPES.channelVoice:
 			if (!channel) return deny("no such channel in this community");
-			if (reacting)
+
+			if (reacting) {
 				return canReact(authz, channel)
 					? allow("the requester may react in this voice channel's chat")
 					: deny("the requester may not react in this voice channel's chat");
-			if (writing)
+			}
+
+			if (writing) {
 				return canPost(authz, channel)
 					? allow("the requester may post in this voice channel's chat")
 					: deny("the requester may not post in this voice channel's chat");
+			}
+
 			return has(authz, "voice.chat", channel)
 				? allow("the requester may read this voice channel's chat")
 				: deny("this voice channel's chat is not visible to the requester");
 
 		case SPACE_TYPES.channelText:
 			if (!channel) return deny("no such channel in this community");
-			if (reacting)
+
+			if (reacting) {
 				return canReact(authz, channel)
 					? allow("the requester may react in this channel")
 					: deny("the requester may not react in this channel");
-			if (writing)
+			}
+
+			if (writing) {
 				return canPost(authz, channel)
 					? allow("the requester may post in this channel")
 					: deny("the requester may not post in this channel");
+			}
+
 			return canRead(authz, channel)
 				? allow("the requester may read this channel")
 				: deny("this channel is not visible to the requester");
@@ -100,14 +118,19 @@ export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
 		case SPACE_TYPES.channelThread:
 			if (!thread) return deny("no such thread in this community");
 			if (!channel) return deny("this thread's channel no longer exists");
-			if (reacting)
+
+			if (reacting) {
 				return canReactInThread(authz, channel, thread)
 					? allow("the requester may react in this thread")
 					: deny("the requester may not react in this thread");
-			if (writing)
+			}
+
+			if (writing) {
 				return canPostInThread(authz, channel, thread)
 					? allow("the requester may post in this thread")
 					: deny("the requester may not post in this thread");
+			}
+
 			return canReadThread(authz, channel, thread)
 				? allow("the requester may read this thread")
 				: deny("this thread is not visible to the requester");

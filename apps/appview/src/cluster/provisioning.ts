@@ -151,10 +151,14 @@ export const databaseHostRuns = (
 	self: string,
 ): DatabaseHostRun[] => {
 	const parts = parsePostgresUrl(config.DATABASE_URL);
+
 	const capable = nodes.filter(
 		(node) => node.roles.includes("main") || node.roles.includes("failover"),
 	);
-	const tailnetHost = (node: NodeRow) => new URL(node.tailnetUrl).hostname;
+
+	const tailnetHost = (node: NodeRow) => {
+		return new URL(node.tailnetUrl).hostname;
+	};
 
 	return nodes.map((node) => {
 		const own = tailnetHost(node);
@@ -162,6 +166,7 @@ export const databaseHostRuns = (
 		const local = node.id === self || isCapable || needsPostgres(node.roles);
 		const primaryHosts = capable.map(tailnetHost).filter((host) => host !== own);
 		const dbHosts = isCapable ? [...primaryHosts, "postgres"] : primaryHosts;
+
 		const conninfo = [
 			`host=${primaryHosts.join(",")}`,
 			`port=${primaryHosts.map(() => "5432").join(",")}`,

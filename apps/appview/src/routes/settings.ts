@@ -26,6 +26,7 @@ export const currentCategoryOrder = async (
 		.from(ctx.database.tables.categories)
 		.where(eq(ctx.database.tables.categories.community, community))
 		.orderBy(asc(ctx.database.tables.categories.position));
+
 	return rows.map((row) => row.rkey);
 };
 
@@ -36,6 +37,7 @@ export const writeCommunitySettings = async (
 	patch: SettingsPatch,
 ): Promise<void> => {
 	const row = await ctx.loader.community(community);
+
 	if (!row) return;
 
 	const categoryOrder = patch.categoryOrder ?? (await currentCategoryOrder(ctx, community));

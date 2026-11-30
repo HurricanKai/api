@@ -28,11 +28,12 @@ const EXPOSED_HEADERS = [
 
 const PREFLIGHT_MAX_AGE_SECONDS = "86400";
 
-export const parseOrigins = (value: string | undefined): string[] =>
-	(value ?? "")
+export const parseOrigins = (value: string | undefined): string[] => {
+	return (value ?? "")
 		.split(",")
 		.map((origin) => origin.trim().replace(/\/$/, ""))
 		.filter(Boolean);
+};
 
 export const DEVELOPMENT_ORIGINS = ["http://localhost:4321", "http://127.0.0.1:4321"];
 
@@ -44,6 +45,7 @@ export const corsMiddleware = (origins: readonly string[]) => {
 		if (!wildcard) res.append("Vary", "Origin");
 
 		const origin = req.headers.origin;
+
 		if (typeof origin === "string" && (wildcard || allowed.has(origin))) {
 			res.setHeader("Access-Control-Allow-Origin", wildcard ? WILDCARD : origin);
 			res.setHeader("Access-Control-Expose-Headers", EXPOSED_HEADERS);
@@ -51,6 +53,7 @@ export const corsMiddleware = (origins: readonly string[]) => {
 
 		if (req.method !== "OPTIONS") {
 			next();
+
 			return;
 		}
 
@@ -65,6 +68,7 @@ export const nodeHeaderMiddleware = (nodeId: string | undefined, region: string 
 	return (_req: Request, res: Response, next: NextFunction): void => {
 		if (nodeId) res.setHeader(NODE_HEADER, nodeId);
 		if (nodeId && region) res.setHeader(NODE_REGION_HEADER, region);
+
 		next();
 	};
 };

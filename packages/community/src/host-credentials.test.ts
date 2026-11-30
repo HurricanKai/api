@@ -21,15 +21,16 @@ let emails: Array<{ did: string; email: string }>;
 let oauthOpen: (community: string) => Promise<CommunityHost>;
 let clock: Date;
 
-const fakeClient = (service: string): PdsClient =>
-	({
+const fakeClient = (service: string): PdsClient => {
+	return {
 		service,
 		login: async ({ identifier }: { identifier: string; password: string }) =>
 			({ did: identifier, handle: `${identifier}.test` }) as unknown as HostSession,
-	}) as unknown as PdsClient;
+	} as unknown as PdsClient;
+};
 
-const fakeAdmin = (): PdsAdmin =>
-	({
+const fakeAdmin = (): PdsAdmin => {
+	return {
 		getAccountInfo: async (did: string) => ({ handle: `${did}.test` }),
 		updateAccountPassword: async (did: string, password: string) => {
 			passwords.push({ did, password });
@@ -37,10 +38,11 @@ const fakeAdmin = (): PdsAdmin =>
 		updateAccountEmail: async (did: string, email: string) => {
 			emails.push({ did, email });
 		},
-	}) as unknown as PdsAdmin;
+	} as unknown as PdsAdmin;
+};
 
-const build = async (): Promise<CommunityCredentials> =>
-	new CommunityCredentials({
+const build = async (): Promise<CommunityCredentials> => {
+	return new CommunityCredentials({
 		db: database.db,
 		tables: database.tables,
 		secrets: await SecretBox.fromBase64(SecretBox.generateKeyBase64()),
@@ -51,15 +53,17 @@ const build = async (): Promise<CommunityCredentials> =>
 		clientFor: fakeClient,
 		now: () => clock,
 	});
+};
 
-const storeProvisioned = (credentials: CommunityCredentials) =>
-	credentials.store({
+const storeProvisioned = (credentials: CommunityCredentials) => {
+	return credentials.store({
 		community: COMMUNITY,
 		pdsEndpoint: OURS,
 		identifier: "night-owls.ours.test",
 		password: "original",
 		source: "provisioned",
 	});
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -67,6 +71,7 @@ beforeEach(async () => {
 	passwords = [];
 	emails = [];
 	clock = new Date("2026-10-23T10:00:00.000Z");
+
 	oauthOpen = async () => {
 		throw new Error("unexpected oauth open");
 	};
@@ -79,16 +84,19 @@ afterEach(async () => {
 describe("signed-in hosts", () => {
 	it("opens a signed-in community through the oauth hosts", async () => {
 		const credentials = await build();
+
 		await credentials.storeOAuth({
 			community: COMMUNITY,
 			pdsEndpoint: ELSEWHERE,
 			identifier: "nightowls.example.com",
 			connectedBy: OWNER,
 		});
+
 		const host = {
 			pds: fakeClient(ELSEWHERE),
 			session: { did: COMMUNITY, handle: "nightowls.example.com" },
 		} as unknown as CommunityHost;
+
 		oauthOpen = async () => host;
 
 		await expect(credentials.connect(COMMUNITY)).resolves.toBe(host);
@@ -99,12 +107,14 @@ describe("signed-in hosts", () => {
 
 	it("asks for a new sign-in once the authorization is gone", async () => {
 		const credentials = await build();
+
 		await credentials.storeOAuth({
 			community: COMMUNITY,
 			pdsEndpoint: ELSEWHERE,
 			identifier: "nightowls.example.com",
 			connectedBy: OWNER,
 		});
+
 		oauthOpen = async (community) => {
 			throw new HostAuthorizationLost(community);
 		};
@@ -118,6 +128,7 @@ describe("signed-in hosts", () => {
 
 	it("clears the sign-in request when the owner signs in again", async () => {
 		const credentials = await build();
+
 		await storeProvisioned(credentials);
 		await credentials.markNeedsReauth(COMMUNITY);
 
@@ -129,6 +140,7 @@ describe("signed-in hosts", () => {
 		});
 
 		const record = await credentials.describe(COMMUNITY);
+
 		expect(record?.needsReauthAt).toBeNull();
 		expect(record?.source).toBe("oauth");
 	});
@@ -137,6 +149,7 @@ describe("signed-in hosts", () => {
 describe("moved accounts", () => {
 	it("does not reset the password of an account that moved to another server", async () => {
 		const credentials = await build();
+
 		current.set(COMMUNITY, ELSEWHERE);
 
 		const failure = await credentials.recover(COMMUNITY).catch((error: unknown) => error);
@@ -147,6 +160,7 @@ describe("moved accounts", () => {
 
 	it("notices a move from an identity change", async () => {
 		const credentials = await build();
+
 		await storeProvisioned(credentials);
 		current.set(COMMUNITY, ELSEWHERE);
 
@@ -156,6 +170,7 @@ describe("moved accounts", () => {
 
 	it("ignores an identity change that kept the server", async () => {
 		const credentials = await build();
+
 		await storeProvisioned(credentials);
 
 		await expect(credentials.hostChanged(COMMUNITY)).resolves.toBe(false);
@@ -166,6 +181,7 @@ describe("moved accounts", () => {
 describe("hand-overs", () => {
 	it("sets the owner's email, resets the password and keeps it for an hour", async () => {
 		const credentials = await build();
+
 		await storeProvisioned(credentials);
 
 		const result = await credentials.handOver(COMMUNITY, {
@@ -178,6 +194,7 @@ describe("hand-overs", () => {
 		expect(result.identifier).toBe("night-owls.ours.test");
 		expect(result.expiresAt).toBe("2026-10-23T11:00:00.000Z");
 		expect((await credentials.load(COMMUNITY))?.password).toBe(result.password);
+
 		expect((await credentials.describe(COMMUNITY))?.handOver).toEqual({
 			handedOverBy: OWNER,
 			expiresAt: result.expiresAt,
@@ -186,6 +203,7 @@ describe("hand-overs", () => {
 
 	it("refuses to hand over an account hosted elsewhere", async () => {
 		const credentials = await build();
+
 		await credentials.store({
 			community: COMMUNITY,
 			pdsEndpoint: ELSEWHERE,
@@ -204,7 +222,9 @@ describe("hand-overs", () => {
 
 	it("replaces the password once the hour passes and the account stayed", async () => {
 		const credentials = await build();
+
 		await storeProvisioned(credentials);
+
 		const handed = await credentials.handOver(COMMUNITY, {
 			email: "lou@example.com",
 			handedOverBy: OWNER,
@@ -214,12 +234,14 @@ describe("hand-overs", () => {
 		await expect(credentials.expireHandOvers()).resolves.toEqual({ reset: [], moved: [] });
 
 		clock = new Date("2026-10-23T11:00:00.000Z");
+
 		await expect(credentials.expireHandOvers()).resolves.toEqual({
 			reset: [COMMUNITY],
 			moved: [],
 		});
 
 		const stored = await credentials.load(COMMUNITY);
+
 		expect(stored?.password).not.toBe(handed.password);
 		expect(passwords.at(-1)?.password).toBe(stored?.password);
 		expect((await credentials.describe(COMMUNITY))?.handOver).toBeNull();
@@ -227,8 +249,10 @@ describe("hand-overs", () => {
 
 	it("leaves a moved account alone and asks for a sign-in instead", async () => {
 		const credentials = await build();
+
 		await storeProvisioned(credentials);
 		await credentials.handOver(COMMUNITY, { email: "lou@example.com", handedOverBy: OWNER });
+
 		const resetsBefore = passwords.length;
 
 		current.set(COMMUNITY, ELSEWHERE);
@@ -238,8 +262,11 @@ describe("hand-overs", () => {
 			reset: [],
 			moved: [COMMUNITY],
 		});
+
 		expect(passwords.length).toBe(resetsBefore);
+
 		const record = await credentials.describe(COMMUNITY);
+
 		expect(record?.handOver).toBeNull();
 		expect(record?.needsReauthAt).toBe(clock.toISOString());
 	});

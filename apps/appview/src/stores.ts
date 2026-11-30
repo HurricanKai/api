@@ -23,107 +23,128 @@ export type NotifyTokens = {
 
 const IDENTITY_WRITE_CONCURRENCY = 8;
 
-export const drizzleIdentityStore = ({ db, tables }: Database): IdentityStore => ({
-	load: async (dids) => {
-		const out = new Map<string, CachedIdentity>();
-		if (dids.length === 0) return out;
-		const rows = await db
-			.select()
-			.from(tables.identityCache)
-			.where(inArray(tables.identityCache.did, [...dids]));
-		for (const row of rows) {
-			out.set(row.did, {
-				did: row.did,
-				handle: row.handle,
-				handleVerified: row.handleVerified,
-				pds: row.pds,
-				signingKey: row.signingKey,
-				fetchedAt: new Date(row.fetchedAt),
+export const drizzleIdentityStore = ({ db, tables }: Database): IdentityStore => {
+	return {
+		load: async (dids) => {
+			const out = new Map<string, CachedIdentity>();
+
+			if (dids.length === 0) return out;
+
+			const rows = await db
+				.select()
+				.from(tables.identityCache)
+				.where(inArray(tables.identityCache.did, [...dids]));
+
+			for (const row of rows) {
+				out.set(row.did, {
+					did: row.did,
+					handle: row.handle,
+					handleVerified: row.handleVerified,
+					pds: row.pds,
+					signingKey: row.signingKey,
+					fetchedAt: new Date(row.fetchedAt),
+				});
+			}
+
+			return out;
+		},
+		save: async (entries) => {
+			if (entries.length === 0) return;
+
+			await mapWithConcurrency(entries, IDENTITY_WRITE_CONCURRENCY, async (entry) => {
+				const row = {
+					did: entry.did,
+					handle: entry.handle,
+					handleVerified: entry.handleVerified,
+					pds: entry.pds,
+					signingKey: entry.signingKey,
+					fetchedAt: entry.fetchedAt.toISOString(),
+				};
+
+				await db
+					.insert(tables.identityCache)
+					.values(row)
+					.onConflictDoUpdate({ target: tables.identityCache.did, set: row });
 			});
-		}
-		return out;
-	},
-	save: async (entries) => {
-		if (entries.length === 0) return;
-		await mapWithConcurrency(entries, IDENTITY_WRITE_CONCURRENCY, async (entry) => {
-			const row = {
-				did: entry.did,
-				handle: entry.handle,
-				handleVerified: entry.handleVerified,
-				pds: entry.pds,
-				signingKey: entry.signingKey,
-				fetchedAt: entry.fetchedAt.toISOString(),
-			};
-			await db
-				.insert(tables.identityCache)
-				.values(row)
-				.onConflictDoUpdate({ target: tables.identityCache.did, set: row });
-		});
-	},
-});
+		},
+	};
+};
 
 export const drizzleStoredPreviews = (
 	{ db, tables }: Database,
 	now: () => number = Date.now,
-): StoredPreviews => ({
-	load: async (keys) => {
-		const out = new Map<string, LinkEmbed>();
-		if (keys.length === 0) return out;
-		const rows = await db
-			.select()
-			.from(tables.linkPreviews)
-			.where(inArray(tables.linkPreviews.url, [...keys]));
-		for (const row of rows) {
-			if (now() - new Date(row.fetchedAt).getTime() > STORED_PREVIEW_TTL_MS) continue;
-			out.set(row.url, row.embed as LinkEmbed);
-		}
-		return out;
-	},
-	save: async (key, embed) => {
-		const row = {
-			url: key,
-			embed: embed as unknown as Record<string, unknown>,
-			fetchedAt: new Date(now()).toISOString(),
-		};
-		await db
-			.insert(tables.linkPreviews)
-			.values(row)
-			.onConflictDoUpdate({ target: tables.linkPreviews.url, set: row });
-	},
-});
+): StoredPreviews => {
+	return {
+		load: async (keys) => {
+			const out = new Map<string, LinkEmbed>();
 
-export const drizzleCredentialStorage = ({ db, tables }: Database): CredentialStorage => ({
-	load: async (space) => {
-		const [row] = await db
-			.select()
-			.from(tables.spaceCredentials)
-			.where(eq(tables.spaceCredentials.space, space))
-			.limit(1);
-		if (!row) return null;
-		return {
-			credential: row.credential,
-			privateKey: row.privateKey,
-			keyDid: row.keyDid,
-			expiresAt: new Date(row.expiresAt),
-		};
-	},
-	save: async (space, credential) => {
-		const row = {
-			space,
-			credential: credential.credential,
-			keyDid: credential.keyDid,
-			privateKey: credential.privateKey,
-			expiresAt: credential.expiresAt.toISOString(),
-		};
-		await db
-			.insert(tables.spaceCredentials)
-			.values(row)
-			.onConflictDoUpdate({ target: tables.spaceCredentials.space, set: row });
-	},
-	forget: async (space) => {
-		await db.delete(tables.spaceCredentials).where(eq(tables.spaceCredentials.space, space));
-	},
-});
+			if (keys.length === 0) return out;
+
+			const rows = await db
+				.select()
+				.from(tables.linkPreviews)
+				.where(inArray(tables.linkPreviews.url, [...keys]));
+
+			for (const row of rows) {
+				if (now() - new Date(row.fetchedAt).getTime() > STORED_PREVIEW_TTL_MS) continue;
+
+				out.set(row.url, row.embed as LinkEmbed);
+			}
+
+			return out;
+		},
+		save: async (key, embed) => {
+			const row = {
+				url: key,
+				embed: embed as unknown as Record<string, unknown>,
+				fetchedAt: new Date(now()).toISOString(),
+			};
+
+			await db
+				.insert(tables.linkPreviews)
+				.values(row)
+				.onConflictDoUpdate({ target: tables.linkPreviews.url, set: row });
+		},
+	};
+};
+
+export const drizzleCredentialStorage = ({ db, tables }: Database): CredentialStorage => {
+	return {
+		load: async (space) => {
+			const [row] = await db
+				.select()
+				.from(tables.spaceCredentials)
+				.where(eq(tables.spaceCredentials.space, space))
+				.limit(1);
+
+			if (!row) return null;
+
+			return {
+				credential: row.credential,
+				privateKey: row.privateKey,
+				keyDid: row.keyDid,
+				expiresAt: new Date(row.expiresAt),
+			};
+		},
+		save: async (space, credential) => {
+			const row = {
+				space,
+				credential: credential.credential,
+				keyDid: credential.keyDid,
+				privateKey: credential.privateKey,
+				expiresAt: credential.expiresAt.toISOString(),
+			};
+
+			await db
+				.insert(tables.spaceCredentials)
+				.values(row)
+				.onConflictDoUpdate({ target: tables.spaceCredentials.space, set: row });
+		},
+		forget: async (space) => {
+			await db.delete(tables.spaceCredentials).where(eq(tables.spaceCredentials.space, space));
+		},
+	};
+};
 
 const toCursor = (row: {
 	space: string;
@@ -133,15 +154,17 @@ const toCursor = (row: {
 	state: string;
 	consecutiveFailures: number;
 	retryAfter: string | null;
-}): RepoCursor => ({
-	space: row.space,
-	author: row.author,
-	appliedRev: row.appliedRev,
-	setHashBase64: row.setHashBase64,
-	state: row.state as RepoCursor["state"],
-	consecutiveFailures: row.consecutiveFailures,
-	retryAfter: row.retryAfter ? new Date(row.retryAfter) : null,
-});
+}): RepoCursor => {
+	return {
+		space: row.space,
+		author: row.author,
+		appliedRev: row.appliedRev,
+		setHashBase64: row.setHashBase64,
+		state: row.state as RepoCursor["state"],
+		consecutiveFailures: row.consecutiveFailures,
+		retryAfter: row.retryAfter ? new Date(row.retryAfter) : null,
+	};
+};
 
 export type SyncStoreOptions = {
 	threadIdleSeconds: number;
@@ -154,7 +177,11 @@ export const drizzleSyncStore = (
 	options: SyncStoreOptions,
 ): SyncStore => {
 	const { db, tables } = database;
-	const now = () => new Date().toISOString();
+
+	const now = () => {
+		return new Date().toISOString();
+	};
+
 	const support = spacesSupport({ database, probe: options.probe ?? spacesSupportProbe() });
 
 	const withoutHosted = async (space: string, authors: string[]): Promise<string[]> => {
@@ -178,6 +205,7 @@ export const drizzleSyncStore = (
 			retryAfter: null,
 			syncedAt: now(),
 		};
+
 		await tx
 			.insert(tables.spaceRepos)
 			.values(row)
@@ -187,8 +215,8 @@ export const drizzleSyncStore = (
 			});
 	};
 
-	const project = (tx: Queryable, change: RepoChange) =>
-		applyChange(
+	const project = (tx: Queryable, change: RepoChange) => {
+		return applyChange(
 			{ ...projections, db: tx },
 			{
 				space: change.space,
@@ -203,12 +231,14 @@ export const drizzleSyncStore = (
 				deletes: change.deletes,
 			},
 		);
+	};
 
 	return {
 		listSpaces: async () => {
 			const rows = await db
 				.select({ uri: tables.spaces.uri, authority: tables.spaces.authority })
 				.from(tables.spaces);
+
 			return rows;
 		},
 
@@ -218,6 +248,7 @@ export const drizzleSyncStore = (
 				.from(tables.spaces)
 				.where(eq(tables.spaces.uri, space))
 				.limit(1);
+
 			if (!row?.community) return false;
 
 			const [owner] = await db
@@ -225,6 +256,7 @@ export const drizzleSyncStore = (
 				.from(tables.communities)
 				.where(eq(tables.communities.did, row.community))
 				.limit(1);
+
 			return !owner;
 		},
 
@@ -287,6 +319,7 @@ export const drizzleSyncStore = (
 				.from(tables.spaces)
 				.where(eq(tables.spaces.uri, space))
 				.limit(1);
+
 			if (!row) return [];
 
 			if (isThreadSpaceType(row.spaceType)) {
@@ -294,6 +327,7 @@ export const drizzleSyncStore = (
 					.select({ author: tables.spaceRepos.author })
 					.from(tables.spaceRepos)
 					.where(eq(tables.spaceRepos.space, space));
+
 				return withoutHosted(space, [
 					...new Set([row.authority, ...writers.map((writer) => writer.author)]),
 				]);
@@ -305,6 +339,7 @@ export const drizzleSyncStore = (
 				.select({ did: tables.members.did })
 				.from(tables.members)
 				.where(eq(tables.members.community, row.community));
+
 			return withoutHosted(space, [row.authority, ...members.map((member) => member.did)]);
 		},
 
@@ -314,6 +349,7 @@ export const drizzleSyncStore = (
 				.from(tables.spaces)
 				.where(eq(tables.spaces.uri, space))
 				.limit(1);
+
 			if (!row || !isThreadSpaceType(row.spaceType)) return true;
 
 			const [thread] = await db
@@ -321,9 +357,11 @@ export const drizzleSyncStore = (
 				.from(tables.threads)
 				.where(eq(tables.threads.space, space))
 				.limit(1);
+
 			if (!thread) return true;
 
 			const idleFor = Date.now() - Date.parse(thread.lastActivityAt);
+
 			return !Number.isFinite(idleFor) || idleFor < options.threadIdleSeconds * 1000;
 		},
 
@@ -332,6 +370,7 @@ export const drizzleSyncStore = (
 				.select()
 				.from(tables.spaceRepos)
 				.where(eq(tables.spaceRepos.space, space));
+
 			return rows.map(toCursor);
 		},
 
@@ -341,6 +380,7 @@ export const drizzleSyncStore = (
 				.from(tables.spaceRepos)
 				.where(and(eq(tables.spaceRepos.space, space), eq(tables.spaceRepos.author, author)))
 				.limit(1);
+
 			return row ? toCursor(row) : null;
 		},
 
@@ -355,6 +395,7 @@ export const drizzleSyncStore = (
 				retryAfter: cursor.retryAfter?.toISOString() ?? null,
 				syncedAt: now(),
 			};
+
 			await db
 				.insert(tables.spaceRepos)
 				.values(row)
@@ -376,6 +417,7 @@ export const drizzleSyncStore = (
 						value: toJsonForm(put.value),
 						indexedAt: now(),
 					};
+
 					await tx
 						.insert(tables.records)
 						.values(row)
@@ -389,6 +431,7 @@ export const drizzleSyncStore = (
 							set: row,
 						});
 				}
+
 				for (const entry of change.deletes) {
 					const [removed] = await tx
 						.delete(tables.records)
@@ -401,8 +444,10 @@ export const drizzleSyncStore = (
 							),
 						)
 						.returning({ value: tables.records.value });
+
 					if (removed) entry.previous = removed.value as Record<string, unknown>;
 				}
+
 				await project(tx, change);
 				await writeCursor(tx, cursor);
 			});
@@ -426,6 +471,7 @@ export const drizzleSyncStore = (
 					.where(
 						and(eq(tables.records.space, change.space), eq(tables.records.author, change.author)),
 					);
+
 				for (const put of change.puts) {
 					await tx.insert(tables.records).values({
 						space: change.space,
@@ -437,20 +483,24 @@ export const drizzleSyncStore = (
 						indexedAt: now(),
 					});
 				}
+
 				await project(tx, {
 					space: change.space,
 					author: change.author,
 					puts: [],
 					deletes: existing.map(({ collection, rkey }) => ({ collection, rkey })),
 				});
+
 				await project(tx, {
 					space: change.space,
 					author: change.author,
 					puts: change.puts,
 					deletes: [],
 				});
+
 				await writeCursor(tx, cursor);
 			});
+
 			return existing;
 		},
 
@@ -464,7 +514,9 @@ export const drizzleSyncStore = (
 				await tx
 					.delete(tables.records)
 					.where(and(eq(tables.records.space, space), eq(tables.records.author, author)));
+
 				await project(tx, { space, author, puts: [], deletes: existing });
+
 				await tx
 					.delete(tables.spaceRepos)
 					.where(and(eq(tables.spaceRepos.space, space), eq(tables.spaceRepos.author, author)));
@@ -486,18 +538,24 @@ export const drizzleSyncStore = (
 					})
 					.from(tables.records)
 					.where(eq(tables.records.space, space));
+
 				await tx.delete(tables.records).where(eq(tables.records.space, space));
+
 				for (const { author } of authors) {
 					const deletes = existing
 						.filter((entry) => entry.author === author)
 						.map(({ collection, rkey }) => ({ collection, rkey }));
+
 					await project(tx, { space, author, puts: [], deletes });
 				}
+
 				await tx.delete(tables.spaceRepos).where(eq(tables.spaceRepos.space, space));
 				await tx.delete(tables.spaceCredentials).where(eq(tables.spaceCredentials.space, space));
+
 				await tx
 					.delete(tables.notifyRegistrations)
 					.where(eq(tables.notifyRegistrations.space, space));
+
 				await tx.delete(tables.spaces).where(eq(tables.spaces.uri, space));
 			});
 		},
@@ -520,6 +578,7 @@ export const drizzleNotifyTokens = ({ db, tables }: Database): NotifyTokens => {
 	return {
 		tokenFor: async (space) => {
 			const existing = await stored(space);
+
 			if (existing) return existing;
 
 			await db
@@ -528,6 +587,7 @@ export const drizzleNotifyTokens = ({ db, tables }: Database): NotifyTokens => {
 				.onConflictDoNothing();
 
 			const token = await stored(space);
+
 			if (!token) throw new Error(`no notify token could be stored for ${space}`);
 
 			return token;
@@ -535,6 +595,7 @@ export const drizzleNotifyTokens = ({ db, tables }: Database): NotifyTokens => {
 
 		matches: async (space, token) => {
 			const expected = await stored(space);
+
 			if (!expected) return false;
 
 			const given = Buffer.from(token);

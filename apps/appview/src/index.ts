@@ -72,9 +72,11 @@ const startMainJobs = async (ctx: AppContext, events: EventServer): Promise<Main
 			);
 		},
 	});
+
 	const activities = new ActivitySweeper(ctx);
 	const handOvers = new HandOverSweeper(ctx);
 	const notificationPruner = new NotificationPruner(ctx);
+
 	const polyfillBlobSweeper = new PolyfillBlobSweeper({
 		index: ctx.polyfillBlobs.index,
 		bucket: ctx.polyfillBlobs.ownBucket,
@@ -107,15 +109,19 @@ const startMainJobs = async (ctx: AppContext, events: EventServer): Promise<Main
 	void healOwnerRolePermissions(ctx).catch((error: unknown) =>
 		ctx.log.warn({ err: error }, "heal.ownerPermissionsSweepFailed"),
 	);
+
 	void healCategoryOrders(ctx).catch((error: unknown) =>
 		ctx.log.warn({ err: error }, "heal.categoryOrdersSweepFailed"),
 	);
+
 	void backfillHostRecords(ctx).catch((error: unknown) =>
 		ctx.log.warn({ err: error }, "federation.hostRecordsSweepFailed"),
 	);
+
 	void resyncBrokenCids(ctx.database, ctx.sync, ctx.log).catch((error: unknown) =>
 		ctx.log.warn({ err: error }, "heal.brokenCidResyncFailed"),
 	);
+
 	void migrationJobs(ctx)
 		.resume()
 		.catch((error: unknown) => ctx.log.warn({ err: error }, "migration.resumeFailed"));
@@ -185,10 +191,12 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 	const version = resolveVersion();
 
 	observe("buildInfo", () => [{ value: 1, attributes: { version } }]);
+
 	observe("connections", () => [
 		{ value: events.connectionCount, attributes: { kind: "events" } },
 		{ value: voice.connectionCount, attributes: { kind: "voice" } },
 	]);
+
 	observe("drainState", () => [{ value: ctx.drain.parked ? 2 : ctx.drain.draining ? 1 : 0 }]);
 	observe("writeMode", () => [{ value: WRITE_MODES[ctx.writeProxy?.mode ?? "normal"] }]);
 	observe("writeQueue", () => [{ value: ctx.writeProxy?.waiting ?? 0 }]);
@@ -238,12 +246,14 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 
 	observe("voiceCalls", async () => [{ value: (await sfuStats())?.calls ?? 0 }]);
 	observe("voiceParticipants", async () => [{ value: (await sfuStats())?.participants ?? 0 }]);
+
 	observe("sfuWorkerCpu", async () =>
 		((await sfuStats())?.workers ?? []).map((usage) => ({
 			value: usage.cpuSeconds,
 			attributes: { worker: usage.worker },
 		})),
 	);
+
 	observe("sfuBitrate", async () => {
 		const transports = (await sfuStats())?.transports ?? [];
 
@@ -258,6 +268,7 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 			},
 		];
 	});
+
 	observe("sfuPacketLoss", async () => {
 		const transports = (await sfuStats())?.transports ?? [];
 
@@ -272,6 +283,7 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 			},
 		];
 	});
+
 	observe("sfuTransports", async () => {
 		const states = new Map<string, number>();
 
@@ -289,9 +301,12 @@ const main = async (): Promise<void> => {
 			log: (message) => process.stderr.write(`cluster: ${message}\n`),
 		}),
 	);
+
 	installFatalHandlers(createLogger(config));
+
 	const reporting = startErrorReporting(config, `appview@${resolveVersion()}`);
 	const ctx = await createContext(config);
+
 	ctx.log.info({ errorReporting: reporting ? "enabled" : "disabled" }, "config.sentry");
 
 	for (const [name, value] of Object.entries(describeConfig(config))) {
@@ -324,10 +339,15 @@ const main = async (): Promise<void> => {
 	const server = createAppServer(ctx, { api: roles.has("api") });
 	const events = new EventServer(ctx);
 	const voice = new VoiceServer(ctx);
+
 	ctx.voiceRoster = voice;
 
 	let holdsMain = false;
-	let yieldMainTo: (target: string) => Promise<boolean> = async () => false;
+
+	let yieldMainTo: (target: string) => Promise<boolean> = async () => {
+		return false;
+	};
+
 	let cluster: ClusterNode | null = null;
 	let onDrainOrder: (mode: DrainMode, graceMinutes: number | undefined) => void = () => {};
 	let onResumeOrder: () => void = () => {};
@@ -389,6 +409,7 @@ const main = async (): Promise<void> => {
 			.then((rows) => announceVoiceLeaves(ctx, rows))
 			.catch((error: unknown) => ctx.log.warn({ err: error }, "voice.forgetNodeFailed"));
 	}
+
 	const disconnectPipeline = connectPipeline({ ctx });
 
 	const http = server.listen(config.PORT, () => {
@@ -455,6 +476,7 @@ const main = async (): Promise<void> => {
 		}
 
 		events.announceDrain(deadline);
+
 		void voice
 			.beginMigration(deadline)
 			.catch((error: unknown) => ctx.log.error({ err: error }, "voice.migrationFailed"));
@@ -508,6 +530,7 @@ const main = async (): Promise<void> => {
 
 			return;
 		}
+
 		shuttingDown = true;
 
 		ctx.log.info(
@@ -530,16 +553,20 @@ const main = async (): Promise<void> => {
 
 		await step("cluster", async () => {
 			if (!ctx.drain.parked) await cluster?.setState("down", null);
+
 			await cluster?.stop();
 		});
+
 		await step("pipeline", () => disconnectPipeline());
 		await step("error-reporting", () => stopErrorReporting());
 		await step("main-lock", () => mainRole.stop());
 		await step("events", () => events.close());
+
 		await step("bus", async () => {
 			stopDelivery();
 			await bus.close();
 		});
+
 		await step("clock", () => clockLock?.release());
 		await step("voice", () => voice.close());
 		await step("http", () => http.close());
@@ -574,6 +601,7 @@ const main = async (): Promise<void> => {
 			}
 
 			holdsMain = true;
+
 			await cluster
 				?.becameMain()
 				.catch((error: unknown) => ctx.log.warn({ err: error }, "cluster.claimMainFailed"));

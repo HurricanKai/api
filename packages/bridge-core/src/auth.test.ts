@@ -6,12 +6,13 @@ import { bridgeDidDocument } from "./identity.js";
 const BRIDGE = "did:web:bridge.example.com";
 const APPVIEW = "did:web:api.example.com";
 
-const verifierFor = (publicDidKey: string) =>
-	new ServiceAuth({
+const verifierFor = (publicDidKey: string) => {
+	return new ServiceAuth({
 		audience: APPVIEW,
 		maxLifetimeSeconds: 300,
 		resolver: { signingKeyFor: async () => publicDidKey } as unknown as IdentityResolver,
 	});
+};
 
 describe("createServiceAuthSigner", () => {
 	it("mints a token the AppView's verifier accepts", async () => {
@@ -19,6 +20,7 @@ describe("createServiceAuthSigner", () => {
 		const signer = await createServiceAuthSigner(BRIDGE, key.privateKeyHex);
 
 		const token = await signer.token(APPVIEW, "social.colibri.beta.bridge.postMessage");
+
 		const caller = await verifierFor(key.publicDidKey).verify(
 			token,
 			"social.colibri.beta.bridge.postMessage",

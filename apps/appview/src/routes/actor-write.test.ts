@@ -26,8 +26,10 @@ const CHANNEL = `at:space/${COMMUNITY}/social.colibri.beta.channel.text/3lkchann
 const MUTED_ACTOR = "social.colibri.beta.actor.defs#mutedActor" as const;
 const MUTED_CHANNEL = "social.colibri.beta.actor.defs#mutedChannel" as const;
 const THREAD = `at:space/${COMMUNITY}/social.colibri.beta.channel.thread/3lkthread0001` as const;
+
 const OTHER_THREAD =
 	`at:space/${COMMUNITY}/social.colibri.beta.channel.thread/3lkthread0002` as const;
+
 const LATER = "2026-08-23T01:00:00.000Z";
 
 let database: TestDatabase;
@@ -37,6 +39,7 @@ beforeEach(async () => {
 	database = await openTestDatabase();
 
 	const loader = new CommunityLoader({ db: database.db, tables: database.tables });
+
 	ctx = {
 		announce: silentAnnouncer,
 		config: {
@@ -91,6 +94,7 @@ describe("putSettings", () => {
 			.select()
 			.from(database.tables.actorSettings)
 			.where(eq(database.tables.actorSettings.did, CALLER));
+
 		expect(row?.gifFavorites).toEqual([GIF]);
 	});
 
@@ -113,6 +117,7 @@ describe("putSettings", () => {
 			.select()
 			.from(database.tables.actorSettings)
 			.where(eq(database.tables.actorSettings.did, CALLER));
+
 		expect(row?.gifFavorites).toEqual([video]);
 	});
 
@@ -125,11 +130,13 @@ describe("putSettings", () => {
 			.select()
 			.from(database.tables.actorSettings)
 			.where(eq(database.tables.actorSettings.did, CALLER));
+
 		expect(row?.gifFavorites?.[0]).not.toHaveProperty("$type");
 	});
 
 	it("leaves the favourites alone when the field is absent", async () => {
 		await handlePutSettings(ctx, CALLER, { gifFavorites: [{ ...GIF }] });
+
 		const result = await handlePutSettings(ctx, CALLER, {
 			notificationLevel: "mentionsAndReplies",
 		});
@@ -140,6 +147,7 @@ describe("putSettings", () => {
 
 	it("does not share what someone is listening to until they ask for it", async () => {
 		const result = await handlePutSettings(ctx, CALLER, {});
+
 		expect(result.preferences.shareActivity).toBe(false);
 	});
 
@@ -152,11 +160,13 @@ describe("putSettings", () => {
 			.select()
 			.from(database.tables.actorSettings)
 			.where(eq(database.tables.actorSettings.did, CALLER));
+
 		expect(row?.shareActivity).toBe(true);
 	});
 
 	it("leaves sharing alone when the field is absent", async () => {
 		await handlePutSettings(ctx, CALLER, { shareActivity: true });
+
 		const result = await handlePutSettings(ctx, CALLER, {
 			notificationLevel: "mentionsAndReplies",
 		});
@@ -166,6 +176,7 @@ describe("putSettings", () => {
 
 	it("drops a stored activity when the caller stops sharing", async () => {
 		await handlePutSettings(ctx, CALLER, { shareActivity: true });
+
 		await database.db.insert(database.tables.actorActivity).values({
 			did: CALLER,
 			kind: "listening",
@@ -180,6 +191,7 @@ describe("putSettings", () => {
 			.select()
 			.from(database.tables.actorActivity)
 			.where(eq(database.tables.actorActivity.did, CALLER));
+
 		expect(rows).toEqual([]);
 	});
 });
@@ -187,12 +199,14 @@ describe("putSettings", () => {
 const asPreferencesOutput = (body: unknown): void => {
 	const { output } = l.getMain(social.colibri.beta.actor.putSettings);
 	const result = output.schema.safeValidate(body);
+
 	if (!result.success) throw new Error(result.reason.message);
 };
 
 describe("putSettings client state", () => {
 	it("accepts the nothing level", async () => {
 		const result = await handlePutSettings(ctx, CALLER, { notificationLevel: "nothing" });
+
 		expect(result.preferences.notificationLevel).toBe("nothing");
 	});
 
@@ -220,6 +234,7 @@ describe("putSettings client state", () => {
 			soundVolume: 70,
 			soundVolumes: { ping: 20, mic: 0 },
 		});
+
 		asPreferencesOutput(result);
 	});
 
@@ -227,7 +242,9 @@ describe("putSettings client state", () => {
 		await handlePutSettings(ctx, CALLER, {
 			clientPreferences: { theme: "dark", messagePreviews: false },
 		});
+
 		await handlePutSettings(ctx, CALLER, { clientPreferences: { theme: "light" } });
+
 		const result = await handlePutSettings(ctx, CALLER, { shareActivity: true });
 
 		expect(result.preferences.clientPreferences).toEqual({ theme: "light" });
@@ -248,6 +265,7 @@ describe("putSettings client state", () => {
 			.select()
 			.from(database.tables.actorSettings)
 			.where(eq(database.tables.actorSettings.did, CALLER));
+
 		expect(row?.clientPreferences).toEqual({ controls: { doubleTapEnabled: true } });
 	});
 
@@ -265,6 +283,7 @@ describe("putSettings client state", () => {
 			skinTone: 3,
 			recentGifs: [GIF],
 		});
+
 		asPreferencesOutput(result);
 	});
 
@@ -282,19 +301,23 @@ describe("putSettings client state", () => {
 describe("putSpaceNotification", () => {
 	it("sets, changes and removes a Space level", async () => {
 		await handlePutSpaceNotification(ctx, CALLER, { community: COMMUNITY, level: "nothing" });
+
 		const changed = await handlePutSpaceNotification(ctx, CALLER, {
 			community: COMMUNITY,
 			level: "mentionsAndReplies",
 		});
+
 		expect(changed.preferences.spaceNotifications).toEqual([
 			{ community: COMMUNITY, level: "mentionsAndReplies" },
 		]);
+
 		asPreferencesOutput(changed);
 
 		const removed = await handlePutSpaceNotification(ctx, CALLER, {
 			community: COMMUNITY,
 			removeLevel: true,
 		});
+
 		expect(removed.preferences.spaceNotifications).toEqual([]);
 	});
 
@@ -304,6 +327,7 @@ describe("putSpaceNotification", () => {
 			level: "all",
 			removeLevel: true,
 		});
+
 		expect(result.preferences.spaceNotifications).toEqual([{ community: COMMUNITY, level: "all" }]);
 	});
 
@@ -338,19 +362,23 @@ describe("putSpaceModeration", () => {
 			community: COMMUNITY,
 			hideModeratedMessages: true,
 		});
+
 		const changed = await handlePutSpaceModeration(ctx, CALLER, {
 			community: COMMUNITY,
 			hideModeratedMessages: false,
 		});
+
 		expect(changed.preferences.spaceModerations).toEqual([
 			{ community: COMMUNITY, hideModeratedMessages: false },
 		]);
+
 		asPreferencesOutput(changed);
 
 		const removed = await handlePutSpaceModeration(ctx, CALLER, {
 			community: COMMUNITY,
 			remove: true,
 		});
+
 		expect(removed.preferences.spaceModerations).toEqual([]);
 	});
 
@@ -360,6 +388,7 @@ describe("putSpaceModeration", () => {
 			hideModeratedMessages: true,
 			remove: true,
 		});
+
 		expect(result.preferences.spaceModerations).toEqual([
 			{ community: COMMUNITY, hideModeratedMessages: true },
 		]);
@@ -401,6 +430,7 @@ describe("putMutes", () => {
 		expect(result.preferences.mutes[0]?.subject).toEqual({ $type: MUTED_ACTOR, did: COMMUNITY });
 
 		const allRows = await database.db.select().from(database.tables.mutes);
+
 		expect(allRows.filter((row) => row.did === OTHER)).toHaveLength(1);
 		expect(allRows.filter((row) => row.did === CALLER)).toHaveLength(1);
 	});
@@ -419,6 +449,7 @@ describe("putMutes", () => {
 		]);
 
 		const rows = await database.db.select().from(database.tables.mutes);
+
 		expect(rows.map((row) => row.subject).sort()).toEqual([CHANNEL, COMMUNITY].sort());
 	});
 
@@ -441,6 +472,7 @@ describe("putMutes", () => {
 			.select()
 			.from(database.tables.mutes)
 			.where(eq(database.tables.mutes.did, CALLER));
+
 		expect(rows).toHaveLength(2);
 		expect(rows.find((row) => row.subject === COMMUNITY)?.rkey).toBe("3lkfromrepo01");
 	});
@@ -465,6 +497,7 @@ describe("putMutes", () => {
 			.select()
 			.from(database.tables.mutes)
 			.where(eq(database.tables.mutes.did, CALLER));
+
 		expect(rows.map((row) => row.subject)).toEqual([CHANNEL]);
 	});
 });
@@ -476,7 +509,9 @@ describe("putBlocks", () => {
 		});
 
 		expect(result.preferences.blocks).toEqual([{ subject: OTHER, createdAt: NOW }]);
+
 		const rows = await database.db.select().from(database.tables.blocks);
+
 		expect(rows.map((row) => [row.did, row.subject])).toEqual([[CALLER, OTHER]]);
 	});
 
@@ -487,6 +522,7 @@ describe("putBlocks", () => {
 			subject: CALLER,
 			createdAt: NOW,
 		});
+
 		await handlePutBlocks(ctx, CALLER, {
 			blocks: [
 				{ subject: OTHER, createdAt: NOW },
@@ -499,7 +535,9 @@ describe("putBlocks", () => {
 		});
 
 		expect(result.preferences.blocks).toEqual([{ subject: COMMUNITY, createdAt: LATER }]);
+
 		const rows = await database.db.select().from(database.tables.blocks);
+
 		expect(rows.filter((row) => row.did === OTHER)).toHaveLength(1);
 	});
 
@@ -514,6 +552,7 @@ describe("putBlocks", () => {
 		await handlePutBlocks(ctx, CALLER, { blocks: [{ subject: OTHER, createdAt: NOW }] });
 
 		const [row] = await database.db.select().from(database.tables.blocks);
+
 		expect(row?.rkey).toBe("3lkfromrepo01");
 	});
 
@@ -527,8 +566,8 @@ describe("putBlocks", () => {
 });
 
 describe("putMutes left threads", () => {
-	const pingCaller = (space: string, indexedAt: string, kind: "mention" | "reply" | "message") =>
-		database.db.insert(database.tables.notifications).values({
+	const pingCaller = (space: string, indexedAt: string, kind: "mention" | "reply" | "message") => {
+		return database.db.insert(database.tables.notifications).values({
 			id: `${kind}-${indexedAt}`,
 			recipient: CALLER,
 			kind,
@@ -541,6 +580,7 @@ describe("putMutes left threads", () => {
 			indexedAt,
 			seenAt: null,
 		});
+	};
 
 	it("stores the caller's left threads and answers with them", async () => {
 		const result = await handlePutMutes(ctx, CALLER, {
@@ -555,6 +595,7 @@ describe("putMutes left threads", () => {
 		await database.db
 			.insert(database.tables.leftThreads)
 			.values({ did: OTHER, space: THREAD, leftAt: NOW });
+
 		await handlePutMutes(ctx, CALLER, {
 			leftThreads: [
 				{ thread: THREAD, leftAt: NOW },
@@ -567,7 +608,9 @@ describe("putMutes left threads", () => {
 		});
 
 		expect(result.preferences.leftThreads).toEqual([{ thread: OTHER_THREAD, leftAt: LATER }]);
+
 		const rows = await database.db.select().from(database.tables.leftThreads);
+
 		expect(rows.filter((row) => row.did === OTHER)).toHaveLength(1);
 	});
 
@@ -602,12 +645,15 @@ describe("putMutes left threads", () => {
 		});
 
 		const afterMutes = await handlePutMutes(ctx, CALLER, { mutes: [] });
+
 		expect(afterMutes.preferences.leftThreads).toEqual([{ thread: THREAD, leftAt: NOW }]);
 
 		await handlePutMutes(ctx, CALLER, {
 			mutes: [{ subject: { $type: MUTED_ACTOR, did: COMMUNITY }, createdAt: NOW }],
 		});
+
 		const afterLeft = await handlePutMutes(ctx, CALLER, { leftThreads: [] });
+
 		expect(afterLeft.preferences.leftThreads).toEqual([]);
 		expect(afterLeft.preferences.mutes).toHaveLength(1);
 	});
@@ -619,6 +665,7 @@ describe("putMutes left threads", () => {
 				leftThreads: [{ thread: CHANNEL, leftAt: NOW }],
 			}),
 		).rejects.toMatchObject({ customErrorName: "InvalidRequest" });
+
 		expect(await database.db.select().from(database.tables.mutes)).toEqual([]);
 	});
 
@@ -664,6 +711,7 @@ describe("deleteAccount", () => {
 			subject: OTHER,
 			createdAt: NOW,
 		});
+
 		await database.db.insert(database.tables.actorSettings).values({
 			did: CALLER,
 			notificationLevel: "all",
@@ -679,6 +727,7 @@ describe("deleteAccount", () => {
 			.select()
 			.from(database.tables.mutes)
 			.where(eq(database.tables.mutes.did, CALLER));
+
 		expect(remainingMutes).toHaveLength(0);
 	});
 
@@ -717,11 +766,15 @@ describe("setStatus", () => {
 	const asSetStatusOutput = (body: unknown): void => {
 		const { output } = l.getMain(social.colibri.beta.actor.setStatus);
 		const result = output.schema.safeValidate(body);
+
 		if (!result.success) throw new Error(result.reason.message);
 	};
 
-	const shares = () =>
-		database.db.insert(database.tables.actorSettings).values({ did: CALLER, shareActivity: true });
+	const shares = () => {
+		return database.db
+			.insert(database.tables.actorSettings)
+			.values({ did: CALLER, shareActivity: true });
+	};
 
 	const storeActivity = async (source: string, kind: "listening" | "playing") => {
 		await database.db.insert(database.tables.actorActivity).values({
@@ -747,6 +800,7 @@ describe("setStatus", () => {
 		const body = await handleSetStatus(ctx, CALLER, { text: "back in a bit", onlineState: "away" });
 
 		asSetStatusOutput(body);
+
 		expect(body.presence.activities?.map((activity) => activity.source)).toEqual([
 			"atmosphere.games",
 			"teal.fm",
@@ -763,7 +817,9 @@ describe("setStatus", () => {
 
 	it("stores an expiry and keeps it across partial updates", async () => {
 		const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
+
 		await handleSetStatus(ctx, CALLER, { text: "in a meeting", expiresAt });
+
 		const body = await handleSetStatus(ctx, CALLER, { emoji: "📅" });
 
 		asSetStatusOutput(body);
@@ -772,7 +828,9 @@ describe("setStatus", () => {
 
 	it("removes the expiry with removeExpiresAt", async () => {
 		const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
+
 		await handleSetStatus(ctx, CALLER, { text: "in a meeting", expiresAt });
+
 		const body = await handleSetStatus(ctx, CALLER, { removeExpiresAt: true });
 
 		expect(body.presence.status?.text).toBe("in a meeting");
@@ -781,6 +839,7 @@ describe("setStatus", () => {
 
 	it("prefers expiresAt over removeExpiresAt", async () => {
 		const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
+
 		const body = await handleSetStatus(ctx, CALLER, {
 			text: "in a meeting",
 			expiresAt,
@@ -811,9 +870,11 @@ describe("setStatus", () => {
 
 	it("stores a custom emoji and keeps it across partial updates", async () => {
 		await handleSetStatus(ctx, CALLER, { customEmoji: { uri: EMOJI_URI } });
+
 		const body = await handleSetStatus(ctx, CALLER, { text: "cooking" });
 
 		asSetStatusOutput(body);
+
 		expect(body.presence.status).toMatchObject({
 			text: "cooking",
 			customEmoji: { uri: EMOJI_URI },
@@ -822,6 +883,7 @@ describe("setStatus", () => {
 
 	it("removes the custom emoji with removeCustomEmoji", async () => {
 		await handleSetStatus(ctx, CALLER, { text: "cooking", customEmoji: { uri: EMOJI_URI } });
+
 		const body = await handleSetStatus(ctx, CALLER, { emoji: "🍳", removeCustomEmoji: true });
 
 		expect(body.presence.status?.customEmoji).toBeUndefined();
@@ -830,6 +892,7 @@ describe("setStatus", () => {
 
 	it("clears the whole status when text and both emoji are cleared", async () => {
 		await handleSetStatus(ctx, CALLER, { text: "cooking", customEmoji: { uri: EMOJI_URI } });
+
 		const body = await handleSetStatus(ctx, CALLER, {
 			text: "",
 			emoji: "",
@@ -845,6 +908,7 @@ describe("setStatus", () => {
 				customEmoji: { uri: "at://did:plc:emojiaaaaaaaaaaaaaaaaaaaaa/app.bsky.feed.post/3lk" },
 			}),
 		).rejects.toThrow(/not an emoji record/);
+
 		await expect(
 			handleSetStatus(ctx, CALLER, {
 				customEmoji: { uri: "at://did:plc:emojiaaaaaaaaaaaaaaaaaaaaa/blue.moji.collection.item" },
@@ -854,10 +918,13 @@ describe("setStatus", () => {
 
 	it("stores showWhileOffline and keeps it across partial updates", async () => {
 		await handleSetStatus(ctx, CALLER, { text: "travelling", showWhileOffline: true });
+
 		const kept = await handleSetStatus(ctx, CALLER, { emoji: "✈️" });
+
 		expect(kept.presence.status?.showWhileOffline).toBe(true);
 
 		const cleared = await handleSetStatus(ctx, CALLER, { showWhileOffline: false });
+
 		expect(cleared.presence.status?.showWhileOffline).toBe(false);
 	});
 });

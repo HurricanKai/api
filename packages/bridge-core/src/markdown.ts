@@ -66,20 +66,25 @@ const INLINE_MARKER: Partial<Record<MarkdownTokenKind, string>> = {
 
 const encoder = new TextEncoder();
 
-const offset = (node: { position?: { start: { offset?: number } } }): number =>
-	node.position?.start.offset ?? 0;
+const offset = (node: { position?: { start: { offset?: number } } }): number => {
+	return node.position?.start.offset ?? 0;
+};
 
-const endOffset = (node: { position?: { end: { offset?: number } } }): number =>
-	node.position?.end.offset ?? 0;
+const endOffset = (node: { position?: { end: { offset?: number } } }): number => {
+	return node.position?.end.offset ?? 0;
+};
 
 const wrapMarkers = (
 	node: Parent,
 ): { markers: Array<[number, number]>; content: [number, number] } | null => {
 	const first = node.children[0];
 	const last = node.children.at(-1);
+
 	if (!first || !last) return null;
+
 	const contentStart = offset(first);
 	const contentEnd = endOffset(last);
+
 	return {
 		markers: [
 			[offset(node), contentStart],
@@ -112,6 +117,7 @@ const scanQuoteLines = (source: string): QuoteScan => {
 		const lineEnd = nl === -1 ? source.length : nl;
 
 		let p = lineStart;
+
 		while (p < lineEnd && source[p] === " " && p - lineStart < QUOTE_MARKER_MAX_INDENT) {
 			p++;
 		}
@@ -122,6 +128,7 @@ const scanQuoteLines = (source: string): QuoteScan => {
 		if (p < lineEnd && source[p] === ">") {
 			const after = p + 1;
 			const atLineEnd = after >= lineEnd || (source[after] === "\r" && after + 1 === lineEnd);
+
 			if (source[after] === " " || atLineEnd) {
 				quoted = !(fenceOpen && !fenceQuoted);
 				markerEnd = source[after] === " " ? after + 1 : after;
@@ -130,11 +137,14 @@ const scanQuoteLines = (source: string): QuoteScan => {
 
 		if (quoted) {
 			markers.push([lineStart, markerEnd]);
+
 			if (runStart === -1) runStart = lineStart;
+
 			runEnd = lineEnd;
 		} else if (runStart !== -1) {
 			runs.push([runStart, runEnd]);
 			runStart = -1;
+
 			if (fenceQuoted) {
 				fenceOpen = false;
 				fenceQuoted = false;
@@ -142,6 +152,7 @@ const scanQuoteLines = (source: string): QuoteScan => {
 		}
 
 		const contentStart = quoted ? markerEnd : lineStart;
+
 		if (FENCE_LINE.test(source.slice(contentStart, lineEnd))) {
 			if (fenceOpen) {
 				fenceOpen = false;
@@ -153,6 +164,7 @@ const scanQuoteLines = (source: string): QuoteScan => {
 		}
 
 		if (nl === -1) break;
+
 		lineStart = nl + 1;
 	}
 
@@ -174,12 +186,15 @@ const stripQuoteMarkers = (
 			toSource.push(i);
 			stripped += source[i];
 		}
+
 		cursor = Math.max(cursor, end);
 	}
+
 	for (let i = cursor; i < source.length; i++) {
 		toSource.push(i);
 		stripped += source[i];
 	}
+
 	toSource.push(source.length);
 
 	return { stripped, toSource };
@@ -194,18 +209,26 @@ const MULTILINE_BLOCK_KINDS = new Set<MarkdownTokenKind>([
 
 const crossesQuoteBoundary = (token: MarkdownToken, runs: Array<[number, number]>): boolean => {
 	if (!MULTILINE_BLOCK_KINDS.has(token.kind)) return false;
-	const inQuote = (index: number): boolean =>
-		runs.some(([start, end]) => index >= start && index < end);
+
+	const inQuote = (index: number): boolean => {
+		return runs.some(([start, end]) => index >= start && index < end);
+	};
+
 	const [start, end] = token.content;
+
 	return inQuote(start) !== inQuote(Math.max(start, end - 1));
 };
 
 export const tokenizeMarkdown = (source: string): MarkdownToken[] => {
 	const { runs, markers } = scanQuoteLines(source);
+
 	if (markers.length === 0) return tokenizeUnquoted(source);
 
 	const { stripped, toSource } = stripQuoteMarkers(source, markers);
-	const at = (index: number): number => toSource[index] ?? source.length;
+
+	const at = (index: number): number => {
+		return toSource[index] ?? source.length;
+	};
 
 	const tokens: MarkdownToken[] = [];
 
@@ -215,7 +238,9 @@ export const tokenizeMarkdown = (source: string): MarkdownToken[] => {
 			markers: token.markers.map(([start, end]) => [at(start), at(end)] as [number, number]),
 			content: [at(token.content[0]), at(token.content[1])],
 		};
+
 		if (crossesQuoteBoundary(mapped, runs)) continue;
+
 		tokens.push(mapped);
 	}
 
@@ -236,9 +261,12 @@ const SPOILER_MARKER = "||";
 
 const literalLinkToken = (source: string, start: number, end: number): MarkdownToken | null => {
 	const literal = source.slice(start, end);
+
 	if (!WEB_URL.test(literal)) return null;
+
 	const spoilerAt = literal.indexOf(SPOILER_MARKER);
 	const uri = spoilerAt === -1 ? literal : literal.slice(0, spoilerAt);
+
 	return { kind: "link", markers: [], content: [start, start + uri.length], uri };
 };
 
@@ -250,31 +278,40 @@ const tokenizeUnquoted = (source: string): MarkdownToken[] => {
 		switch (node.type) {
 			case "strong": {
 				const w = wrapMarkers(node);
+
 				if (w) {
 					tokens.push({
 						kind: source[offset(node)] === "_" ? "underline" : "bold",
 						...w,
 					});
 				}
+
 				break;
 			}
 			case "emphasis": {
 				const w = wrapMarkers(node);
+
 				if (w) tokens.push({ kind: "italic", ...w });
+
 				break;
 			}
 			case "delete": {
 				const w = wrapMarkers(node);
+
 				if (w) tokens.push({ kind: "strikethrough", ...w });
+
 				break;
 			}
 			case "inlineCode": {
 				const start = offset(node);
 				const end = endOffset(node);
 				let n = 0;
+
 				while (source[start + n] === "`") n++;
+
 				const contentStart = start + n;
 				const contentEnd = end - n;
+
 				if (contentEnd > contentStart) {
 					tokens.push({
 						kind: "code",
@@ -285,19 +322,25 @@ const tokenizeUnquoted = (source: string): MarkdownToken[] => {
 						content: [contentStart, contentEnd],
 					});
 				}
+
 				break;
 			}
 			case "link": {
 				if (!LINK_OPENERS.has(source[offset(node)] ?? "")) {
 					const literal = literalLinkToken(source, offset(node), endOffset(node));
+
 					if (literal) tokens.push(literal);
+
 					break;
 				}
+
 				const first = node.children[0];
 				const last = node.children.at(-1);
+
 				if (first && last && node.url) {
 					const contentStart = offset(first);
 					const contentEnd = endOffset(last);
+
 					tokens.push({
 						kind: "link",
 						markers: [
@@ -308,18 +351,23 @@ const tokenizeUnquoted = (source: string): MarkdownToken[] => {
 						uri: node.url,
 					});
 				}
+
 				break;
 			}
 			case "code": {
 				const start = offset(node);
 				const end = endOffset(node);
 				const fenceChar = source[start];
+
 				if (fenceChar === "`" || fenceChar === "~") {
 					const firstNewline = source.indexOf("\n", start);
+
 					if (firstNewline !== -1 && firstNewline < end) {
 						const contentStart = firstNewline + 1;
 						let contentEnd = source.lastIndexOf("\n", end - 1);
+
 						if (contentEnd < contentStart) contentEnd = contentStart;
+
 						tokens.push({
 							kind: "codeblock",
 							markers: [
@@ -331,12 +379,16 @@ const tokenizeUnquoted = (source: string): MarkdownToken[] => {
 						});
 					}
 				}
+
 				break;
 			}
 			case "heading": {
 				if (node.depth > 3 || source[offset(node)] !== "#") break;
+
 				const w = wrapMarkers(node);
+
 				if (w) tokens.push({ kind: "heading", level: node.depth, ...w });
+
 				break;
 			}
 			case "list": {
@@ -362,12 +414,14 @@ const tokenizeUnquoted = (source: string): MarkdownToken[] => {
 						content: [contentStart, contentEnd],
 					});
 				}
+
 				break;
 			}
 		}
 
 		if ("children" in node) {
 			const childDepth = node.type === "list" ? depth + 1 : depth;
+
 			for (const child of node.children) visit(child, childDepth);
 		}
 	};
@@ -379,8 +433,10 @@ const tokenizeUnquoted = (source: string): MarkdownToken[] => {
 		.map(
 			(t) => [t.markers[0]?.[0] ?? 0, (t.markers[1] ?? t.markers[0])?.[1] ?? 0] as [number, number],
 		);
-	const insideCode = (index: number): boolean =>
-		codeRanges.some(([s, e]) => index >= s && index < e);
+
+	const insideCode = (index: number): boolean => {
+		return codeRanges.some(([s, e]) => index >= s && index < e);
+	};
 
 	const subtextRe = /(^|\n)([ \t]{0,3}-#[ \t])([^\n]*)/g;
 
@@ -388,7 +444,9 @@ const tokenizeUnquoted = (source: string): MarkdownToken[] => {
 		const lineStart = sub.index + (sub[1] ?? "").length;
 		const markerEnd = lineStart + (sub[2] ?? "").length;
 		const contentEnd = markerEnd + (sub[3] ?? "").length;
+
 		if (contentEnd <= markerEnd || insideCode(lineStart)) continue;
+
 		tokens.push({
 			kind: "subtext",
 			markers: [[lineStart, markerEnd]],
@@ -403,7 +461,9 @@ const tokenizeUnquoted = (source: string): MarkdownToken[] => {
 		const end = start + sp[0].length;
 		const contentStart = start + 2;
 		const contentEnd = end - 2;
+
 		if (contentEnd <= contentStart || insideCode(start)) continue;
+
 		tokens.push({
 			kind: "spoiler",
 			markers: [
@@ -466,14 +526,17 @@ const mergeSpans = (spans: Array<[number, number]>): Array<[number, number]> => 
 		.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 
 	const merged: Array<[number, number]> = [];
+
 	for (const [start, end] of sorted) {
 		const last = merged[merged.length - 1];
+
 		if (last && start <= last[1]) {
 			if (end > last[1]) last[1] = end;
 		} else {
 			merged.push([start, end]);
 		}
 	}
+
 	return merged;
 };
 
@@ -485,18 +548,22 @@ const removeRanges = (
 
 	let text = "";
 	let cursor = 0;
+
 	for (const [start, end] of removed) {
 		text += source.slice(cursor, start);
 		cursor = end;
 	}
+
 	text += source.slice(cursor);
 
 	const mapToClean = (index: number): number => {
 		let delta = 0;
+
 		for (const [start, end] of removed) {
 			if (end <= index) delta += end - start;
 			else if (start < index) delta += index - start;
 		}
+
 		return index - delta;
 	};
 
@@ -509,24 +576,31 @@ export const parseMarkdown = (
 	options?: ParseMarkdownOptions,
 ): ParsedMarkdown => {
 	const allowLink = options?.allowLink;
+
 	const tokens = tokenizeMarkdown(source).filter(
 		(t) =>
 			t.kind !== "link" ||
 			!allowLink ||
 			allowLink(source.slice(t.content[0], t.content[1]), t.uri ?? ""),
 	);
+
 	const { text, mapToClean } = removeRanges(
 		source,
 		tokens.flatMap((t) => t.markers),
 	);
 
-	const cleanToByte = (index: number): number => encoder.encode(text.slice(0, index)).length;
+	const cleanToByte = (index: number): number => {
+		return encoder.encode(text.slice(0, index)).length;
+	};
 
 	const facets: Array<ColibriRichTextFacet> = [];
+
 	const pushFacet = (startStr: number, endStr: number, features: Feature[]): void => {
 		const cleanStart = mapToClean(startStr);
 		const cleanEnd = mapToClean(endStr);
+
 		if (cleanEnd <= cleanStart) return;
+
 		facets.push({
 			$type: "social.colibri.beta.richtext.facet",
 			index: {
@@ -540,8 +614,10 @@ export const parseMarkdown = (
 
 	for (const token of tokens) {
 		if (token.content[1] <= token.content[0]) continue;
+
 		pushFacet(token.content[0], token.content[1], [buildFeature(token)]);
 	}
+
 	for (const ex of extra) {
 		pushFacet(ex.start, ex.end, ex.features);
 	}
@@ -555,17 +631,24 @@ const byteIndexMap = (text: string): Map<number, number> => {
 	const map = new Map<number, number>();
 	let byte = 0;
 	let i = 0;
+
 	while (i < text.length) {
 		map.set(byte, i);
+
 		const codePoint = text.codePointAt(i) as number;
+
 		byte += codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4;
 		i += codePoint > 0xffff ? 2 : 1;
 	}
+
 	map.set(byte, i);
+
 	return map;
 };
 
-const featureKind = (feature: Feature): string => (feature.$type ?? "").split("#")[1] ?? "";
+const featureKind = (feature: Feature): string => {
+	return (feature.$type ?? "").split("#")[1] ?? "";
+};
 
 interface Line {
 	start: number;
@@ -576,30 +659,42 @@ interface Line {
 const scanLines = (text: string): Line[] => {
 	const lines: Line[] = [];
 	let start = 0;
+
 	for (;;) {
 		const nl = text.indexOf("\n", start);
 		const end = nl === -1 ? text.length : nl;
 		let content = end;
+
 		while (content > start && /[ \t\r]/.test(text[content - 1] ?? "")) content--;
+
 		lines.push({ start, end, blank: content === start });
+
 		if (nl === -1) break;
+
 		start = nl + 1;
 	}
+
 	return lines;
 };
 
 export const normalizeWhitespace = (input: ParsedMarkdown): ParsedMarkdown => {
 	const { text, facets } = input;
+
 	if (!text) return input;
 
 	const byteToStr = byteIndexMap(text);
-	const toStr = (byte: number): number => byteToStr.get(byte) ?? text.length;
+
+	const toStr = (byte: number): number => {
+		return byteToStr.get(byte) ?? text.length;
+	};
 
 	const protectedRanges: Array<[number, number]> = [];
 	const headingEnds: number[] = [];
+
 	for (const facet of facets) {
 		for (const feature of facet.features) {
 			const kind = featureKind(feature);
+
 			if (kind === "codeblock") {
 				protectedRanges.push([toStr(facet.index.byteStart), toStr(facet.index.byteEnd) + 1]);
 			} else if (kind === "heading") {
@@ -608,29 +703,37 @@ export const normalizeWhitespace = (input: ParsedMarkdown): ParsedMarkdown => {
 		}
 	}
 
-	const isProtected = (from: number, to: number): boolean =>
-		protectedRanges.some(([start, end]) => from < end && to > start);
+	const isProtected = (from: number, to: number): boolean => {
+		return protectedRanges.some(([start, end]) => from < end && to > start);
+	};
 
 	const lines = scanLines(text);
 	const ranges: Array<[number, number]> = [];
 
 	const headingLines = new Set<number>();
+
 	for (const end of headingEnds) {
 		const index = lines.findIndex((line) => end >= line.start && end <= line.end);
+
 		if (index !== -1) headingLines.add(index);
 	}
 
 	let blankRunStart = -1;
+
 	for (const [i, line] of lines.entries()) {
 		if (!line.blank) {
 			let content = line.end;
+
 			while (content > line.start && /[ \t\r]/.test(text[content - 1] ?? "")) {
 				content--;
 			}
+
 			if (content < line.end && !isProtected(content, line.end)) {
 				ranges.push([content, line.end]);
 			}
+
 			blankRunStart = -1;
+
 			continue;
 		}
 
@@ -638,6 +741,7 @@ export const normalizeWhitespace = (input: ParsedMarkdown): ParsedMarkdown => {
 		if (isProtected(line.start, line.end + 1)) continue;
 
 		const underHeading = headingLines.has(blankRunStart - 1);
+
 		if (underHeading || i > blankRunStart) {
 			ranges.push([line.start, Math.min(line.end + 1, text.length)]);
 		} else if (line.end > line.start) {
@@ -646,8 +750,11 @@ export const normalizeWhitespace = (input: ParsedMarkdown): ParsedMarkdown => {
 	}
 
 	const leading = text.length - text.trimStart().length;
+
 	if (leading > 0 && !isProtected(0, leading)) ranges.push([0, leading]);
+
 	const trailing = text.length - text.trimEnd().length;
+
 	if (trailing > 0 && !isProtected(text.length - trailing, text.length)) {
 		ranges.push([text.length - trailing, text.length]);
 	}
@@ -655,13 +762,19 @@ export const normalizeWhitespace = (input: ParsedMarkdown): ParsedMarkdown => {
 	if (ranges.length === 0) return input;
 
 	const { text: cleaned, mapToClean } = removeRanges(text, ranges);
-	const cleanToByte = (index: number): number => encoder.encode(cleaned.slice(0, index)).length;
+
+	const cleanToByte = (index: number): number => {
+		return encoder.encode(cleaned.slice(0, index)).length;
+	};
 
 	const mapped: Array<ColibriRichTextFacet> = [];
+
 	for (const facet of facets) {
 		const byteStart = cleanToByte(mapToClean(toStr(facet.index.byteStart)));
 		const byteEnd = cleanToByte(mapToClean(toStr(facet.index.byteEnd)));
+
 		if (byteEnd <= byteStart) continue;
+
 		mapped.push({ ...facet, index: { ...facet.index, byteStart, byteEnd } });
 	}
 
@@ -695,13 +808,16 @@ export const resolveListDepths = (
 	}
 
 	const widths: number[] = [];
+
 	return items.map((item) => {
 		while (widths.length && (widths.at(-1) ?? 0) > item.indentWidth) {
 			widths.pop();
 		}
+
 		if (!widths.length || (widths.at(-1) ?? 0) < item.indentWidth) {
 			widths.push(item.indentWidth);
 		}
+
 		return widths.length - 1;
 	});
 };
@@ -713,15 +829,19 @@ export const indentWidthAt = (
 	index: number,
 ): number => {
 	let lineStart = index;
+
 	while (lineStart > 0 && charAt(lineStart - 1) !== "\n") lineStart--;
 
 	let width = 0;
+
 	for (let i = lineStart; i < index; i++) {
 		const char = charAt(i);
+
 		if (char === " ") width += 1;
 		else if (char === "\t") width += TAB_WIDTH;
 		else return 0;
 	}
+
 	return width;
 };
 
@@ -731,11 +851,14 @@ export const isSingleLineGap = (
 	to: number,
 ): boolean => {
 	let breaks = 0;
+
 	for (let i = from; i < to; i++) {
 		const char = charAt(i);
+
 		if (char === "\n") breaks++;
 		else if (char !== " " && char !== "\t" && char !== "\r") return false;
 	}
+
 	return breaks === 1;
 };
 
@@ -744,27 +867,40 @@ export const facetsToSource = (
 	facets: Array<ColibriRichTextFacet>,
 ): SourceWithAtoms => {
 	const byteToStr = byteIndexMap(text);
-	const toStr = (byte: number): number => byteToStr.get(byte) ?? text.length;
-	const charAt = (index: number): string | undefined => text[index];
+
+	const toStr = (byte: number): number => {
+		return byteToStr.get(byte) ?? text.length;
+	};
+
+	const charAt = (index: number): string | undefined => {
+		return text[index];
+	};
 
 	const opensAt = new Map<number, string[]>();
 	const closesAt = new Map<number, string[]>();
+
 	const addMarker = (map: Map<number, string[]>, index: number, value: string) => {
 		const arr = map.get(index);
+
 		if (arr) arr.push(value);
 		else map.set(index, [value]);
 	};
+
 	const blockPrefixAt = new Map<number, BlockPrefix>();
+
 	const setPrefix = (index: number, kind: keyof BlockPrefix, value: string): void => {
 		const prefix = blockPrefixAt.get(index);
+
 		if (!prefix) {
 			blockPrefixAt.set(index, { [kind]: value });
 		} else if (prefix[kind] === undefined) {
 			prefix[kind] = value;
 		}
 	};
+
 	const codeblocks: Array<[number, number, string]> = [];
 	const atomStarts = new Map<number, { end: number; feature: Feature }>();
+
 	const listFacets: Array<{
 		start: number;
 		end: number;
@@ -772,14 +908,17 @@ export const facetsToSource = (
 		indent?: number;
 		indentWidth: number;
 	}> = [];
+
 	const quoteRanges: Array<[number, number]> = [];
 
 	for (const facet of facets) {
 		const start = toStr(facet.index.byteStart);
 		const end = toStr(facet.index.byteEnd);
+
 		for (const feature of facet.features) {
 			const kind = featureKind(feature);
 			const inline = INLINE_MARKER[kind as MarkdownTokenKind];
+
 			if (inline) {
 				addMarker(opensAt, start, inline);
 				addMarker(closesAt, end, inline);
@@ -792,6 +931,7 @@ export const facetsToSource = (
 				}
 			} else if (kind === "heading") {
 				const level = "level" in feature ? Number(feature.level) || 1 : 1;
+
 				setPrefix(start, "heading", `${"#".repeat(Math.min(3, level))} `);
 			} else if (kind === "subtext") {
 				setPrefix(start, "subtext", "-# ");
@@ -815,14 +955,17 @@ export const facetsToSource = (
 	}
 
 	listFacets.sort((a, b) => a.start - b.start);
+
 	const depths = resolveListDepths(listFacets);
 	const counters: number[] = [];
 	let prevEnd = -1;
 	let prevStart = -1;
+
 	for (const [i, lf] of listFacets.entries()) {
 		if (lf.start === prevStart) continue;
 
 		const depth = depths[i] ?? 0;
+
 		if (prevEnd < 0 || !isSingleLineGap(charAt, prevEnd, lf.start)) {
 			counters.length = 0;
 		} else if (counters.length > depth + 1) {
@@ -844,19 +987,23 @@ export const facetsToSource = (
 	codeblocks.sort((a, b) => a[0] - b[0]);
 
 	const quoteLineStarts = new Set<number>();
+
 	for (const [qs, qe] of quoteRanges) {
 		quoteLineStarts.add(qs);
+
 		for (let p = qs; p < qe; p++) {
 			if (text[p] === "\n") quoteLineStarts.add(p + 1);
 		}
 	}
 
-	const insideQuote = (index: number): boolean =>
-		quoteRanges.some(([qs, qe]) => index >= qs && index < qe);
+	const insideQuote = (index: number): boolean => {
+		return quoteRanges.some(([qs, qe]) => index >= qs && index < qe);
+	};
 
 	let out = "";
 	let i = 0;
 	const atoms: SourceAtom[] = [];
+
 	let pending: {
 		cleanEnd: number;
 		feature: Feature;
@@ -865,15 +1012,19 @@ export const facetsToSource = (
 
 	while (i <= text.length) {
 		const fence = codeblocks.find(([s]) => s === i);
+
 		if (pending && i === pending.cleanEnd) {
 			atoms.push({
 				start: pending.sourceStart,
 				end: out.length,
 				feature: pending.feature,
 			});
+
 			pending = null;
 		}
+
 		const closers = closesAt.get(i);
+
 		if (closers) for (const m of [...closers].reverse()) out += m;
 
 		if (quoteLineStarts.has(i)) out += "> ";
@@ -881,18 +1032,23 @@ export const facetsToSource = (
 
 		if (fence) {
 			const prefix = insideQuote(i) ? "> " : "";
+
 			out += `\`\`\`${fence[2]}\n`;
+
 			out += text
 				.slice(i, fence[1])
 				.split("\n")
 				.map((line) => prefix + line)
 				.join("\n");
+
 			out += `\n${prefix}\`\`\``;
 			i = Math.max(fence[1], i + 1);
+
 			continue;
 		}
 
 		const blockPrefix = blockPrefixAt.get(i);
+
 		if (blockPrefix) {
 			out += blockPrefix.list ?? "";
 			out += blockPrefix.heading ?? "";
@@ -900,9 +1056,11 @@ export const facetsToSource = (
 		}
 
 		const openers = opensAt.get(i);
+
 		if (openers) for (const m of openers) out += m;
 
 		const atom = atomStarts.get(i);
+
 		if (atom) {
 			pending = {
 				cleanEnd: atom.end,

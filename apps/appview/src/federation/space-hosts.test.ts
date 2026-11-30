@@ -18,8 +18,8 @@ const getPublicRecord = vi.fn(async (repo: string) => {
 	throw new XrpcError(400, "RecordNotFound", "not found", "com.atproto.repo.getRecord");
 });
 
-const hosts = () =>
-	createSpaceHosts({
+const hosts = () => {
+	return createSpaceHosts({
 		database,
 		self: [OURS],
 		identity: {
@@ -33,6 +33,7 @@ const hosts = () =>
 		},
 		clientFor: () => ({ getPublicRecord }) as never,
 	});
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();

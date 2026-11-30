@@ -51,6 +51,7 @@ export const registerWebPush = async (
 				auth: input.auth,
 			})
 			.where(eq(deps.tables.pushSubscriptions.id, existing.id));
+
 		return;
 	}
 
@@ -87,6 +88,7 @@ export const registerFcm = async (
 			.update(deps.tables.pushSubscriptions)
 			.set({ actor: input.actor, platform: input.platform })
 			.where(eq(deps.tables.pushSubscriptions.id, existing.id));
+
 		return;
 	}
 
@@ -108,6 +110,7 @@ export const registerApns = async (
 	input: RegisterApnsInput,
 ): Promise<void> => {
 	const token = input.token.toLowerCase();
+
 	const [existing] = await deps.db
 		.select({ id: deps.tables.pushSubscriptions.id })
 		.from(deps.tables.pushSubscriptions)
@@ -124,6 +127,7 @@ export const registerApns = async (
 			.update(deps.tables.pushSubscriptions)
 			.set({ actor: input.actor, platform: input.platform, environment: input.environment })
 			.where(eq(deps.tables.pushSubscriptions.id, existing.id));
+
 		return;
 	}
 
@@ -192,11 +196,12 @@ export const unregisterApns = async (
 export const listSubscriptionsForActor = async (
 	deps: NotificationDeps,
 	actor: string,
-): Promise<PushSubscriptionRow[]> =>
-	deps.db
+): Promise<PushSubscriptionRow[]> => {
+	return deps.db
 		.select()
 		.from(deps.tables.pushSubscriptions)
 		.where(eq(deps.tables.pushSubscriptions.actor, actor));
+};
 
 export const removeSubscriptionById = async (deps: NotificationDeps, id: string): Promise<void> => {
 	await deps.db

@@ -16,6 +16,7 @@ const START = new Date("2026-11-26T12:00:00.000Z");
 const setup = (overrides: Partial<SpaceHostDeps> = {}) => {
 	const cache = new Map<string, CachedSpaceHost>();
 	let clock = START.getTime();
+
 	const deps: SpaceHostDeps = {
 		self: [OURS, ALIAS],
 		localManagingApp: vi.fn(async () => undefined),

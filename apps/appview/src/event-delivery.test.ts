@@ -11,6 +11,7 @@ const VIEWER = "did:plc:viewer";
 
 const harness = (waitForReplay = vi.fn(async () => true)) => {
 	const sent: { space: string; frame: ServerFrame }[] = [];
+
 	const events = {
 		publishToChannel: (space: string, frame: ChannelFrame) => {
 			sent.push({ space, frame: typeof frame === "function" ? frame(VIEWER) : frame });
@@ -19,6 +20,7 @@ const harness = (waitForReplay = vi.fn(async () => true)) => {
 		publishToCommunityViewers: vi.fn(async () => {}),
 		publishToBridges: vi.fn(async () => {}),
 	} as unknown as EventServer;
+
 	const ctx = {
 		config: { PUBLIC_URL: "https://appview.test", SIGNING_KEY: "a".repeat(64) },
 		database: { waitForReplay },
@@ -26,6 +28,7 @@ const harness = (waitForReplay = vi.fn(async () => true)) => {
 		loader: { threadRow: vi.fn(async () => null) },
 		log: { warn: vi.fn(), debug: vi.fn() },
 	} as unknown as AppContext;
+
 	const authz = vi.fn();
 	const voice = vi.fn(async () => {});
 	const deliver = eventDelivery({ ctx, events, authz, voice });
@@ -109,6 +112,7 @@ describe("eventDelivery", () => {
 		);
 
 		expect(ctx.log.warn).toHaveBeenCalled();
+
 		expect(events.publishToCommunityPermission).toHaveBeenCalledWith(
 			COMMUNITY,
 			"moderation.viewLog",

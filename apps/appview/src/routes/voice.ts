@@ -7,20 +7,31 @@ import { route } from "../route.js";
 import type { VoiceCommand } from "../voice-calls.js";
 import type { RouteDeps } from "./types.js";
 
-const channelNotFound = (channel: string) =>
-	new InvalidRequestError(`no channel matches ${channel}`, "ChannelNotFound");
+const channelNotFound = (channel: string) => {
+	return new InvalidRequestError(`no channel matches ${channel}`, "ChannelNotFound");
+};
 
-const forbidden = () =>
-	new InvalidRequestError("you lack the voice.moderate permission", "Forbidden");
+const forbidden = () => {
+	return new InvalidRequestError("you lack the voice.moderate permission", "Forbidden");
+};
 
-const notInVoice = (subject: string) =>
-	new InvalidRequestError(`${subject} is not currently connected to this channel`, "NotInVoice");
+const notInVoice = (subject: string) => {
+	return new InvalidRequestError(
+		`${subject} is not currently connected to this channel`,
+		"NotInVoice",
+	);
+};
 
-const notVoiceChannel = (channel: string) =>
-	new InvalidRequestError(`${channel} is not a voice channel in the same space`, "NotVoiceChannel");
+const notVoiceChannel = (channel: string) => {
+	return new InvalidRequestError(
+		`${channel} is not a voice channel in the same space`,
+		"NotVoiceChannel",
+	);
+};
 
-const voiceUnavailable = () =>
-	new InvalidRequestError("this AppView has no voice SFU running", "VoiceUnavailable");
+const voiceUnavailable = () => {
+	return new InvalidRequestError("this AppView has no voice SFU running", "VoiceUnavailable");
+};
 
 const callOwner = async (
 	ctx: AppContext,
@@ -55,19 +66,23 @@ const moveDestination = async (
 	subject: string,
 ): Promise<MoveDestination> => {
 	let parsed: ReturnType<typeof parseSpaceRef>;
+
 	try {
 		parsed = parseSpaceRef(moveTo);
 	} catch {
 		throw notVoiceChannel(moveTo);
 	}
+
 	if (parsed.authority !== community || parsed.spaceType !== SPACE_TYPES.channelVoice) {
 		throw notVoiceChannel(moveTo);
 	}
 
 	const destination = await ctx.loader.channel(moveTo);
+
 	if (!destination) throw channelNotFound(moveTo);
 
 	const authz = await ctx.loader.authz(community, actor);
+
 	if (!has(authz, "voice.moderate", destination, { admitted: true })) throw forbidden();
 
 	const subjectAuthz = await ctx.loader.authz(community, subject);
@@ -88,10 +103,12 @@ export const handleModerateVoice = async (
 	},
 ): Promise<Record<string, never>> => {
 	const channel = await ctx.loader.channel(input.channel);
+
 	if (!channel) throw channelNotFound(input.channel);
 
 	const community = parseSpaceRef(input.channel).authority;
 	const authz = await ctx.loader.authz(community, actor);
+
 	if (!has(authz, "voice.moderate", channel)) throw forbidden();
 
 	const destination =

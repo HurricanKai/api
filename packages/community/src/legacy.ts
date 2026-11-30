@@ -23,8 +23,9 @@ export type LegacyCommunity = {
 
 type PagedRecord<T> = { uri: string; value: T };
 
-const repoFor = async (deps: LegacyDeps, did: string): Promise<PdsClient> =>
-	deps.clientFor(await deps.hostFor(did));
+const repoFor = async (deps: LegacyDeps, did: string): Promise<PdsClient> => {
+	return deps.clientFor(await deps.hostFor(did));
+};
 
 const listAll = async <T>(
 	pds: PdsClient,
@@ -33,20 +34,25 @@ const listAll = async <T>(
 ): Promise<PagedRecord<T>[]> => {
 	const out: PagedRecord<T>[] = [];
 	let cursor: string | undefined;
+
 	do {
 		const page = await pds.xrpc.query<{ records: PagedRecord<T>[]; cursor?: string }>(
 			"com.atproto.repo.listRecords",
 			{ repo, collection, limit: 100, cursor },
 		);
+
 		out.push(...page.records);
 		cursor = page.cursor;
 	} while (cursor);
+
 	return out;
 };
 
 const communityDidOf = (uri: string | undefined): string | null => {
 	if (!uri) return null;
+
 	const authority = uri.replace("at://", "").split("/")[0];
+
 	return authority?.startsWith("did:") ? authority : null;
 };
 
@@ -61,15 +67,18 @@ const listCapped = async <T>(
 	const out: PagedRecord<T>[] = [];
 	let cursor: string | undefined;
 	let pages = 0;
+
 	do {
 		const page = await pds.xrpc.query<{ records: PagedRecord<T>[]; cursor?: string }>(
 			"com.atproto.repo.listRecords",
 			{ repo, collection, limit: 100, cursor },
 		);
+
 		out.push(...page.records);
 		cursor = page.cursor;
 		pages += 1;
 	} while (cursor && pages < maxPages);
+
 	return { records: out, truncated: Boolean(cursor) };
 };
 
@@ -97,8 +106,10 @@ export const legacyCandidates = async (deps: LegacyDeps, actor: string): Promise
 
 	const dids: string[] = [];
 	const seen = new Set<string>();
+
 	const add = (did: string | null) => {
 		if (!did || did === actor || seen.has(did)) return;
+
 		seen.add(did);
 		dids.push(did);
 	};
@@ -114,7 +125,9 @@ export const legacyCandidates = async (deps: LegacyDeps, actor: string): Promise
 			LEGACY_COLLECTIONS.message,
 			MESSAGE_SCAN_PAGES,
 		).catch(() => ({ records: [], truncated: false }));
+
 		for (const record of scanned.records) add(communityDidOf(record.value.channel));
+
 		if (scanned.truncated) {
 			deps.log?.("legacy.messageScanTruncated", {
 				actor,
@@ -139,6 +152,7 @@ export const readLegacyCommunity = async (
 			value: { name?: string; description?: string; picture?: unknown; migratedTo?: string };
 		}>(community, LEGACY_COLLECTIONS.community, SELF)
 		.catch(() => null);
+
 	if (!profile) return readOwnerRepoCommunity(repo, community);
 
 	const [members, channels, roles] = await Promise.all([
@@ -156,13 +170,17 @@ export const readLegacyCommunity = async (
 			.filter((role) => role.value.protected === true)
 			.map((role) => role.uri.split("/").pop() as string),
 	);
+
 	const membership = members.find((member) => member.value.subject === actor);
+
 	const viewerIsAdmin =
 		actor === community || (membership?.value.roles ?? []).some((role) => protectedRoles.has(role));
+
 	const admins = members
 		.filter((member) => (member.value.roles ?? []).some((role) => protectedRoles.has(role)))
 		.filter((member) => member.value.subject)
 		.sort((a, b) => (a.value.joinedAt ?? "").localeCompare(b.value.joinedAt ?? ""));
+
 	const owner = admins[0]?.value.subject;
 
 	return {
@@ -189,8 +207,11 @@ const readOwnerRepoCommunity = async (
 		LEGACY_COLLECTIONS.community,
 		1,
 	).catch(() => ({ records: [] }));
+
 	const record = records.find((entry) => !entry.uri.endsWith(`/${SELF}`));
+
 	if (!record) return null;
+
 	return {
 		did: owner,
 		name: record.value.name ?? owner,
@@ -210,5 +231,6 @@ export const legacyAdmin = async (
 	actor: string,
 ): Promise<boolean> => {
 	const legacy = await readLegacyCommunity(deps, community, actor);
+
 	return !legacy?.ownerRepo && (legacy?.viewerIsAdmin ?? false);
 };

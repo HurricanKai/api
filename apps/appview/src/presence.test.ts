@@ -26,17 +26,20 @@ const stored = async () => {
 		.from(database.tables.userPresence)
 		.where(eq(database.tables.userPresence.did, ACTOR))
 		.limit(1);
+
 	return row;
 };
 
-const states = () =>
-	published.map(
+const states = () => {
+	return published.map(
 		(entry) => (entry.frame.presence as { onlineState: string } | undefined)?.onlineState,
 	);
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
 	published = [];
+
 	tracker = new PresenceTracker({
 		ctx: {
 			database,
@@ -187,13 +190,18 @@ describe("connection presence", () => {
 	let now: number;
 	let connections: ConnectionPresence;
 
-	const rows = () => database.db.select().from(database.tables.presenceConnections);
-	const deps = (): NotificationDeps => ({
-		db: database.db,
-		tables: database.tables,
-		now: () => new Date(now).toISOString(),
-		mayRead: async () => true,
-	});
+	const rows = () => {
+		return database.db.select().from(database.tables.presenceConnections);
+	};
+
+	const deps = (): NotificationDeps => {
+		return {
+			db: database.db,
+			tables: database.tables,
+			now: () => new Date(now).toISOString(),
+			mayRead: async () => true,
+		};
+	};
 
 	beforeEach(() => {
 		now = Date.parse("2026-11-05T12:00:00.000Z");
@@ -241,6 +249,7 @@ describe("connection presence", () => {
 	it("refreshes the activity window at most once a minute", async () => {
 		await connections.opened("desktop", ACTOR);
 		await connections.active("desktop");
+
 		const [first] = await rows();
 
 		now += 30 * 1000;
@@ -297,6 +306,7 @@ describe("presenceOf", () => {
 
 	it("returns a status until it expires", () => {
 		const expiresAt = new Date(Date.now() + 60_000).toISOString();
+
 		expect(presenceOf({ ...row, statusExpiresAt: expiresAt }, []).status).toEqual({
 			text: "lunch",
 			emoji: undefined,
@@ -307,6 +317,7 @@ describe("presenceOf", () => {
 
 	it("hides a status once it has expired", () => {
 		const expiresAt = new Date(Date.now() - 1).toISOString();
+
 		expect(presenceOf({ ...row, statusExpiresAt: expiresAt }, []).status).toBeUndefined();
 	});
 
@@ -320,6 +331,7 @@ describe("presenceOf", () => {
 
 	it("returns a status that only has a custom emoji", () => {
 		const customEmoji = { uri: "at://did:plc:emoji/blue.moji.collection.item/3lk" };
+
 		expect(
 			presenceOf({ ...row, statusText: null, statusCustomEmoji: customEmoji }, []).status,
 		).toEqual({ text: "", customEmoji, showWhileOffline: false });
@@ -334,6 +346,7 @@ describe("presenceOf", () => {
 			{ ...row, derivedState: "offline", statusShowWhileOffline: true },
 			[],
 		);
+
 		expect(presence.onlineState).toBe("offline");
 		expect(presence.status?.showWhileOffline).toBe(true);
 	});
@@ -342,6 +355,7 @@ describe("presenceOf", () => {
 describe("presence tracking keeps the status", () => {
 	it("carries the expiry and offline flag through a reconnect", async () => {
 		const expiresAt = new Date(Date.now() + 60_000).toISOString();
+
 		await database.db.insert(database.tables.userPresence).values({
 			did: ACTOR,
 			derivedState: "offline",
@@ -354,12 +368,14 @@ describe("presence tracking keeps the status", () => {
 		await tracker.opened(ACTOR);
 
 		const status = (published.at(-1)?.frame.presence as { status?: unknown } | undefined)?.status;
+
 		expect(status).toEqual({
 			text: "lunch",
 			emoji: undefined,
 			expiresAt,
 			showWhileOffline: true,
 		});
+
 		expect((await stored())?.statusExpiresAt).toBe(expiresAt);
 	});
 });

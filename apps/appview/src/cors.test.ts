@@ -20,6 +20,7 @@ type Captured = { status: number; headers: Record<string, string>; ended: boolea
 
 const call = (origins: readonly string[], method: string, origin?: string) => {
 	const captured: Captured = { status: 200, headers: {}, ended: false };
+
 	const res = {
 		setHeader: (name: string, value: string) => {
 			captured.headers[name.toLowerCase()] = value;
@@ -29,16 +30,19 @@ const call = (origins: readonly string[], method: string, origin?: string) => {
 		},
 		status: (code: number) => {
 			captured.status = code;
+
 			return res;
 		},
 		end: () => {
 			captured.ended = true;
+
 			return res;
 		},
 	} as unknown as Response;
 
 	let passed = false;
 	const req = { method, headers: origin ? { origin } : {} } as unknown as Request;
+
 	corsMiddleware(origins)(req, res, () => {
 		passed = true;
 	});
@@ -49,15 +53,18 @@ const call = (origins: readonly string[], method: string, origin?: string) => {
 describe("corsMiddleware", () => {
 	it("allows an origin on the list and nothing else", () => {
 		const allowed = call(DEVELOPMENT_ORIGINS, "GET", DEV_ORIGIN);
+
 		expect(allowed.headers["access-control-allow-origin"]).toBe(DEV_ORIGIN);
 
 		const refused = call(DEVELOPMENT_ORIGINS, "GET", "https://evil.example.com");
+
 		expect(refused.headers["access-control-allow-origin"]).toBeUndefined();
 		expect(refused.passed).toBe(true);
 	});
 
 	it("varies on origin so a cache cannot serve one origin's response to another", () => {
 		expect(call(DEVELOPMENT_ORIGINS, "GET", DEV_ORIGIN).headers.vary).toBe("Origin");
+
 		expect(call(DEVELOPMENT_ORIGINS, "GET", "https://evil.example.com").headers.vary).toBe(
 			"Origin",
 		);
@@ -65,12 +72,14 @@ describe("corsMiddleware", () => {
 
 	it("reflects a wildcard for any origin, without varying", () => {
 		const wide = call(["*"], "GET", "https://anywhere.example.com");
+
 		expect(wide.headers["access-control-allow-origin"]).toBe("*");
 		expect(wide.headers.vary).toBeUndefined();
 	});
 
 	it("answers a preflight without reaching the route", () => {
 		const preflight = call(DEVELOPMENT_ORIGINS, "OPTIONS", DEV_ORIGIN);
+
 		expect(preflight.status).toBe(204);
 		expect(preflight.ended).toBe(true);
 		expect(preflight.passed).toBe(false);
@@ -80,6 +89,7 @@ describe("corsMiddleware", () => {
 		const allowed = call(DEVELOPMENT_ORIGINS, "OPTIONS", DEV_ORIGIN).headers[
 			"access-control-allow-headers"
 		];
+
 		expect(allowed).toContain("authorization");
 		expect(allowed).toContain("atproto-proxy");
 		expect(allowed).toContain("content-type");
@@ -89,6 +99,7 @@ describe("corsMiddleware", () => {
 		const allowed = call(DEVELOPMENT_ORIGINS, "OPTIONS", DEV_ORIGIN).headers[
 			"access-control-allow-headers"
 		];
+
 		expect(allowed).toContain("sentry-trace");
 		expect(allowed).toContain("baggage");
 	});
@@ -101,12 +112,15 @@ describe("corsMiddleware", () => {
 describe("nodeHeaderMiddleware", () => {
 	const headersOf = (nodeId: string | undefined, region: string | undefined) => {
 		const headers: Record<string, string> = {};
+
 		const res = {
 			setHeader: (name: string, value: string) => {
 				headers[name] = value;
 			},
 		} as unknown as Response;
+
 		let passed = false;
+
 		nodeHeaderMiddleware(nodeId, region)({} as Request, res, () => {
 			passed = true;
 		});
@@ -129,6 +143,7 @@ describe("nodeHeaderMiddleware", () => {
 		const exposed = call(DEVELOPMENT_ORIGINS, "GET", DEV_ORIGIN).headers[
 			"access-control-expose-headers"
 		];
+
 		expect(exposed).toContain("colibri-node");
 		expect(exposed).toContain("colibri-node-region");
 	});
@@ -156,6 +171,7 @@ describe("CORS_ORIGINS", () => {
 
 	it("replaces the default rather than adding to it", () => {
 		const config = loadConfig({ ...REQUIRED_ENV, CORS_ORIGINS: "https://app.example.com" });
+
 		expect(config.corsOrigins).toEqual(["https://app.example.com"]);
 	});
 });
@@ -170,20 +186,24 @@ afterEach(async () => {
 const serveLikeTheAppView = async () => {
 	const server = createServer(undefined, { catchall: undefined });
 	const app = server.routes;
+
 	app.use(corsMiddleware(DEVELOPMENT_ORIGINS));
 
 	app.get("/xrpc/test.refuses", (_req, _res, next) => {
 		next(new AuthRequiredError("no token", "AuthRequired"));
 	});
+
 	app.get("/xrpc/test.mountedLate", (_req: Request, res: Response) => {
 		res.json({ reached: true });
 	});
 
 	const http = server.router.listen(0);
+
 	await new Promise((resolve) => http.once("listening", resolve));
 	close = () => new Promise<void>((resolve) => http.close(() => resolve()));
 
 	const { port } = http.address() as AddressInfo;
+
 	return (path: string, init?: RequestInit) =>
 		fetch(`http://127.0.0.1:${port}${path}`, { headers: { origin: DEV_ORIGIN }, ...init });
 };
@@ -200,6 +220,7 @@ describe("the middleware order createAppServer builds", () => {
 
 	it("answers a preflight instead of letting the catchall reject the method", async () => {
 		const request = await serveLikeTheAppView();
+
 		const response = await request("/xrpc/test.refuses", {
 			method: "OPTIONS",
 			headers: { origin: DEV_ORIGIN, "access-control-request-method": "GET" },

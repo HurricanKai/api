@@ -11,10 +11,13 @@ export type GeneratedSigningKey = {
 	publicDidKey: string;
 };
 
-const encodeSegment = (value: unknown): string =>
-	Buffer.from(JSON.stringify(value)).toString("base64url");
+const encodeSegment = (value: unknown): string => {
+	return Buffer.from(JSON.stringify(value)).toString("base64url");
+};
 
-const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
+const hex = (bytes: Uint8Array): string => {
+	return Buffer.from(bytes).toString("hex");
+};
 
 export const createServiceAuthSigner = async (
 	did: string,
@@ -22,10 +25,12 @@ export const createServiceAuthSigner = async (
 	lifetimeSeconds = 60,
 ): Promise<ServiceAuthSigner> => {
 	const keypair = await Secp256k1Keypair.import(privateKeyHex);
+
 	return {
 		did,
 		token: async (audience, lxm) => {
 			const issuedAt = Math.floor(Date.now() / 1000);
+
 			const unsigned = `${encodeSegment({ typ: "JWT", alg: keypair.jwtAlg })}.${encodeSegment({
 				iss: did,
 				aud: audience,
@@ -34,7 +39,9 @@ export const createServiceAuthSigner = async (
 				lxm,
 				jti: randomBytes(16).toString("hex"),
 			})}`;
+
 			const signature = await keypair.sign(new TextEncoder().encode(unsigned));
+
 			return `${unsigned}.${Buffer.from(signature).toString("base64url")}`;
 		},
 	};
@@ -42,8 +49,10 @@ export const createServiceAuthSigner = async (
 
 export const generateSigningKey = async (): Promise<GeneratedSigningKey> => {
 	const keypair = await Secp256k1Keypair.create({ exportable: true });
+
 	return { privateKeyHex: hex(await keypair.export()), publicDidKey: keypair.did() };
 };
 
-export const publicDidKeyFor = async (privateKeyHex: string): Promise<string> =>
-	(await Secp256k1Keypair.import(privateKeyHex)).did();
+export const publicDidKeyFor = async (privateKeyHex: string): Promise<string> => {
+	return (await Secp256k1Keypair.import(privateKeyHex)).did();
+};

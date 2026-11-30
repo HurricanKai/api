@@ -70,6 +70,7 @@ const rolesList = z
 					.filter(Boolean),
 			),
 		];
+
 		const unknown = roles.filter((role) => !NODE_ROLES.includes(role as NodeRole));
 
 		if (unknown.length > 0) {
@@ -89,11 +90,12 @@ const optOut = z
 	.optional()
 	.transform((value) => value !== undefined && value.trim() !== "" && value.trim() !== "0");
 
-const boolish = (fallback: boolean) =>
-	z
+const boolish = (fallback: boolean) => {
+	return z
 		.string()
 		.optional()
 		.transform((value) => (value === undefined || value === "" ? fallback : value !== "false"));
+};
 
 export const configSchema = z.object({
 	NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
@@ -410,6 +412,7 @@ export const readPolyfillBucket = (
 
 export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
 	const parsed = configSchema.safeParse(env);
+
 	if (!parsed.success) {
 		throw new ConfigError(
 			parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),
@@ -417,6 +420,7 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
 	}
 
 	const raw = parsed.data;
+
 	const notifications: NotificationsConfig = {
 		...(raw.VAPID_PUBLIC_KEY && raw.VAPID_PRIVATE_KEY && raw.VAPID_SUBJECT
 			? {
@@ -441,6 +445,7 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
 				}
 			: {}),
 	};
+
 	const pushProviders = configuredProviders(notifications);
 
 	const corsOrigins = raw.CORS_ORIGINS
@@ -486,24 +491,26 @@ const describePolyfillBlobs = (config: Config): string => {
 		: "disabled, no MAIN_NODE_URL";
 };
 
-export const describeConfig = (config: Config): Record<string, string> => ({
-	identity: config.APPVIEW_DID,
-	identityAliases: config.appviewDids.length > 1 ? config.appviewDids.slice(1).join(" ") : "none",
-	flavor: config.APPVIEW_FLAVOR,
-	database: config.DATABASE_URL.startsWith("postgres") ? "postgres" : "libsql",
-	pds: config.PDS_URL,
-	communities: config.canProvisionCommunities
-		? "can be created"
-		: "read only, no PDS admin password",
-	push: config.pushProviders.length ? config.pushProviders.join(" and ") : "disabled",
-	pushActions: config.PUSH_ACTION_SECRET ? "enabled" : "disabled, no PUSH_ACTION_SECRET",
-	gifs: config.gifsEnabled ? "enabled" : "disabled",
-	hostSignIn: config.HOST_OAUTH_PRIVATE_KEY ? "enabled" : "disabled, no HOST_OAUTH_PRIVATE_KEY",
-	federation: config.FEDERATION_ENABLED ? "enabled" : "disabled",
-	voice: config.VOICE_ENABLED ? "enabled" : "disabled",
-	polyfillBlobs: describePolyfillBlobs(config),
-	cors: config.corsOrigins.length ? config.corsOrigins.join(" ") : "no browser origin allowed",
-	jetstream: config.JETSTREAM_ENABLED
-		? jetstreamEndpoint(config.JETSTREAM_URL).toString()
-		: "disabled",
-});
+export const describeConfig = (config: Config): Record<string, string> => {
+	return {
+		identity: config.APPVIEW_DID,
+		identityAliases: config.appviewDids.length > 1 ? config.appviewDids.slice(1).join(" ") : "none",
+		flavor: config.APPVIEW_FLAVOR,
+		database: config.DATABASE_URL.startsWith("postgres") ? "postgres" : "libsql",
+		pds: config.PDS_URL,
+		communities: config.canProvisionCommunities
+			? "can be created"
+			: "read only, no PDS admin password",
+		push: config.pushProviders.length ? config.pushProviders.join(" and ") : "disabled",
+		pushActions: config.PUSH_ACTION_SECRET ? "enabled" : "disabled, no PUSH_ACTION_SECRET",
+		gifs: config.gifsEnabled ? "enabled" : "disabled",
+		hostSignIn: config.HOST_OAUTH_PRIVATE_KEY ? "enabled" : "disabled, no HOST_OAUTH_PRIVATE_KEY",
+		federation: config.FEDERATION_ENABLED ? "enabled" : "disabled",
+		voice: config.VOICE_ENABLED ? "enabled" : "disabled",
+		polyfillBlobs: describePolyfillBlobs(config),
+		cors: config.corsOrigins.length ? config.corsOrigins.join(" ") : "no browser origin allowed",
+		jetstream: config.JETSTREAM_ENABLED
+			? jetstreamEndpoint(config.JETSTREAM_URL).toString()
+			: "disabled",
+	};
+};

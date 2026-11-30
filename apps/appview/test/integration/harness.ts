@@ -42,17 +42,23 @@ export const adminPassword = process.env.PDS_ADMIN_PASSWORD ?? "admin";
 export const plcUrl = process.env.PLC_URL ?? "http://127.0.0.1:2582";
 export const handleDomain = process.env.PDS_HANDLE_DOMAIN ?? "test";
 
-export const unique = (prefix: string) => `${prefix}${randomBytes(4).toString("hex")}`;
+export const unique = (prefix: string) => {
+	return `${prefix}${randomBytes(4).toString("hex")}`;
+};
 
 export const waitForPds = async (timeoutMs = 60_000): Promise<void> => {
 	const deadline = Date.now() + timeoutMs;
+
 	while (Date.now() < deadline) {
 		const ok = await fetch(`${pdsUrl}/xrpc/_health`)
 			.then((response) => response.ok)
 			.catch(() => false);
+
 		if (ok) return;
+
 		await new Promise((resolve) => setTimeout(resolve, 500));
 	}
+
 	throw new Error(`the PDS at ${pdsUrl} did not become healthy`);
 };
 
@@ -62,6 +68,7 @@ const cborHead = (majorType: number, length: number): number[] => {
 	if (length < 24) return [(majorType << 5) | length];
 	if (length < 256) return [(majorType << 5) | 24, length];
 	if (length < 65536) return [(majorType << 5) | 25, (length >> 8) & 0xff, length & 0xff];
+
 	return [
 		(majorType << 5) | 26,
 		(length >>> 24) & 0xff,
@@ -74,33 +81,43 @@ const cborHead = (majorType: number, length: number): number[] => {
 const compareBytes = (a: number[], b: number[]): number => {
 	for (let index = 0; index < a.length; index++) {
 		const diff = (a[index] as number) - (b[index] as number);
+
 		if (diff !== 0) return diff;
 	}
+
 	return 0;
 };
 
 const encodeDagCbor = (value: unknown): number[] => {
 	if (value === null) return [0xf6];
+
 	if (typeof value === "string") {
 		const bytes = Array.from(textEncoder.encode(value));
+
 		return [...cborHead(3, bytes.length), ...bytes];
 	}
+
 	if (Array.isArray(value)) {
 		return [...cborHead(4, value.length), ...value.flatMap((entry) => encodeDagCbor(entry))];
 	}
+
 	if (typeof value === "object") {
 		const entries = Object.entries(value as Record<string, unknown>).map(([key, entryValue]) => ({
 			key,
 			bytes: Array.from(textEncoder.encode(key)),
 			entryValue,
 		}));
+
 		entries.sort((a, b) => a.bytes.length - b.bytes.length || compareBytes(a.bytes, b.bytes));
+
 		const body = entries.flatMap(({ key, entryValue }) => [
 			...encodeDagCbor(key),
 			...encodeDagCbor(entryValue),
 		]);
+
 		return [...cborHead(5, entries.length), ...body];
 	}
+
 	throw new Error(`cannot encode value of type ${typeof value} for a did:plc operation`);
 };
 
@@ -110,15 +127,19 @@ const encodeBase32 = (bytes: Uint8Array): string => {
 	let bits = 0;
 	let value = 0;
 	let output = "";
+
 	for (const byte of bytes) {
 		value = (value << 8) | byte;
 		bits += 8;
+
 		while (bits >= 5) {
 			output += PLC_BASE32_ALPHABET.charAt((value >>> (bits - 5)) & 31);
 			bits -= 5;
 		}
 	}
+
 	if (bits > 0) output += PLC_BASE32_ALPHABET.charAt((value << (5 - bits)) & 31);
+
 	return output;
 };
 
@@ -155,6 +176,7 @@ const registerAppviewDid = async (options: {
 	const sig = Buffer.from(await keypair.sign(Uint8Array.from(encodeDagCbor(unsigned)))).toString(
 		"base64url",
 	);
+
 	const operation = { ...unsigned, sig };
 	const hash = await sha256(Uint8Array.from(encodeDagCbor(operation)));
 	const did = `did:plc:${encodeBase32(hash).slice(0, 24)}`;
@@ -164,6 +186,7 @@ const registerAppviewDid = async (options: {
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify(operation),
 	});
+
 	if (!response.ok) {
 		throw new Error(
 			`could not register the appview's did:plc at ${options.plcUrl}: ${response.status} ${await response.text()}`,
@@ -218,7 +241,9 @@ export const createHarness = async () => {
 	});
 
 	const httpServer = createHttpServer();
+
 	await new Promise<void>((resolve) => httpServer.listen(0, "0.0.0.0", resolve));
+
 	const { port } = httpServer.address() as AddressInfo;
 
 	const { did: appviewDid } = await registerAppviewDid({ plcUrl, port });
@@ -240,8 +265,11 @@ export const createHarness = async () => {
 		delegation: async (space) => {
 			const authority = space.slice("at:space/".length).split("/")[0] as string;
 			const stored = await credentials.load(authority);
+
 			if (!stored) return null;
+
 			const host = await credentials.connect(authority);
+
 			return host.pds.getDelegationToken(host.session, space);
 		},
 	});
@@ -277,10 +305,12 @@ export const createHarness = async () => {
 	} as unknown as AppContext;
 
 	const protocolAuth = authVerifiers(protocolCtx);
+
 	const protocolServer = createXrpcServer(undefined, {
 		payload: { jsonLimit: 1_000_000, blobLimit: 20 * 1024 * 1024 },
 		catchall: undefined,
 	});
+
 	registerProtocolRoutes({ server: protocolServer, ctx: protocolCtx, auth: protocolAuth });
 	httpServer.on("request", protocolServer.router);
 
@@ -323,12 +353,15 @@ export const createHarness = async () => {
 
 	const waitForWriter = async (space: string, did: string, timeoutMs = 5_000): Promise<void> => {
 		const deadline = Date.now() + timeoutMs;
+
 		while (Date.now() < deadline) {
 			for await (const entry of spaceClient.allWriters(space)) {
 				if (entry.$type === REPO_WRITE_TYPE && entry.repo === did) return;
 			}
+
 			await new Promise((resolve) => setTimeout(resolve, 200));
 		}
+
 		throw new Error(
 			`writer ${did} did not appear in the writer set for ${space} within ${timeoutMs}ms`,
 		);
@@ -358,6 +391,7 @@ export const createHarness = async () => {
 			await new Promise<void>((resolve, reject) => {
 				httpServer.close((error) => (error ? reject(error) : resolve()));
 			});
+
 			await database.destroy();
 		},
 	};
@@ -365,7 +399,10 @@ export const createHarness = async () => {
 
 const integrationStore = (database: Database, projections: ProjectionDeps) => {
 	const { db, tables } = database;
-	const now = () => new Date().toISOString();
+
+	const now = () => {
+		return new Date().toISOString();
+	};
 
 	return {
 		listSpaces: async () =>
@@ -373,11 +410,13 @@ const integrationStore = (database: Database, projections: ProjectionDeps) => {
 		listCursors: async () => [],
 		loadCursor: async (space: string, author: string) => {
 			const { and, eq } = await import("drizzle-orm");
+
 			const [row] = await db
 				.select()
 				.from(tables.spaceRepos)
 				.where(and(eq(tables.spaceRepos.space, space), eq(tables.spaceRepos.author, author)))
 				.limit(1);
+
 			return row
 				? {
 						space: row.space,
@@ -404,6 +443,7 @@ const integrationStore = (database: Database, projections: ProjectionDeps) => {
 		) => {
 			await applyChange(projections, { ...change, deletes: [] });
 			await upsertCursor(database, change.space, change.author, cursor, now());
+
 			return [];
 		},
 		dropRepo: async () => undefined,
@@ -428,6 +468,7 @@ const upsertCursor = async (
 		retryAfter: null,
 		syncedAt,
 	};
+
 	await db
 		.insert(tables.spaceRepos)
 		.values(row)

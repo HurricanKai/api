@@ -42,21 +42,24 @@ export type ThreadViewOptions = {
 const PARTICIPANT_LIMIT = 5;
 const PARTICIPANT_SCAN = 200;
 
-export const toThreadState = (row: ThreadRow): ThreadState => ({
-	space: row.space,
-	skey: row.skey,
-	channel: row.channel,
-	createdBy: row.createdBy,
-	visibleToRoles: row.visibleToRoles,
-	visibleToMembers: row.visibleToMembers,
-	closedAt: row.closedAt,
-	locked: row.locked,
-});
+export const toThreadState = (row: ThreadRow): ThreadState => {
+	return {
+		space: row.space,
+		skey: row.skey,
+		channel: row.channel,
+		createdBy: row.createdBy,
+		visibleToRoles: row.visibleToRoles,
+		visibleToMembers: row.visibleToMembers,
+		closedAt: row.closedAt,
+		locked: row.locked,
+	};
+};
 
-export const anchorOf = (row: ThreadRow) =>
-	row.anchorSpace && row.anchorAuthor && row.anchorRkey
+export const anchorOf = (row: ThreadRow) => {
+	return row.anchorSpace && row.anchorAuthor && row.anchorRkey
 		? { space: row.anchorSpace, did: row.anchorAuthor, rkey: row.anchorRkey, cid: row.anchorCid }
 		: null;
+};
 
 export class ThreadViews {
 	constructor(
@@ -70,6 +73,7 @@ export class ThreadViews {
 
 	async rowsInChannel(channel: string): Promise<ThreadRow[]> {
 		const table = this.ctx.database.tables.threads;
+
 		return this.ctx.database.db
 			.select()
 			.from(table)
@@ -79,13 +83,17 @@ export class ThreadViews {
 
 	async anchoredIn(space: string, keys: Array<{ author: string; rkey: string }>) {
 		if (keys.length === 0) return [];
+
 		const table = this.ctx.database.tables.threads;
 		const rkeys = [...new Set(keys.map((key) => key.rkey))];
+
 		const rows = await this.ctx.database.db
 			.select()
 			.from(table)
 			.where(and(eq(table.anchorSpace, space), inArray(table.anchorRkey, rkeys)));
+
 		const wanted = new Set(keys.map((key) => `${key.author} ${key.rkey}`));
+
 		return rows.filter((row) => wanted.has(`${row.anchorAuthor} ${row.anchorRkey}`));
 	}
 
@@ -98,7 +106,9 @@ export class ThreadViews {
 				author: anchor.did,
 				rkey: anchor.rkey,
 			});
+
 			if (!view) return undefined;
+
 			return {
 				...view,
 				$type: "social.colibri.beta.channel.defs#messageView",
@@ -108,23 +118,28 @@ export class ThreadViews {
 				{ space: anchor.space, rkey: anchor.rkey, err: error },
 				"thread.anchorMessageFailed",
 			);
+
 			return undefined;
 		}
 	}
 
 	private async messageCounts(spaces: string[]): Promise<Map<string, number>> {
 		if (spaces.length === 0) return new Map();
+
 		const table = this.ctx.database.tables.messages;
+
 		const rows = await this.ctx.database.db
 			.select({ space: table.space, total: count() })
 			.from(table)
 			.where(inArray(table.space, spaces))
 			.groupBy(table.space);
+
 		return new Map(rows.map((row) => [row.space, row.total]));
 	}
 
 	private async participants(space: string): Promise<string[]> {
 		const table = this.ctx.database.tables.messages;
+
 		const rows = await this.ctx.database.db
 			.select({ author: table.author })
 			.from(table)
@@ -133,50 +148,66 @@ export class ThreadViews {
 			.limit(PARTICIPANT_SCAN);
 
 		const seen: string[] = [];
+
 		for (const row of rows) {
 			if (seen.includes(row.author)) continue;
+
 			seen.push(row.author);
+
 			if (seen.length === PARTICIPANT_LIMIT) break;
 		}
+
 		return seen;
 	}
 
 	private async follows(spaces: string[], viewer: string): Promise<Set<string>> {
 		if (spaces.length === 0) return new Set();
+
 		const table = this.ctx.database.tables.threadFollows;
+
 		const rows = await this.ctx.database.db
 			.select({ space: table.space })
 			.from(table)
 			.where(and(eq(table.did, viewer), inArray(table.space, spaces)));
+
 		return new Set(rows.map((row) => row.space));
 	}
 
 	private async mutes(spaces: string[], viewer: string): Promise<Set<string>> {
 		if (spaces.length === 0) return new Set();
+
 		const table = this.ctx.database.tables.mutes;
+
 		const rows = await this.ctx.database.db
 			.select({ subject: table.subject })
 			.from(table)
 			.where(and(eq(table.did, viewer), inArray(table.subject, spaces)));
+
 		return new Set(rows.map((row) => row.subject));
 	}
 
 	private async cursors(skeys: string[], viewer: string): Promise<Map<string, string>> {
 		if (skeys.length === 0) return new Map();
+
 		const table = this.ctx.database.tables.readCursors;
+
 		const rows = await this.ctx.database.db
 			.select({ channel: table.channel, cursor: table.cursor })
 			.from(table)
 			.where(and(eq(table.did, viewer), inArray(table.channel, skeys)));
+
 		return new Map(rows.map((row) => [row.channel, row.cursor]));
 	}
 
 	private async channelStates(spaces: string[]): Promise<Map<string, ChannelState>> {
 		const states = new Map<string, ChannelState>();
+
 		for (const space of new Set(spaces)) {
 			const state = await this.ctx.loader.channel(space);
+
 			if (state) states.set(space, state);
 		}
+
 		return states;
 	}
 
@@ -189,17 +220,21 @@ export class ThreadViews {
 		if (rows.length === 0) return [];
 
 		const channels = await this.channelStates(rows.map((row) => row.channel));
+
 		const readable = rows.filter((row) => {
 			const channel = channels.get(row.channel);
+
 			if (!channel) return false;
 			if (options.granted?.has(row.space)) return true;
 
 			return canReadThread(authz, channel, toThreadState(row));
 		});
+
 		if (readable.length === 0) return [];
 
 		const spaces = readable.map((row) => row.space);
 		const sources = await this.channels.labelSources(authz.community);
+
 		const [counts, followed, muted, cursors, lastMessages] = await Promise.all([
 			this.messageCounts(spaces),
 			this.follows(spaces, viewer),
@@ -275,12 +310,14 @@ export class ThreadViews {
 
 	async members(row: ThreadRow): Promise<string[]> {
 		const channel = await this.ctx.loader.channel(row.channel);
+
 		if (!channel) return [];
 
 		const messageTable = this.ctx.database.tables.messages;
 		const followTable = this.ctx.database.tables.threadFollows;
 		const leftTable = this.ctx.database.tables.leftThreads;
 		const sources = await this.channels.labelSources(row.community);
+
 		const [messageRows, movedIn, followRows, leftRows, roles] = await Promise.all([
 			this.ctx.database.db
 				.select({ author: messageTable.author, facets: messageTable.facets })
@@ -301,16 +338,20 @@ export class ThreadViews {
 
 		const baseline = await this.ctx.loader.baseline(row.community);
 		const memberTable = this.ctx.database.tables.members;
+
 		const memberRows = await this.ctx.database.db
 			.select()
 			.from(memberTable)
 			.where(eq(memberTable.community, row.community));
+
 		const membersByDid = new Map(memberRows.map((member) => [member.did, member]));
 		const rolesByKey = new Map(roles.map((role) => [role.rkey, role]));
 
 		const canMentionAnyRole = (author: string): boolean => {
 			if (author === row.community) return true;
+
 			const held = membersByDid.get(author)?.roles ?? [];
+
 			return held.some((key) =>
 				rolesByKey.get(key)?.permissions.includes(MENTION_ROLES_PERMISSION),
 			);
@@ -319,21 +360,28 @@ export class ThreadViews {
 		const posters: string[] = [];
 		const mentioned: string[] = [];
 		const mentionedRoles = new Set<string>();
+
 		for (const message of messageRows) {
 			posters.push(message.author);
+
 			const facets = message.facets ?? [];
+
 			mentioned.push(...extractMentionedDids(facets));
+
 			for (const key of extractMentionedRoles(facets)) {
 				const role = rolesByKey.get(key);
+
 				if (!role || role.isDefault || mentionedRoles.has(key)) continue;
 				if (role.mentionable || canMentionAnyRole(message.author)) mentionedRoles.add(key);
 			}
 		}
+
 		for (const moved of movedIn) posters.push(moved.author);
 
 		const roleMembers = memberRows
 			.filter((member) => member.roles.some((key) => mentionedRoles.has(key)))
 			.map((member) => member.did);
+
 		const candidates = [
 			...(row.anchorAuthor ? [row.anchorAuthor] : []),
 			...posters,
@@ -347,12 +395,18 @@ export class ThreadViews {
 		const state = toThreadState(row);
 		const out: string[] = [];
 		const seen = new Set<string>();
+
 		for (const did of candidates) {
 			if (seen.has(did)) continue;
+
 			seen.add(did);
+
 			if (left.has(did) && !followers.has(did)) continue;
+
 			const member = membersByDid.get(did);
+
 			if (!member) continue;
+
 			const authz: ActorAuthz = {
 				actor: did,
 				community: row.community,
@@ -367,8 +421,10 @@ export class ThreadViews {
 				roles: member.roles.flatMap((key) => rolesByKey.get(key) ?? []),
 				baseline,
 			};
+
 			if (canReadThread(authz, channel, state)) out.push(did);
 		}
+
 		return out;
 	}
 
@@ -389,6 +445,7 @@ export class ThreadViews {
 		options: ThreadViewOptions = {},
 	): Promise<ThreadView | null> {
 		const [view] = await this.views([row], authz, viewer, options);
+
 		return view ?? null;
 	}
 }

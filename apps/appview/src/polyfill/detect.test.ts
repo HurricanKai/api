@@ -21,6 +21,7 @@ const fetchFor = (answers: Record<string, () => Response>): Fetch => {
 	return (async (input: string | URL | Request) => {
 		const url = String(input);
 		const method = Object.keys(answers).find((name) => url.includes(`/xrpc/${name}`));
+
 		if (!method) return reply(404, { error: "MethodNotImplemented" });
 
 		return answers[method]?.() ?? reply(404, {});

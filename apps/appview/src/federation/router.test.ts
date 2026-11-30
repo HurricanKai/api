@@ -9,11 +9,13 @@ import { type BufferedRequest, createFederationRouter, type RouterDeps } from ".
 const LOCAL = "did:plc:localxxxxxxxxxxxxxxxxxxxxx";
 const REMOTE = "did:plc:remotexxxxxxxxxxxxxxxxxxxx";
 const USER = "did:plc:userxxxxxxxxxxxxxxxxxxxxxx";
+
 const THEIRS: SpaceHost = {
 	local: false,
 	managingApp: "did:web:other.example",
 	endpoint: "https://other.example",
 };
+
 const MOVED: SpaceHost = {
 	local: false,
 	managingApp: "did:web:moved.example",
@@ -30,6 +32,7 @@ afterEach(async () => {
 const start = async (overrides: Partial<RouterDeps> = {}) => {
 	const handled: Array<{ url: string; body: unknown }> = [];
 	const forwarded: Array<{ target: ForwardTarget; request: ForwardRequest }> = [];
+
 	const deps: RouterDeps = {
 		enabled: true,
 		self: ["did:web:us"],
@@ -55,6 +58,7 @@ const start = async (overrides: Partial<RouterDeps> = {}) => {
 		log: { warn: vi.fn() },
 		...overrides,
 	};
+
 	const router = createFederationRouter(deps);
 
 	server = createServer((request, response) => {
@@ -65,6 +69,7 @@ const start = async (overrides: Partial<RouterDeps> = {}) => {
 			response.end("local");
 		});
 	});
+
 	await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
 
 	const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -72,7 +77,9 @@ const start = async (overrides: Partial<RouterDeps> = {}) => {
 	return { base, deps, handled, forwarded };
 };
 
-const xrpc = (nsid: string) => `/xrpc/social.colibri.beta.${nsid}`;
+const xrpc = (nsid: string) => {
+	return `/xrpc/social.colibri.beta.${nsid}`;
+};
 
 describe("createFederationRouter", () => {
 	it("leaves local methods and local communities to this AppView", async () => {
@@ -107,16 +114,20 @@ describe("createFederationRouter", () => {
 		});
 
 		expect(await response.json()).toEqual({ from: "remote" });
+
 		expect(deps.verifyUser).toHaveBeenCalledWith(
 			"user-token",
 			"social.colibri.beta.community.join",
 		);
+
 		expect(forwarded[0]?.target).toBe(THEIRS);
+
 		expect(forwarded[0]?.request).toMatchObject({
 			method: "POST",
 			nsid: "social.colibri.beta.community.join",
 			actingFor: USER,
 		});
+
 		expect(forwarded[0]?.request.body?.toString()).toBe(JSON.stringify({ community: REMOTE }));
 	});
 
@@ -151,10 +162,12 @@ describe("createFederationRouter", () => {
 		});
 
 		expect(response.status).toBe(400);
+
 		expect(await response.json()).toMatchObject({
 			error: "NotManagingApp",
 			managingApp: "did:web:other.example",
 		});
+
 		expect(forwarded).toHaveLength(0);
 	});
 
@@ -162,6 +175,7 @@ describe("createFederationRouter", () => {
 		const { base, forwarded } = await start({ enabled: false });
 
 		const outbound = await fetch(`${base}${xrpc("community.getCommunity")}?community=${REMOTE}`);
+
 		const inbound = await fetch(`${base}${xrpc("community.getCommunity")}?community=${LOCAL}`, {
 			headers: { "colibri-acting-for": USER },
 		});
@@ -185,6 +199,7 @@ describe("createFederationRouter", () => {
 
 	it("looks the community up again and retries once when it moved", async () => {
 		const resolve = vi.fn().mockResolvedValueOnce(THEIRS).mockResolvedValueOnce(MOVED);
+
 		const forward = vi
 			.fn()
 			.mockResolvedValueOnce({
@@ -193,6 +208,7 @@ describe("createFederationRouter", () => {
 				body: Buffer.from(JSON.stringify({ error: "NotManagingApp", managingApp: "x" })),
 			})
 			.mockResolvedValueOnce({ status: 200, headers: {}, body: Buffer.from("moved") });
+
 		const forget = vi.fn(async () => {});
 		const { base } = await start({ hosts: { resolve, forget }, forward });
 

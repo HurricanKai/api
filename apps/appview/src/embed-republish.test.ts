@@ -31,9 +31,11 @@ beforeEach(async () => {
 	database = await openTestDatabase();
 	previews = new Map();
 	published = [];
+
 	const settled = new Promise<void>((resolve) => {
 		release = resolve;
 	});
+
 	ctx = {
 		database,
 		log: { error: () => {} },
@@ -52,7 +54,9 @@ beforeEach(async () => {
 			resolveVerifiedHandles: async () => new Map(),
 		},
 	} as unknown as AppContext;
+
 	channels = new ChannelViews(ctx, new ActorViews(ctx));
+
 	await database.db.insert(database.tables.communities).values({
 		did: COMMUNITY,
 		name: "Test Community",
@@ -71,6 +75,7 @@ afterEach(async () => {
 
 const putLinkMessage = async () => {
 	const rkey = nextTid();
+
 	await database.db.insert(database.tables.messages).values({
 		space: SPACE,
 		author: AUTHOR,
@@ -87,6 +92,7 @@ const putLinkMessage = async () => {
 		fromLegacyRepo: false,
 		indexedAt: NOW,
 	});
+
 	return rkey;
 };
 
@@ -101,12 +107,16 @@ describe("republishWhenPreviewsSettle", () => {
 		release();
 
 		await vi.waitFor(() => expect(published).toHaveLength(1));
+
 		const entry = published[0] as { space: string; message: MessageView };
+
 		expect(entry.space).toBe(SPACE);
+
 		expect(entry.message).toMatchObject({
 			rkey,
 			embeds: [expect.objectContaining({ title: "An article" })],
 		});
+
 		expect(entry.message.updatedAt).toBeUndefined();
 	});
 
@@ -120,6 +130,7 @@ describe("republishWhenPreviewsSettle", () => {
 			{ space: SPACE, readingSpace: SPACE, author: AUTHOR, rkey },
 			[URI],
 		);
+
 		release();
 		await new Promise((resolve) => setTimeout(resolve, 20));
 

@@ -17,10 +17,13 @@ afterEach(async () => {
 const newMockAgent = (): MockAgent => {
 	agent = new UndiciMockAgent();
 	agent.disableNetConnect();
+
 	return agent;
 };
 
-const resolveHost: HostResolver = async () => [{ address: "93.184.216.34", family: 4 }];
+const resolveHost: HostResolver = async () => {
+	return [{ address: "93.184.216.34", family: 4 }];
+};
 
 const VIDEO = "dQw4w9WgXcQ";
 const WATCH = `https://www.youtube.com/watch?v=${VIDEO}`;
@@ -33,10 +36,12 @@ const oEmbedBody = {
 	thumbnail_height: 360,
 };
 
-const isOEmbedPath = (path: string) => path.startsWith("/oembed?");
+const isOEmbedPath = (path: string) => {
+	return path.startsWith("/oembed?");
+};
 
-const serveOEmbed = (mockAgent: MockAgent, statusCode: number, body: unknown) =>
-	mockAgent
+const serveOEmbed = (mockAgent: MockAgent, statusCode: number, body: unknown) => {
+	return mockAgent
 		.get("https://www.youtube.com")
 		.intercept({
 			path: isOEmbedPath,
@@ -46,8 +51,10 @@ const serveOEmbed = (mockAgent: MockAgent, statusCode: number, body: unknown) =>
 		.reply(statusCode, typeof body === "string" ? body : JSON.stringify(body), {
 			headers: { "content-type": "application/json" },
 		});
+};
 
-const watchPage = (title: string) => `
+const watchPage = (title: string) => {
+	return `
 	<html><head>
 		<meta property="og:title" content="${title}" />
 		<meta property="og:site_name" content="YouTube" />
@@ -56,9 +63,10 @@ const watchPage = (title: string) => `
 		<meta property="og:image:height" content="720" />
 	</head></html>
 `;
+};
 
-const serveWatchPage = (mockAgent: MockAgent, html: string) =>
-	mockAgent
+const serveWatchPage = (mockAgent: MockAgent, html: string) => {
+	return mockAgent
 		.get("https://www.youtube.com")
 		.intercept({
 			path: (path) => path.startsWith("/watch?") && path.includes("hl=en"),
@@ -70,6 +78,7 @@ const serveWatchPage = (mockAgent: MockAgent, html: string) =>
 			},
 		})
 		.reply(200, html, { headers: { "content-type": "text/html" } });
+};
 
 describe("parseYouTubeUrl", () => {
 	it.each([
@@ -113,7 +122,9 @@ describe("parseYouTubeUrl", () => {
 describe("fetchLinkPreview for YouTube", () => {
 	it("maps oEmbed onto the embed with the maxres thumbnail", async () => {
 		const mockAgent = newMockAgent();
+
 		serveOEmbed(mockAgent, 200, oEmbedBody);
+
 		const measureImage = vi.fn(async () => ({ width: 1280, height: 720 }));
 		const raw = `https://youtu.be/${VIDEO}?t=42`;
 
@@ -135,11 +146,13 @@ describe("fetchLinkPreview for YouTube", () => {
 				height: 720,
 			},
 		});
+
 		expect(measureImage).toHaveBeenCalledWith(`https://i.ytimg.com/vi/${VIDEO}/maxresdefault.jpg`);
 	});
 
 	it("falls back to the 16:9 mqdefault thumbnail when maxres is missing", async () => {
 		const mockAgent = newMockAgent();
+
 		serveOEmbed(mockAgent, 200, oEmbedBody);
 
 		const embed = await fetchLinkPreview(WATCH, {
@@ -158,6 +171,7 @@ describe("fetchLinkPreview for YouTube", () => {
 
 	it("uses mqdefault without measuring when no measurer is given", async () => {
 		const mockAgent = newMockAgent();
+
 		serveOEmbed(mockAgent, 200, oEmbedBody);
 
 		const embed = await fetchLinkPreview(WATCH, {
@@ -175,7 +189,9 @@ describe("fetchLinkPreview for YouTube", () => {
 
 	it("keeps a vertical thumbnail for Shorts", async () => {
 		const mockAgent = newMockAgent();
+
 		serveOEmbed(mockAgent, 200, oEmbedBody);
+
 		const measureImage = vi.fn(async (url: string) =>
 			url.endsWith("oardefault.jpg") ? { width: 1080, height: 1920 } : { width: 1280, height: 720 },
 		);
@@ -196,6 +212,7 @@ describe("fetchLinkPreview for YouTube", () => {
 
 	it("falls back to the watch page with the consent cookie when oEmbed refuses", async () => {
 		const mockAgent = newMockAgent();
+
 		serveOEmbed(mockAgent, 401, "Unauthorized");
 		serveWatchPage(mockAgent, watchPage("Age Restricted Video"));
 
@@ -213,6 +230,7 @@ describe("fetchLinkPreview for YouTube", () => {
 
 	it("falls back when oEmbed returns something other than oEmbed JSON", async () => {
 		const mockAgent = newMockAgent();
+
 		serveOEmbed(mockAgent, 200, "<html>nope</html>");
 		serveWatchPage(mockAgent, watchPage("Some Video"));
 
@@ -229,6 +247,7 @@ describe("fetchLinkPreview for YouTube", () => {
 		"rejects a consent page titled '%s'",
 		async (title) => {
 			const mockAgent = newMockAgent();
+
 			serveOEmbed(mockAgent, 404, "Not Found");
 			serveWatchPage(mockAgent, watchPage(title));
 
@@ -246,6 +265,7 @@ describe("fetchLinkPreview for YouTube", () => {
 describe("fetchLinkPreview locale headers", () => {
 	it("asks generic pages for English html", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("http://93.184.216.34")
 			.intercept({

@@ -10,15 +10,19 @@ export type CategoryFields = CategoryScope & {
 	channelOrder: string[];
 };
 
-export const categoryFields = (row: CategoryRow): CategoryFields => ({
-	...toCategoryScope(row),
-	name: row.name,
-	channelOrder: row.channelOrder,
-});
+export const categoryFields = (row: CategoryRow): CategoryFields => {
+	return {
+		...toCategoryScope(row),
+		name: row.name,
+		channelOrder: row.channelOrder,
+	};
+};
 
-export const categoryRecord = (fields: CategoryFields) => ({
-	$type: COLLECTIONS.category,
-	name: fields.name,
-	channelOrder: fields.channelOrder,
-	...overridesRecordFields(fields.overrides ?? null, fields),
-});
+export const categoryRecord = (fields: CategoryFields) => {
+	return {
+		$type: COLLECTIONS.category,
+		name: fields.name,
+		channelOrder: fields.channelOrder,
+		...overridesRecordFields(fields.overrides ?? null, fields),
+	};
+};

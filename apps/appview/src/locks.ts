@@ -50,6 +50,7 @@ export const waitForMigrations = async (
 ): Promise<void> => {
 	const known = knownMigrations(database.dialect);
 	const applied = options.applied ?? (() => appliedMigrations(database));
+
 	const sleep =
 		options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 

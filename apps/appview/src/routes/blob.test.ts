@@ -46,23 +46,28 @@ let logged: { level: string; detail: Record<string, unknown>; event: string }[];
 
 const fakeResponse = () => {
 	const captured: Captured = { status: 200, headers: {}, body: undefined };
+
 	const res = {
 		setHeader: (name: string, value: string) => {
 			captured.headers[name.toLowerCase()] = String(value);
 		},
 		status: (code: number) => {
 			captured.status = code;
+
 			return res;
 		},
 		json: (value: unknown) => {
 			captured.body = value;
+
 			return res;
 		},
 		end: (value?: unknown) => {
 			captured.body = value ?? captured.body;
+
 			return res;
 		},
 	};
+
 	return { res, captured };
 };
 
@@ -74,6 +79,7 @@ const streamingResponse = () => {
 		chunks: [],
 		destroyed: false,
 	};
+
 	const res = new Writable({
 		write(chunk: Buffer, _encoding, callback) {
 			captured.chunks.push(chunk);
@@ -84,17 +90,23 @@ const streamingResponse = () => {
 			callback(error);
 		},
 	}) as Writable & Record<string, unknown>;
+
 	res.setHeader = (name: string, value: string) => {
 		captured.headers[name.toLowerCase()] = String(value);
 	};
+
 	res.status = (code: number) => {
 		captured.status = code;
+
 		return res;
 	};
+
 	res.json = (value: unknown) => {
 		captured.body = value;
+
 		return res;
 	};
+
 	return { res, captured };
 };
 
@@ -104,6 +116,7 @@ const signedFor = (viewer: string, space: string = SPACE) => {
 		{ did: AUTHOR, cid: CID, space, viewer },
 		Math.floor(Date.now() / 1000),
 	);
+
 	return { viewer, exp: String(expiresAt), sig: signature };
 };
 
@@ -113,6 +126,7 @@ const putMovedMessage = async (
 	placement: "attachments" | "forward" = "attachments",
 ) => {
 	const rkey = nextTid();
+
 	await database.db.insert(database.tables.threads).values({
 		space: THREAD,
 		community: COMMUNITY,
@@ -126,6 +140,7 @@ const putMovedMessage = async (
 		lastActivityAt: NOW,
 		indexedAt: NOW,
 	});
+
 	await database.db.insert(database.tables.messages).values({
 		space: SPACE,
 		author: AUTHOR,
@@ -145,6 +160,7 @@ const putMovedMessage = async (
 					},
 				}),
 	});
+
 	await database.db.insert(database.tables.labels).values({
 		space: SPACE,
 		src: COMMUNITY,
@@ -165,7 +181,9 @@ const get = async (
 	headers: Record<string, string> = {},
 ): Promise<Captured> => {
 	const { res, captured } = fakeResponse();
+
 	await handler({ query, headers, url: "/xrpc/social.colibri.beta.blob.get" }, res);
+
 	return captured;
 };
 
@@ -176,6 +194,7 @@ beforeEach(async () => {
 	missingIn = new Set();
 	nextResult = null;
 	logged = [];
+
 	const spaces = communitySpaces(COMMUNITY);
 
 	await database.db.insert(database.tables.communities).values({
@@ -195,6 +214,7 @@ beforeEach(async () => {
 		moderationSpace: spaces.moderation,
 		indexedAt: NOW,
 	});
+
 	await database.db.insert(database.tables.channels).values({
 		space: SPACE,
 		community: COMMUNITY,
@@ -202,6 +222,7 @@ beforeEach(async () => {
 		skey: SKEY,
 		name: "general",
 	});
+
 	await database.db.insert(database.tables.members).values({
 		community: COMMUNITY,
 		did: MEMBER,
@@ -225,15 +246,20 @@ beforeEach(async () => {
 			verify: async (token: string) => {
 				if (token === "member-token") return { did: MEMBER, lxm: null };
 				if (token === "outsider-token") return { did: OUTSIDER, lxm: null };
+
 				throw new Error("bad token");
 			},
 		},
 		blobs: {
 			fetch: async ({ space }: { space?: string }) => {
 				fetchedFrom.push(space);
+
 				if (space && missingIn.has(space)) throw new BlobNotFoundError();
+
 				served += 1;
+
 				if (nextResult) return nextResult();
+
 				return {
 					status: "ok" as const,
 					bytes: new Uint8Array([1, 2, 3]),
@@ -249,6 +275,7 @@ beforeEach(async () => {
 			handler = registered;
 		},
 	};
+
 	mountBlobRoutes(ctx, app as never);
 });
 
@@ -259,6 +286,7 @@ afterEach(async () => {
 describe("blob.get authorization", () => {
 	it("serves a public blob with no space and no credentials", async () => {
 		const result = await get({ did: AUTHOR, cid: CID });
+
 		expect(result.status).toBe(200);
 		expect(served).toBe(1);
 		expect(result.headers["cache-control"]).toContain("public");
@@ -266,12 +294,14 @@ describe("blob.get authorization", () => {
 
 	it("refuses a permissioned blob with no credentials at all", async () => {
 		const result = await get({ did: AUTHOR, cid: CID, space: SPACE });
+
 		expect(result.status).toBe(401);
 		expect(served).toBe(0);
 	});
 
 	it("serves a permissioned blob to a member via a signed link", async () => {
 		const result = await get({ did: AUTHOR, cid: CID, space: SPACE, ...signedFor(MEMBER) });
+
 		expect(result.status).toBe(200);
 		expect(served).toBe(1);
 		expect(result.headers["cache-control"]).toContain("private");
@@ -280,12 +310,14 @@ describe("blob.get authorization", () => {
 
 	it("lets any web origin read a signed link", async () => {
 		const result = await get({ did: AUTHOR, cid: CID, space: SPACE, ...signedFor(MEMBER) });
+
 		expect(result.headers["access-control-allow-origin"]).toBe("*");
 		expect(result.headers["access-control-expose-headers"]).toContain("content-range");
 	});
 
 	it("refuses a signed link whose viewer is not a member", async () => {
 		const result = await get({ did: AUTHOR, cid: CID, space: SPACE, ...signedFor(OUTSIDER) });
+
 		expect(result.status).toBe(403);
 		expect(served).toBe(0);
 	});
@@ -293,24 +325,28 @@ describe("blob.get authorization", () => {
 	it("serves a community profile image through an anonymous signed link", async () => {
 		const profile = communitySpaces(COMMUNITY).profile;
 		const result = await get({ did: AUTHOR, cid: CID, space: profile, ...signedFor("", profile) });
+
 		expect(result.status).toBe(200);
 		expect(served).toBe(1);
 	});
 
 	it("serves a community profile image to a non-member through a signed link", async () => {
 		const profile = communitySpaces(COMMUNITY).profile;
+
 		const result = await get({
 			did: AUTHOR,
 			cid: CID,
 			space: profile,
 			...signedFor(OUTSIDER, profile),
 		});
+
 		expect(result.status).toBe(200);
 		expect(served).toBe(1);
 	});
 
 	it("refuses an anonymous signed link for a channel", async () => {
 		const result = await get({ did: AUTHOR, cid: CID, space: SPACE, ...signedFor("") });
+
 		expect(result.status).toBe(403);
 		expect(served).toBe(0);
 	});
@@ -318,18 +354,21 @@ describe("blob.get authorization", () => {
 	it("refuses a link whose viewer was swapped after signing", async () => {
 		const signed = signedFor(OUTSIDER);
 		const result = await get({ did: AUTHOR, cid: CID, space: SPACE, ...signed, viewer: MEMBER });
+
 		expect(result.status).toBe(401);
 		expect(served).toBe(0);
 	});
 
 	it("refuses a link whose cid was swapped after signing", async () => {
 		const signed = signedFor(MEMBER);
+
 		const result = await get({
 			did: AUTHOR,
 			cid: "bafkreiotherxxxxxxxxxxxxxxxxxxxxxxxxx",
 			space: SPACE,
 			...signed,
 		});
+
 		expect(result.status).toBe(401);
 		expect(served).toBe(0);
 	});
@@ -339,6 +378,7 @@ describe("blob.get authorization", () => {
 			{ did: AUTHOR, cid: CID, space: SPACE },
 			{ authorization: "Bearer member-token" },
 		);
+
 		expect(result.status).toBe(200);
 		expect(served).toBe(1);
 	});
@@ -348,6 +388,7 @@ describe("blob.get authorization", () => {
 			{ did: AUTHOR, cid: CID, space: SPACE },
 			{ authorization: "Bearer outsider-token" },
 		);
+
 		expect(result.status).toBe(403);
 		expect(served).toBe(0);
 	});
@@ -401,6 +442,7 @@ describe("blob.get authorization", () => {
 			{ did: AUTHOR, cid: CID, space: SPACE },
 			{ authorization: "Bearer nonsense" },
 		);
+
 		expect(result.status).toBe(401);
 		expect(served).toBe(0);
 	});
@@ -408,6 +450,7 @@ describe("blob.get authorization", () => {
 	it("logs a missing blob with its code", async () => {
 		missingIn.add(SPACE);
 		await get({ did: AUTHOR, cid: CID, space: SPACE, ...signedFor(MEMBER) });
+
 		expect(logged).toContainEqual(
 			expect.objectContaining({
 				level: "info",
@@ -428,13 +471,16 @@ describe("blob.get streaming", () => {
 			status: "stream",
 			stream: (async function* () {
 				for (const chunk of chunks) yield chunk;
+
 				if (failure) throw failure;
 			})(),
 			mimeType,
 			totalSize: 6,
 			length: 6,
 		});
+
 		const { res, captured } = streamingResponse();
+
 		await handler(
 			{
 				query: { did: AUTHOR, cid: CID, space: SPACE, ...signedFor(MEMBER), ...query },
@@ -443,11 +489,13 @@ describe("blob.get streaming", () => {
 			},
 			res,
 		);
+
 		return captured;
 	};
 
 	it("streams a full blob with its declared length", async () => {
 		const captured = await streamed([new Uint8Array([1, 2, 3]), new Uint8Array([4, 5, 6])]);
+
 		expect(captured.status).toBe(200);
 		expect(captured.headers["content-length"]).toBe("6");
 		expect(Buffer.concat(captured.chunks)).toEqual(Buffer.from([1, 2, 3, 4, 5, 6]));
@@ -459,8 +507,10 @@ describe("blob.get streaming", () => {
 			[new Uint8Array([1, 2, 3])],
 			new BlobRejectedError("cidMismatch"),
 		);
+
 		expect(captured.destroyed).toBe(true);
 		expect(Buffer.concat(captured.chunks).byteLength).toBeLessThan(6);
+
 		expect(logged).toContainEqual(
 			expect.objectContaining({
 				level: "warn",
@@ -477,6 +527,7 @@ describe("blob.get streaming", () => {
 			"application/octet-stream",
 			{ filename: "notes.zip" },
 		);
+
 		expect(captured.headers).toMatchObject({
 			"content-type": "application/octet-stream",
 			"content-disposition": 'attachment; filename="notes.zip"',
@@ -487,17 +538,22 @@ describe("blob.get streaming", () => {
 });
 
 describe("blob.get downloads", () => {
-	const buffered = (mimeType: string) => () => ({
-		status: "ok" as const,
-		bytes: new Uint8Array([1, 2, 3]),
-		mimeType,
-		totalSize: 3,
-	});
+	const buffered = (mimeType: string) => {
+		return () => ({
+			status: "ok" as const,
+			bytes: new Uint8Array([1, 2, 3]),
+			mimeType,
+			totalSize: 3,
+		});
+	};
 
 	it("serves a non-media blob as a sandboxed download", async () => {
 		nextResult = buffered("application/octet-stream");
+
 		const result = await get({ did: AUTHOR, cid: CID, space: SPACE, ...signedFor(MEMBER) });
+
 		expect(result.status).toBe(200);
+
 		expect(result.headers).toMatchObject({
 			"content-type": "application/octet-stream",
 			"content-disposition": "attachment",
@@ -508,6 +564,7 @@ describe("blob.get downloads", () => {
 
 	it("keeps the filename on a download", async () => {
 		nextResult = buffered("application/octet-stream");
+
 		const result = await get({
 			did: AUTHOR,
 			cid: CID,
@@ -515,12 +572,15 @@ describe("blob.get downloads", () => {
 			...signedFor(MEMBER),
 			filename: "photo.heic",
 		});
+
 		expect(result.headers["content-disposition"]).toBe('attachment; filename="photo.heic"');
 	});
 
 	it("keeps the sniffed type of a media blob", async () => {
 		nextResult = buffered("image/png");
+
 		const result = await get({ did: AUTHOR, cid: CID, space: SPACE, ...signedFor(MEMBER) });
+
 		expect(result.headers["content-type"]).toBe("image/png");
 		expect(result.headers["content-disposition"]).toBeUndefined();
 		expect(result.headers["content-security-policy"]).toBeUndefined();

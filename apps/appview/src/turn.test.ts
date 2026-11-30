@@ -23,6 +23,7 @@ describe("cloudflareTurn", () => {
 				},
 			],
 		});
+
 		const turn = cloudflareTurn({ keyId: "key", apiToken: "token", log, fetch });
 
 		await expect(turn.iceServers()).resolves.toEqual([
@@ -42,6 +43,7 @@ describe("cloudflareTurn", () => {
 		expect(url).toBe(
 			"https://rtc.live.cloudflare.com/v1/turn/keys/key/credentials/generate-ice-servers",
 		);
+
 		expect(init.headers).toMatchObject({ authorization: "Bearer token" });
 		expect(JSON.parse(String(init.body))).toEqual({ ttl: TURN_CREDENTIAL_TTL_SECONDS });
 	});

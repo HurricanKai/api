@@ -40,6 +40,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	for (const client of clients.splice(0)) client.stop();
+
 	await server.close();
 	await database.destroy();
 	rmSync(directory, { recursive: true, force: true });
@@ -55,6 +56,7 @@ const join2 = async () => {
 
 const link = (secret: string, options: Partial<ControlClientDeps> = {}) => {
 	const frames: MainFrame[] = [];
+
 	const client = new ControlClient({
 		nodeId: "eu-2",
 		secret,
@@ -76,9 +78,11 @@ describe("joining", () => {
 
 		expect(credentials).toMatchObject({ id: "eu-2" });
 		expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(credentials);
+
 		expect(await joinCluster({ file, mainUrl, token: "spent", address: ADDRESS })).toEqual(
 			credentials,
 		);
+
 		expect(await registry.redeem(token, ADDRESS)).toBeNull();
 	});
 
@@ -98,6 +102,7 @@ describe("joining", () => {
 		await expect(
 			joinCluster({ file: join(directory, "s"), mainUrl, token: "made-up", address: ADDRESS }),
 		).rejects.toThrow(/401/);
+
 		await join2();
 
 		expect(onJoined.mock.calls).toEqual([["eu-2"]]);
@@ -162,10 +167,12 @@ describe("control link", () => {
 
 		expect(server.dropLinks()).toEqual(["eu-2"]);
 		expect(server.linked).toEqual([]);
+
 		expect(server.linkHistory("eu-2")).toEqual({
 			linkedAt,
 			unlinkedAt: expect.any(Number),
 		});
+
 		expect(log.info).toHaveBeenCalledWith({ nodes: ["eu-2"] }, "cluster.linksDropped");
 
 		await vi.waitFor(() =>
@@ -174,6 +181,7 @@ describe("control link", () => {
 				"cluster.linkClosed",
 			),
 		);
+
 		await vi.waitFor(
 			() =>
 				expect(log.warn).toHaveBeenCalledWith(
@@ -205,6 +213,7 @@ describe("control link", () => {
 			},
 			{ timeout: 5_000 },
 		);
+
 		expect(log.info).toHaveBeenCalledWith(
 			{ main: mainUrl, reason: "closed", delayMs: 1_000 },
 			"cluster.linkRetry",
@@ -224,11 +233,13 @@ describe("control link", () => {
 			}
 
 			expect(mainUrlOf.mock.calls.length).toBeGreaterThanOrEqual(5);
+
 			expect(log.info.mock.calls.filter(([, message]) => message === "cluster.linkRetry")).toEqual([
 				[{ main: null, reason: "noMain", delayMs: 1_000 }, "cluster.linkRetry"],
 			]);
 		} finally {
 			for (const client of clients.splice(0)) client.stop();
+
 			vi.useRealTimers();
 		}
 	});
@@ -254,12 +265,14 @@ describe("control link", () => {
 				},
 				{ timeout: 5_000 },
 			);
+
 			expect(log.warn).toHaveBeenCalledWith(
 				{ connected: mainUrl, main: nextUrl },
 				"cluster.linkStale",
 			);
 		} finally {
 			for (const client of clients.splice(0)) client.stop();
+
 			await next.close();
 		}
 	});
@@ -268,6 +281,7 @@ describe("control link", () => {
 describe("write forwarding on the main node", () => {
 	const startWithApp = async (primaryDownSince: () => number | null = () => null) => {
 		const reached: Record<string, unknown>[] = [];
+
 		const forwarding = new ControlServer({
 			registry,
 			log,
@@ -280,6 +294,7 @@ describe("write forwarding on the main node", () => {
 				response.end("{}");
 			},
 		});
+
 		const port = await forwarding.listen(0, "127.0.0.1");
 
 		return { forwarding, reached, url: `http://127.0.0.1:${port}` };
@@ -349,12 +364,15 @@ describe("write forwarding on the main node", () => {
 			};
 
 			expect((await write({})).status).toBe(401);
+
 			expect(
 				(await write({ "x-colibri-node": "eu-2", "x-colibri-node-secret": "wrong" })).status,
 			).toBe(401);
+
 			expect(
 				(await write({ "x-colibri-node": "eu-2", "x-colibri-node-secret": secret })).status,
 			).toBe(200);
+
 			expect(reached).toHaveLength(1);
 			expect(reached[0]).toMatchObject({ "x-colibri-node": "eu-2" });
 			expect(reached[0]).not.toHaveProperty("x-colibri-node-secret");

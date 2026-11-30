@@ -113,6 +113,7 @@ describe("runFailback", () => {
 		expect((await runFailback(deps(primary), "us-9")).message).toMatch(
 			/FAIL us-9 is a registered node/,
 		);
+
 		expect((await runFailback({ ...deps({}), localUrl: null }, undefined)).ok).toBe(false);
 	});
 
@@ -128,6 +129,7 @@ describe("runFailback", () => {
 			row("fsn-1", ["failover"]),
 			row("eu-2", ["api"], { databaseHosts: ["fsn-1"] }),
 		];
+
 		const result = await runFailback(deps(primary, { nodes }), "hel-1");
 
 		expect(result.message).toMatch(/WARN hel-1 is active, heartbeating and on version 1/);

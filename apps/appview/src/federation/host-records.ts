@@ -13,6 +13,7 @@ const failureCode = (error: unknown): string => {
 export const backfillHostRecords = async (ctx: AppContext): Promise<void> => {
 	const { communities } = ctx.database.tables;
 	const appview = ctx.config.APPVIEW_DID;
+
 	const rows = await ctx.database.db
 		.select({ did: communities.did })
 		.from(communities)

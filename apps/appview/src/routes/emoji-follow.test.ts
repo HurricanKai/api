@@ -35,8 +35,8 @@ let ctx: AppContext;
 let writer: CommunityWriter;
 let userFrames: Array<{ did: string; frame: Record<string, unknown> }>;
 
-const fakeWriter = (): CommunityWriter =>
-	({
+const fakeWriter = (): CommunityWriter => {
+	return {
 		spaces: (community: string) => communitySpaces(community),
 		uploadBlob: async (_community: string, bytes: Uint8Array, mimeType: string) => ({
 			$type: "blob" as const,
@@ -49,22 +49,28 @@ const fakeWriter = (): CommunityWriter =>
 			write: { collection: string; rkey: string; record: Record<string, unknown> },
 		) => ({ uri: `at://${community}/${write.collection}/${write.rkey}`, cid: "cid" }),
 		removePublic: async () => {},
-	}) as unknown as CommunityWriter;
+	} as unknown as CommunityWriter;
+};
 
-const upload = (name: string) =>
-	handleUploadEmoji(ctx, writer, OWNER, { community: COMMUNITY, name }, PNG);
+const upload = (name: string) => {
+	return handleUploadEmoji(ctx, writer, OWNER, { community: COMMUNITY, name }, PNG);
+};
 
-const library = async (did = FOLLOWER) => (await handleGetLibrary(ctx, did)).library;
+const library = async (did = FOLLOWER) => {
+	return (await handleGetLibrary(ctx, did)).library;
+};
 
-const framesFor = (did: string) =>
-	userFrames
+const framesFor = (did: string) => {
+	return userFrames
 		.filter((entry) => entry.did === did)
 		.map((entry) => entry.frame as { $type: string; library: Awaited<ReturnType<typeof library>> });
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
 	userFrames = [];
 	writer = fakeWriter();
+
 	ctx = {
 		announce: {
 			...silentAnnouncer,
@@ -82,6 +88,7 @@ beforeEach(async () => {
 	} as unknown as AppContext;
 
 	const spaces = communitySpaces(COMMUNITY);
+
 	await database.db.insert(database.tables.communities).values({
 		did: COMMUNITY,
 		name: "Birds",
@@ -94,6 +101,7 @@ beforeEach(async () => {
 		moderationSpace: spaces.moderation,
 		indexedAt: NOW,
 	});
+
 	await database.db.insert(database.tables.roles).values({
 		community: COMMUNITY,
 		rkey: "owner",
@@ -106,9 +114,11 @@ beforeEach(async () => {
 		protected: true,
 		channelOverrides: [],
 	});
+
 	await database.db
 		.insert(database.tables.members)
 		.values({ community: COMMUNITY, did: OWNER, roles: ["owner"], joinedAt: NOW, nickname: null });
+
 	await database.db.insert(database.tables.emojiBackfills).values([
 		{ owner: COMMUNITY, completedAt: NOW },
 		{ owner: FOLLOWER, completedAt: NOW },
@@ -123,6 +133,7 @@ describe("following a pack", () => {
 	it("resolves the pack with its emoji in pack order and its owner", async () => {
 		const wave = (await upload("wave")).emoji;
 		const owl = (await upload("owl")).emoji;
+
 		const { pack } = await handleCreatePack(ctx, writer, OWNER, {
 			community: COMMUNITY,
 			name: "Birds",
@@ -143,7 +154,9 @@ describe("following a pack", () => {
 			owner: { did: COMMUNITY, kind: "community", displayName: "Birds" },
 			pack: { uri: pack.uri, name: "Birds" },
 		});
+
 		expect(follow?.emojis.map((emoji) => emoji.name)).toEqual(["owl", "wave"]);
+
 		expect(framesFor(FOLLOWER).map((frame) => frame.$type)).toEqual([
 			"social.colibri.beta.sync.defs#emojiLibraryEvent",
 		]);
@@ -152,11 +165,13 @@ describe("following a pack", () => {
 	it("reflects members the owner adds and removes, and only tells followers", async () => {
 		const wave = (await upload("wave")).emoji;
 		const owl = (await upload("owl")).emoji;
+
 		const { pack } = await handleCreatePack(ctx, writer, OWNER, {
 			community: COMMUNITY,
 			name: "Birds",
 			emojis: [wave.uri],
 		});
+
 		await handlePutFollow(ctx, FOLLOWER, { rkey: "3kfollow1", subject: pack.uri });
 		userFrames = [];
 
@@ -165,7 +180,9 @@ describe("following a pack", () => {
 			pack: pack.uri,
 			emojis: [wave.uri, owl.uri],
 		});
+
 		const added = framesFor(FOLLOWER).at(-1)?.library.follows[0];
+
 		expect(added?.emojis.map((emoji) => emoji.name)).toEqual(["wave", "owl"]);
 
 		await handleUpdatePack(ctx, writer, OWNER, {
@@ -173,7 +190,9 @@ describe("following a pack", () => {
 			pack: pack.uri,
 			emojis: [owl.uri],
 		});
+
 		const removed = framesFor(FOLLOWER).at(-1)?.library.follows[0];
+
 		expect(removed?.emojis.map((emoji) => emoji.name)).toEqual(["owl"]);
 		expect(framesFor(BYSTANDER)).toEqual([]);
 		expect(userFrames.every((entry) => entry.did === FOLLOWER)).toBe(true);
@@ -181,16 +200,19 @@ describe("following a pack", () => {
 
 	it("marks a deleted pack as missing and keeps the follow", async () => {
 		const wave = (await upload("wave")).emoji;
+
 		const { pack } = await handleCreatePack(ctx, writer, OWNER, {
 			community: COMMUNITY,
 			name: "Birds",
 			emojis: [wave.uri],
 		});
+
 		await handlePutFollow(ctx, FOLLOWER, { rkey: "3kfollow1", subject: pack.uri });
 
 		await handleDeletePack(ctx, writer, OWNER, { community: COMMUNITY, pack: pack.uri });
 
 		const [follow] = (await library()).follows;
+
 		expect(follow).toMatchObject({ subject: pack.uri, state: "missing", emojis: [] });
 		expect(follow?.pack).toBeUndefined();
 	});
@@ -199,10 +221,12 @@ describe("following a pack", () => {
 describe("following a single emoji", () => {
 	it("resolves the emoji and unfollows when the subject is absent", async () => {
 		const wave = (await upload("wave")).emoji;
+
 		const { follow } = await handlePutFollow(ctx, FOLLOWER, {
 			rkey: "3kfollow1",
 			subject: wave.uri,
 		});
+
 		expect(follow).toMatchObject({ kind: "emoji", state: "available" });
 		expect(follow?.emojis.map((emoji) => emoji.uri)).toEqual([wave.uri]);
 
@@ -213,10 +237,12 @@ describe("following a single emoji", () => {
 
 	it("moves an existing follow of the same subject to the new record key", async () => {
 		const wave = (await upload("wave")).emoji;
+
 		await handlePutFollow(ctx, FOLLOWER, { rkey: "3kfollow1", subject: wave.uri });
 		await handlePutFollow(ctx, FOLLOWER, { rkey: "3kfollow2", subject: wave.uri });
 
 		const follows = (await library()).follows;
+
 		expect(follows.map((entry) => entry.uri)).toEqual([
 			`at://${FOLLOWER}/social.colibri.beta.emoji.follow/3kfollow2`,
 		]);
@@ -240,6 +266,7 @@ describe("subject validation", () => {
 				subject: `at://${COMMUNITY}/app.bsky.feed.post/3kpost`,
 			}),
 		).rejects.toMatchObject({ customErrorName: "UnsupportedProvider" });
+
 		await expect(
 			handlePutFollow(ctx, FOLLOWER, {
 				rkey: "3kfollow1",
@@ -255,12 +282,14 @@ describe("subject validation", () => {
 				subject: `at://${COMMUNITY}/${BLUEMOJI.item}/nope`,
 			}),
 		).rejects.toMatchObject({ customErrorName: "EmojiNotFound" });
+
 		await expect(
 			handlePutFollow(ctx, FOLLOWER, {
 				rkey: "3kfollow1",
 				subject: `at://${COMMUNITY}/${BLUEMOJI.pack}/nope`,
 			}),
 		).rejects.toMatchObject({ customErrorName: "PackNotFound" });
+
 		expect((await library()).follows).toEqual([]);
 	});
 
@@ -285,7 +314,9 @@ describe("the library", () => {
 		});
 
 		const result = await library();
+
 		expect(result.own).toEqual({ owner: FOLLOWER, emojis: [], packs: [] });
+
 		expect(result.follows).toEqual([
 			expect.objectContaining({
 				subject: `at://${GONE}/${BLUEMOJI.pack}/3kpack`,
@@ -300,11 +331,13 @@ describe("the library", () => {
 	it("orders follows oldest first", async () => {
 		const wave = (await upload("wave")).emoji;
 		const owl = (await upload("owl")).emoji;
+
 		await handlePutFollow(ctx, FOLLOWER, {
 			rkey: "3kfollow2",
 			subject: owl.uri,
 			createdAt: "2026-10-18T02:00:00.000Z",
 		});
+
 		await handlePutFollow(ctx, FOLLOWER, {
 			rkey: "3kfollow1",
 			subject: wave.uri,

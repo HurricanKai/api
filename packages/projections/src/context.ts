@@ -41,12 +41,15 @@ const COMMUNITY_SPACES: readonly string[] = [
 	SPACE_TYPES.channelThread,
 ];
 
-export const isCommunitySpaceType = (spaceType: string): boolean =>
-	COMMUNITY_SPACES.includes(spaceType);
+export const isCommunitySpaceType = (spaceType: string): boolean => {
+	return COMMUNITY_SPACES.includes(spaceType);
+};
 
 export const spaceContextFor = (uri: string): SpaceContext | null => {
 	const parsed = tryParseSpaceRef(uri);
+
 	if (!parsed) return null;
+
 	return {
 		uri: parsed.uri,
 		authority: parsed.authority,
@@ -56,11 +59,16 @@ export const spaceContextFor = (uri: string): SpaceContext | null => {
 	};
 };
 
-export const isChannelSpace = (space: SpaceContext): boolean =>
-	space.spaceType === SPACE_TYPES.channelText || space.spaceType === SPACE_TYPES.channelVoice;
+export const isChannelSpace = (space: SpaceContext): boolean => {
+	return (
+		space.spaceType === SPACE_TYPES.channelText || space.spaceType === SPACE_TYPES.channelVoice
+	);
+};
 
-export const isThreadSpace = (space: SpaceContext): boolean =>
-	space.spaceType === SPACE_TYPES.channelThread;
+export const isThreadSpace = (space: SpaceContext): boolean => {
+	return space.spaceType === SPACE_TYPES.channelThread;
+};
 
-export const isPersonalSpace = (space: SpaceContext): boolean =>
-	space.spaceType === SPACE_TYPES.actorPreferences;
+export const isPersonalSpace = (space: SpaceContext): boolean => {
+	return space.spaceType === SPACE_TYPES.actorPreferences;
+};

@@ -21,40 +21,47 @@ const BACKFILL_PAGES_MAX = 20;
 const ABSENT_TTL_MS = 60_000;
 const BACKFILL_STALE_MS = 60 * 60 * 1000;
 
-export const emojiUri = (owner: string, collection: string, rkey: string) =>
-	`at://${owner}/${collection}/${rkey}`;
+export const emojiUri = (owner: string, collection: string, rkey: string) => {
+	return `at://${owner}/${collection}/${rkey}`;
+};
 
 export const parseEmojiUri = (
 	uri: string,
 ): { owner: string; collection: string; rkey: string } | null => {
 	if (!uri.startsWith("at://")) return null;
+
 	const [owner, collection, rkey] = uri.slice(5).split("/");
+
 	if (!owner || !collection || !rkey) return null;
+
 	return { owner, collection, rkey };
 };
 
 type RecordKey = { owner: string; collection: string; rkey: string };
 
-const itemKey = ({ tables }: AppContext["database"], key: RecordKey) =>
-	and(
+const itemKey = ({ tables }: AppContext["database"], key: RecordKey) => {
+	return and(
 		eq(tables.emojiItems.owner, key.owner),
 		eq(tables.emojiItems.collection, key.collection),
 		eq(tables.emojiItems.rkey, key.rkey),
 	);
+};
 
-const packKey = ({ tables }: AppContext["database"], key: RecordKey) =>
-	and(
+const packKey = ({ tables }: AppContext["database"], key: RecordKey) => {
+	return and(
 		eq(tables.emojiPacks.owner, key.owner),
 		eq(tables.emojiPacks.collection, key.collection),
 		eq(tables.emojiPacks.rkey, key.rkey),
 	);
+};
 
-const membershipKey = ({ tables }: AppContext["database"], key: RecordKey) =>
-	and(
+const membershipKey = ({ tables }: AppContext["database"], key: RecordKey) => {
+	return and(
 		eq(tables.emojiPackItems.owner, key.owner),
 		eq(tables.emojiPackItems.collection, key.collection),
 		eq(tables.emojiPackItems.rkey, key.rkey),
 	);
+};
 
 export const applyEmojiChange = async (
 	ctx: AppContext,
@@ -62,6 +69,7 @@ export const applyEmojiChange = async (
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<boolean> => {
 	const owned = registry.forCollection(change.collection);
+
 	if (!owned) return false;
 
 	const { db, tables } = ctx.database;
@@ -71,10 +79,13 @@ export const applyEmojiChange = async (
 
 	if (kind === "item") {
 		const parsed = change.value ? provider.parseItem(change.value) : null;
+
 		if (!parsed || !change.value) {
 			await db.delete(tables.emojiItems).where(itemKey(ctx.database, change));
+
 			return true;
 		}
+
 		const row = {
 			owner: change.owner,
 			collection: change.collection,
@@ -86,6 +97,7 @@ export const applyEmojiChange = async (
 			value: change.value,
 			indexedAt,
 		};
+
 		await db
 			.insert(tables.emojiItems)
 			.values(row)
@@ -93,15 +105,19 @@ export const applyEmojiChange = async (
 				target: [tables.emojiItems.owner, tables.emojiItems.collection, tables.emojiItems.rkey],
 				set: row,
 			});
+
 		return true;
 	}
 
 	if (kind === "pack") {
 		const parsed = change.value ? provider.parsePack?.(change.value) : null;
+
 		if (!parsed || !change.value) {
 			await db.delete(tables.emojiPacks).where(packKey(ctx.database, change));
+
 			return true;
 		}
+
 		const row = {
 			owner: change.owner,
 			collection: change.collection,
@@ -112,6 +128,7 @@ export const applyEmojiChange = async (
 			value: change.value,
 			indexedAt,
 		};
+
 		await db
 			.insert(tables.emojiPacks)
 			.values(row)
@@ -119,14 +136,18 @@ export const applyEmojiChange = async (
 				target: [tables.emojiPacks.owner, tables.emojiPacks.collection, tables.emojiPacks.rkey],
 				set: row,
 			});
+
 		return true;
 	}
 
 	const parsed = change.value ? provider.parseMembership?.(change.value) : null;
+
 	if (!parsed) {
 		await db.delete(tables.emojiPackItems).where(membershipKey(ctx.database, change));
+
 		return true;
 	}
+
 	const row = {
 		owner: change.owner,
 		collection: change.collection,
@@ -136,6 +157,7 @@ export const applyEmojiChange = async (
 		subject: parsed.subject,
 		createdAt: parsed.createdAt || indexedAt,
 	};
+
 	await db
 		.insert(tables.emojiPackItems)
 		.values(row)
@@ -147,6 +169,7 @@ export const applyEmojiChange = async (
 			],
 			set: row,
 		});
+
 	return true;
 };
 
@@ -156,6 +179,7 @@ export const isEmojiTracked = async (ctx: AppContext, owner: string): Promise<bo
 		.from(ctx.database.tables.emojiBackfills)
 		.where(eq(ctx.database.tables.emojiBackfills.owner, owner))
 		.limit(1);
+
 	return row !== undefined;
 };
 
@@ -169,26 +193,33 @@ export const backfillEmoji = async (
 
 	for (const collection of registry.collections) {
 		let cursor: string | undefined;
+
 		for (let page = 0; page < BACKFILL_PAGES_MAX; page += 1) {
 			const result = await pds.listPublicRecords<Record<string, unknown>>(owner, collection, {
 				limit: BACKFILL_PAGE,
 				...(cursor ? { cursor } : {}),
 			});
+
 			for (const record of result.records) {
 				const parsed = parseEmojiUri(record.uri);
+
 				if (!parsed) continue;
+
 				await applyEmojiChange(
 					ctx,
 					{ owner, collection, rkey: parsed.rkey, cid: record.cid, value: record.value },
 					registry,
 				);
 			}
+
 			cursor = result.cursor;
+
 			if (!cursor || result.records.length === 0) break;
 		}
 	}
 
 	const row = { owner, completedAt: new Date().toISOString() };
+
 	await ctx.database.db
 		.insert(ctx.database.tables.emojiBackfills)
 		.values(row)
@@ -197,7 +228,9 @@ export const backfillEmoji = async (
 
 export const pdsClientFor = async (ctx: AppContext, did: string): Promise<PdsClient> => {
 	const service = (await ctx.identity.resolveDid(did)).pds;
+
 	if (!service) throw new Error(`${did} has no PDS in its DID document`);
+
 	return new PdsClient({ service });
 };
 
@@ -211,7 +244,9 @@ export const isEmojiBackfillStale = async (
 		.from(ctx.database.tables.emojiBackfills)
 		.where(eq(ctx.database.tables.emojiBackfills.owner, owner))
 		.limit(1);
+
 	if (!row) return false;
+
 	return now - new Date(row.completedAt).getTime() > BACKFILL_STALE_MS;
 };
 
@@ -219,7 +254,9 @@ export type EmojiClientFor = (owner: string) => Promise<Pick<PdsClient, "getPubl
 
 const absentUntil = new Map<string, number>();
 
-export const forgetAbsentEmoji = () => absentUntil.clear();
+export const forgetAbsentEmoji = () => {
+	return absentUntil.clear();
+};
 
 export const fetchMissingEmojis = async (
 	ctx: AppContext,
@@ -231,14 +268,19 @@ export const fetchMissingEmojis = async (
 ): Promise<EmojiView[]> => {
 	const wanted = keys.filter((key) => {
 		const until = absentUntil.get(emojiUri(owner, key.collection, key.rkey));
+
 		return until === undefined || until <= now;
 	});
+
 	if (wanted.length === 0) return [];
+
 	const client = await clientFor(owner);
 	const fetched: { collection: string; rkey: string }[] = [];
+
 	for (const key of wanted) {
 		const uri = emojiUri(owner, key.collection, key.rkey);
 		let record: { cid?: string; value: Record<string, unknown> };
+
 		try {
 			record = await client.getPublicRecord<{ cid?: string; value: Record<string, unknown> }>(
 				owner,
@@ -247,17 +289,23 @@ export const fetchMissingEmojis = async (
 			);
 		} catch (error) {
 			if (!(error instanceof XrpcError && error.isNotFound)) throw error;
+
 			absentUntil.set(uri, now + ABSENT_TTL_MS);
+
 			continue;
 		}
+
 		absentUntil.delete(uri);
+
 		await applyEmojiChange(
 			ctx,
 			{ owner, ...key, cid: record.cid ?? null, value: record.value },
 			registry,
 		);
+
 		fetched.push(key);
 	}
+
 	return loadEmojis(ctx, owner, fetched, registry);
 };
 
@@ -267,6 +315,7 @@ export const ensureEmojiTracked = async (
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<void> => {
 	if (await isEmojiTracked(ctx, owner)) return;
+
 	await backfillEmoji(ctx, owner, registry);
 };
 
@@ -280,7 +329,9 @@ type ItemRow = {
 
 const emojiViewOf = (row: ItemRow, registry: EmojiRegistry): EmojiView[] => {
 	const parsed = registry.get(row.provider)?.parseItem(row.value);
+
 	if (!parsed) return [];
+
 	return [
 		{
 			uri: row.uri,
@@ -299,7 +350,9 @@ export const loadEmojis = async (
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<EmojiView[]> => {
 	if (keys.length === 0) return [];
+
 	const { db, tables } = ctx.database;
+
 	const rows = await db
 		.select()
 		.from(tables.emojiItems)
@@ -309,7 +362,9 @@ export const loadEmojis = async (
 				inArray(tables.emojiItems.rkey, [...new Set(keys.map((key) => key.rkey))]),
 			),
 		);
+
 	const wanted = new Set(keys.map((key) => `${key.collection}/${key.rkey}`));
+
 	return rows
 		.filter((row) => wanted.has(`${row.collection}/${row.rkey}`))
 		.flatMap((row) => emojiViewOf(row, registry));
@@ -321,6 +376,7 @@ export const loadCatalog = async (
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<CatalogView> => {
 	const { db, tables } = ctx.database;
+
 	const [itemRows, packRows, membershipRows] = await Promise.all([
 		db.select().from(tables.emojiItems).where(eq(tables.emojiItems.owner, owner)),
 		db.select().from(tables.emojiPacks).where(eq(tables.emojiPacks.owner, owner)),
@@ -332,6 +388,7 @@ export const loadCatalog = async (
 		.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.name.localeCompare(b.name));
 
 	const known = new Set<string>(emojis.map((emoji) => emoji.uri));
+
 	const memberships = [...membershipRows].sort(
 		(a, b) => a.createdAt.localeCompare(b.createdAt) || a.rkey.localeCompare(b.rkey),
 	);
@@ -339,7 +396,9 @@ export const loadCatalog = async (
 	const packs = packRows
 		.flatMap((row): PackView[] => {
 			const parsed = registry.get(row.provider)?.parsePack?.(row.value);
+
 			if (!parsed) return [];
+
 			const members = [
 				...new Set(
 					memberships
@@ -347,6 +406,7 @@ export const loadCatalog = async (
 						.map((entry) => entry.subject),
 				),
 			];
+
 			return [
 				{
 					uri: row.uri,

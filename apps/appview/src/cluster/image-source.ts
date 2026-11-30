@@ -131,6 +131,7 @@ export const resolveImage = async (
 		const url = new URL(params.realm);
 
 		if (params.service) url.searchParams.set("service", params.service);
+
 		url.searchParams.set("scope", params.scope ?? `repository:${ref.repository}:pull`);
 
 		const basic = options.credentials
@@ -194,9 +195,11 @@ export const resolveImage = async (
 
 	const top = await get(`/manifests/${ref.reference}`, [...INDEX_TYPES, ...MANIFEST_TYPES]);
 	const topBody = Buffer.from(await top.arrayBuffer());
+
 	const digest =
 		top.headers.get("docker-content-digest") ??
 		`sha256:${createHash("sha256").update(topBody).digest("hex")}`;
+
 	let manifest = JSON.parse(topBody.toString("utf8")) as Manifest;
 	const mediaType = manifest.mediaType ?? top.headers.get("content-type") ?? "";
 
@@ -217,6 +220,7 @@ export const resolveImage = async (
 	}
 
 	const configDigest = manifest.config?.digest;
+
 	const config = configDigest
 		? ((await (await get(`/blobs/${configDigest}`, ["*/*"])).json()) as {
 				config?: { Labels?: Record<string, string> | null };

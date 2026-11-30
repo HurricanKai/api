@@ -12,17 +12,21 @@ const servers: HttpServer[] = [];
 
 const start = async (status: number) => {
 	const warnings: Array<{ fields: Record<string, unknown>; event: string }> = [];
+
 	const log = {
 		warn: (fields: Record<string, unknown>, event: string) => {
 			warnings.push({ fields, event });
 		},
 	};
+
 	const xrpc = createServer(undefined, {});
 
 	xrpc.routes.use(logRejectedUploads(log as never, "stl-1"));
+
 	xrpc.routes.post(UPLOAD_PATH, (_req: Request, res: Response) => {
 		res.status(status).json({ error: "InvalidRequest", message: "The file is empty." });
 	});
+
 	xrpc.routes.post("/xrpc/a.b.c", (_req: Request, res: Response) => {
 		res.status(400).json({ error: "InvalidRequest", message: "nope" });
 	});
@@ -56,6 +60,7 @@ describe("logRejectedUploads", () => {
 
 		expect(warnings).toHaveLength(1);
 		expect(warnings[0]?.event).toBe("polyfill.uploadRejected");
+
 		expect(warnings[0]?.fields).toMatchObject({
 			status: 400,
 			contentType: "image/jpeg",
@@ -63,6 +68,7 @@ describe("logRejectedUploads", () => {
 			forwardedFrom: "lau-1",
 			node: "stl-1",
 		});
+
 		expect(warnings[0]?.fields.response).toContain("The file is empty.");
 	});
 

@@ -9,7 +9,9 @@ const REQUIRED = {
 	COMMUNITY_HANDLE_DOMAIN: "communities.example.com",
 };
 
-const load = (appviewDid: string) => loadConfig({ ...REQUIRED, APPVIEW_DID: appviewDid });
+const load = (appviewDid: string) => {
+	return loadConfig({ ...REQUIRED, APPVIEW_DID: appviewDid });
+};
 
 describe("APPVIEW_DID", () => {
 	it("accepts a hostname, with or without a port", () => {
@@ -61,12 +63,13 @@ describe("APPVIEW_DID_ALIASES", () => {
 });
 
 describe("DEFAULT_COMMUNITY_DID", () => {
-	const withDefault = (value: string | undefined) =>
-		loadConfig({
+	const withDefault = (value: string | undefined) => {
+		return loadConfig({
 			...REQUIRED,
 			APPVIEW_DID: "did:web:appview.example.com",
 			DEFAULT_COMMUNITY_DID: value,
 		});
+	};
 
 	it("is off when unset or empty", () => {
 		expect(withDefault(undefined).DEFAULT_COMMUNITY_DID).toBeUndefined();
@@ -85,8 +88,9 @@ describe("DEFAULT_COMMUNITY_DID", () => {
 });
 
 describe("APNs", () => {
-	const withApns = (env: Record<string, string>) =>
-		loadConfig({ ...REQUIRED, APPVIEW_DID: "did:web:appview.example.com", ...env });
+	const withApns = (env: Record<string, string>) => {
+		return loadConfig({ ...REQUIRED, APPVIEW_DID: "did:web:appview.example.com", ...env });
+	};
 
 	it("enables apns when key, key ID and team ID are all set", () => {
 		const config = withApns({
@@ -94,7 +98,9 @@ describe("APNs", () => {
 			APNS_KEY_ID: "KEY1234567",
 			APNS_TEAM_ID: "TEAM123456",
 		});
+
 		expect(config.pushProviders).toContain("apns");
+
 		expect(config.notifications.apns).toEqual({
 			key: "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
 			keyId: "KEY1234567",
@@ -105,28 +111,32 @@ describe("APNs", () => {
 
 	it("accepts a base64-encoded key", () => {
 		const pem = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----";
+
 		const config = withApns({
 			APNS_KEY: Buffer.from(pem).toString("base64"),
 			APNS_KEY_ID: "KEY1234567",
 			APNS_TEAM_ID: "TEAM123456",
 		});
+
 		expect(config.notifications.apns?.key).toBe(pem);
 	});
 
 	it("stays off while any part of the key is missing", () => {
 		const config = withApns({ APNS_KEY: "key", APNS_KEY_ID: "KEY1234567" });
+
 		expect(config.pushProviders).not.toContain("apns");
 		expect(config.notifications.apns).toBeUndefined();
 	});
 });
 
 describe("PUSH_ACTION_SECRET", () => {
-	const withSecret = (value: string | undefined) =>
-		loadConfig({
+	const withSecret = (value: string | undefined) => {
+		return loadConfig({
 			...REQUIRED,
 			APPVIEW_DID: "did:web:appview.example.com",
 			PUSH_ACTION_SECRET: value,
 		});
+	};
 
 	it("is optional, and an empty value counts as unset", () => {
 		expect(withSecret(undefined).PUSH_ACTION_SECRET).toBeUndefined();
@@ -135,6 +145,7 @@ describe("PUSH_ACTION_SECRET", () => {
 
 	it("accepts a secret of at least 32 characters", () => {
 		const secret = "c".repeat(44);
+
 		expect(withSecret(secret).PUSH_ACTION_SECRET).toBe(secret);
 	});
 

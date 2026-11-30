@@ -126,6 +126,7 @@ const assertWriteAccess = async (
 ): Promise<void> => {
 	if (space.spaceType === SPACE_TYPES.actorPreferences) {
 		if (space.authority !== caller) throw notAuthorized("You can only change your own settings.");
+
 		return;
 	}
 
@@ -137,6 +138,7 @@ const assertWriteAccess = async (
 
 	const { channel, thread } = await deps.loader.spaceStates(space.uri, space.spaceType);
 	const missing = space.spaceType === SPACE_TYPES.channelThread ? !thread : !channel;
+
 	if (missing) throw spaceNotFound();
 
 	const authz = await deps.loader.authz(space.authority, caller);
@@ -153,6 +155,7 @@ const assertWriteAccess = async (
 		});
 
 		if (decision.authorized) continue;
+
 		if (collection === COLLECTIONS.reaction) {
 			throw notAuthorized("You can't add reactions here.");
 		}
@@ -168,6 +171,7 @@ const assertReadAccess = async (
 ): Promise<void> => {
 	if (space.spaceType === SPACE_TYPES.actorPreferences) {
 		if (space.authority !== caller) throw notAuthorized("You can only read your own settings.");
+
 		return;
 	}
 
@@ -181,9 +185,11 @@ const tables = (deps: PolyfillDeps) => {
 
 export const adoptIfUnsupported = async (deps: PolyfillDeps, did: string): Promise<boolean> => {
 	const pds = await deps.pdsOf(did);
+
 	if (!pds) return false;
 
 	const supported = await deps.support.check(pds);
+
 	if (supported !== false) return false;
 
 	await saveActor(
@@ -230,6 +236,7 @@ const validated = (
 	write: PolyfillWrite,
 ): PolyfillWrite & { value?: Record<string, unknown> } => {
 	const writable = WRITABLE.get(write.collection);
+
 	if (!writable) throw invalidRequest(`${write.collection} can't be written here.`);
 
 	if (!writable.spaceTypes.includes(space.spaceType)) {
@@ -265,6 +272,7 @@ const existingRecord = async (
 	key: { space: string; author: string; collection: string; rkey: string },
 ) => {
 	const { records } = deps.database.tables;
+
 	const [row] = await db
 		.select({ cid: records.cid, value: records.value })
 		.from(records)
@@ -305,6 +313,7 @@ const commitWrites = async (
 				repo ?? { space: space.uri, author, setHash: null },
 			),
 		};
+
 		const rev = nextTid();
 		const indexedAt = nowOf(deps).toISOString();
 
@@ -334,12 +343,15 @@ const commitWrites = async (
 					before: existing.cid,
 					after: null,
 				});
+
 				planned.deletes.push({ collection: write.collection, rkey, previous: existing.value });
 				planned.results.push({});
+
 				continue;
 			}
 
 			if (write.kind === "update" && !existing) throw recordNotFound();
+
 			if (write.kind === "create" && existing) {
 				throw invalidRequest("Something with that ID already exists.");
 			}
@@ -367,6 +379,7 @@ const commitWrites = async (
 				before: existing?.cid ?? null,
 				after: cid,
 			});
+
 			planned.puts.push({
 				collection: write.collection,
 				rkey,
@@ -374,6 +387,7 @@ const commitWrites = async (
 				value,
 				...(existing ? {} : { rev }),
 			});
+
 			planned.results.push({ uri, cid });
 		}
 
@@ -454,6 +468,7 @@ export const applyPolyfillWrites = async (
 			});
 
 			const blobs = blobCidsOf(outcome.puts);
+
 			if (blobs.length > 0) await deps.markReferenced?.(caller, blobs);
 
 			return { rev: outcome.rev, results: outcome.results };
@@ -486,6 +501,7 @@ export const getPolyfillRecord = async (
 		collection: params.collection,
 		rkey: params.rkey,
 	});
+
 	if (!row) throw recordNotFound();
 
 	return {
@@ -513,6 +529,7 @@ export const listPolyfillRecords = async (
 
 	const { records } = deps.database.tables;
 	const limit = Math.min(Math.max(params.limit ?? DEFAULT_LIST_LIMIT, 1), MAX_LIST_LIMIT);
+
 	const after = params.cursor
 		? params.reverse
 			? lt(records.rkey, params.cursor)

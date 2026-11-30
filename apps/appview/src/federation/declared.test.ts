@@ -16,6 +16,7 @@ const setup = (published: string[]) => {
 	const stored = new Map<string, DeclaredEntry>();
 	let clock = 0;
 	const fetch = vi.fn(async () => published);
+
 	const declared = createDeclaredAppviews({
 		load: async (did) => stored.get(did),
 		save: async (did, entry) => {

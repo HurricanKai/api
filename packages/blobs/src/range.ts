@@ -8,7 +8,9 @@ const DIGITS = /^\d+$/;
 
 const parseSafeInteger = (raw: string): number | null => {
 	if (!DIGITS.test(raw)) return null;
+
 	const value = Number(raw);
+
 	return Number.isSafeInteger(value) ? value : null;
 };
 
@@ -16,12 +18,15 @@ export const parseRange = (header: string | null | undefined, total: number): Ra
 	if (!header) return { kind: "full" };
 
 	const trimmed = header.trim();
+
 	if (!trimmed.startsWith(BYTES_PREFIX)) return { kind: "full" };
 
 	const spec = trimmed.slice(BYTES_PREFIX.length).trim();
+
 	if (spec.includes(",")) return { kind: "full" };
 
 	const dashIndex = spec.indexOf("-");
+
 	if (dashIndex < 0) return { kind: "full" };
 
 	const startPart = spec.slice(0, dashIndex).trim();
@@ -31,21 +36,27 @@ export const parseRange = (header: string | null | undefined, total: number): Ra
 
 	if (startPart === "") {
 		const suffix = parseSafeInteger(endPart);
+
 		if (suffix === null) return { kind: "full" };
 		if (suffix === 0) return { kind: "unsatisfiable" };
+
 		return { kind: "partial", start: Math.max(total - suffix, 0), end: total - 1 };
 	}
 
 	const start = parseSafeInteger(startPart);
+
 	if (start === null) return { kind: "full" };
 	if (start >= total) return { kind: "unsatisfiable" };
 
 	let end: number;
+
 	if (endPart === "") {
 		end = total - 1;
 	} else {
 		const parsedEnd = parseSafeInteger(endPart);
+
 		if (parsedEnd === null) return { kind: "full" };
+
 		end = parsedEnd;
 	}
 
@@ -81,6 +92,7 @@ export const applyRange = (
 	}
 
 	const { start, end } = parsed;
+
 	return {
 		status: 206,
 		bytes: bytes.subarray(start, end + 1),

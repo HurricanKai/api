@@ -66,6 +66,7 @@ export const createConfigStore = (
 			}
 
 			const sealed = await box.seal(value);
+
 			const row = {
 				key,
 				ciphertext: JSON.stringify({ c: sealed.ciphertextBase64, n: sealed.nonceBase64 }),
@@ -89,6 +90,7 @@ export const createConfigStore = (
 		},
 		values: async () => {
 			const rows = (await primary.select().from(table)).filter((row) => isSharedKey(row.key));
+
 			const entries = await Promise.all(
 				rows.map(async (row) => {
 					const sealed = sealedSchema.parse(JSON.parse(row.ciphertext));

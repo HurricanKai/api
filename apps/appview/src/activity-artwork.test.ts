@@ -25,26 +25,36 @@ beforeEach(() => {
 	cache = createTtlCache<ArtworkEntry>();
 });
 
-const response = (statusCode: number, body: unknown = {}) => ({
-	statusCode,
-	headers: {},
-	url: new URL("https://example.test"),
-	body: Buffer.from(JSON.stringify(body)),
-	truncated: false,
-});
+const response = (statusCode: number, body: unknown = {}) => {
+	return {
+		statusCode,
+		headers: {},
+		url: new URL("https://example.test"),
+		body: Buffer.from(JSON.stringify(body)),
+		truncated: false,
+	};
+};
 
-const itunes = (results: unknown[]) => response(200, { results });
+const itunes = (results: unknown[]) => {
+	return response(200, { results });
+};
 
-const deezer = (data: unknown[]) => response(200, { data });
+const deezer = (data: unknown[]) => {
+	return response(200, { data });
+};
 
-const musicbrainz = (payload: Record<string, unknown>) => response(200, payload);
+const musicbrainz = (payload: Record<string, unknown>) => {
+	return response(200, payload);
+};
 
-const deps = (fetch: unknown) => ({
-	cache,
-	log: silentLog,
-	fetch: fetch as ArtworkDeps["fetch"],
-	musicbrainzGapMs: 0,
-});
+const deps = (fetch: unknown) => {
+	return {
+		cache,
+		log: silentLog,
+		fetch: fetch as ArtworkDeps["fetch"],
+		musicbrainzGapMs: 0,
+	};
+};
 
 describe("releaseUuid", () => {
 	it("strips the mbid prefix teal.fm writes", () => {
@@ -147,7 +157,9 @@ describe("resolveArtwork", () => {
 		const fetch = vi.fn().mockResolvedValue(itunes([]));
 
 		await resolveArtwork(deps(fetch), QUERY);
+
 		const afterFirst = fetch.mock.calls.length;
+
 		await resolveArtwork(deps(fetch), QUERY);
 
 		expect(afterFirst).toBeGreaterThan(0);
@@ -217,7 +229,9 @@ describe("resolveArtwork", () => {
 					}),
 				);
 			}
+
 			if (init?.method === "HEAD") return Promise.resolve(response(200));
+
 			return Promise.resolve(itunes([]));
 		});
 
@@ -240,7 +254,9 @@ describe("resolveArtwork", () => {
 					}),
 				);
 			}
+
 			if (init?.method === "HEAD") return Promise.resolve(response(200));
+
 			return Promise.resolve(itunes([]));
 		});
 
@@ -293,6 +309,7 @@ describe("resolveArtwork", () => {
 				},
 			]),
 		);
+
 		const thumbnail = vi.fn();
 
 		await resolveArtwork({ ...deps(fetch), video: { thumbnail } }, QUERY);
@@ -312,6 +329,7 @@ describe("resolveArtwork", () => {
 		const query = { ...QUERY, releaseMbId: `mbid:${RELEASE}` };
 
 		await resolveArtwork(deps(fetch), query);
+
 		const again = await resolveArtwork(deps(fetch), query);
 
 		expect(again).toBe(coverArtUrl(RELEASE));

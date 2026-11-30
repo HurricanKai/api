@@ -18,9 +18,9 @@
 		"test": "vitest run --project unit",
 		"test:watch": "vitest --project unit",
 		"test:integration": "vitest run --project integration",
-		"lint": "biome check .",
-		"lint:fix": "biome check . --write",
-		"format": "biome format . --write",
+		"lint": "biome check . && node scripts/code-style.ts --check",
+		"lint:fix": "biome check . --write && node scripts/code-style.ts",
+		"format": "node scripts/code-style.ts",
 		"biome": "biome",
 		"lexicons:codegen": "pnpm --filter @colibri-social/lexicons codegen",
 		"db:generate": "pnpm --filter @colibri-social/appview-db generate",
@@ -37,6 +37,7 @@
 		"@types/node": "catalog:",
 		"tsx": "^4.23.12",
 		"typescript": "catalog:",
+		"typescript-api": "npm:typescript@6.0.3",
 		"vitest": "catalog:"
 	}
 }

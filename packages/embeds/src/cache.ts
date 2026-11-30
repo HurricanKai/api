@@ -59,7 +59,9 @@ export function createGifCache<T extends {}>(options: TtlCacheOptions = {}): Ttl
 export function normalizeUrlCacheKey(rawUrl: string): string {
 	try {
 		const url = new URL(rawUrl);
+
 		url.hash = "";
+
 		return url.toString();
 	} catch {
 		return rawUrl;

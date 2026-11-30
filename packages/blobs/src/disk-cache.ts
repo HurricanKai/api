@@ -149,6 +149,7 @@ export class DiskVariantCache {
 
 				if (!FILE_PATTERN.test(name)) {
 					if (name.endsWith(".tmp")) await rm(path, { force: true });
+
 					continue;
 				}
 

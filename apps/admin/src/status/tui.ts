@@ -69,6 +69,7 @@ export const runStatusTui = async (deps: StatusDeps, prompts: Prompts): Promise<
 
 	const nodes = async (): Promise<Screen> => {
 		const list = await deps.nodes();
+
 		const picked = await ask(
 			prompts.select<string>({
 				message: "Nodes",
@@ -82,6 +83,7 @@ export const runStatusTui = async (deps: StatusDeps, prompts: Prompts): Promise<
 				],
 			}),
 		);
+
 		const node = list.find((item) => item.id === picked);
 
 		if (!node) {
@@ -120,6 +122,7 @@ export const runStatusTui = async (deps: StatusDeps, prompts: Prompts): Promise<
 					placeholder: "Everything works again.",
 				}),
 			);
+
 			const sure = await ask(prompts.confirm({ message: `Resolve "${current.title}"?` }));
 
 			if (sure) {
@@ -133,6 +136,7 @@ export const runStatusTui = async (deps: StatusDeps, prompts: Prompts): Promise<
 
 	const incidents = async (): Promise<Screen> => {
 		const open = (await deps.kuma.incidents(deps.slug)).filter((item) => item.active);
+
 		const picked = await ask(
 			prompts.select<number>({
 				message: open.length === 0 ? "No incident is open" : "Open incidents",
@@ -159,6 +163,7 @@ export const runStatusTui = async (deps: StatusDeps, prompts: Prompts): Promise<
 					options: INCIDENT_STYLES.map((value) => ({ value, label: value })),
 				}),
 			);
+
 			const message = await ask(prompts.text({ message: "First update (optional)" }));
 
 			await createIncident(deps, {
@@ -212,6 +217,7 @@ export const runStatusTui = async (deps: StatusDeps, prompts: Prompts): Promise<
 
 			const start = await ask(prompts.text({ message: "Starts", initialValue: "now" }));
 			const end = await ask(prompts.text({ message: "Ends", initialValue: "+1h" }));
+
 			const affected = await ask(
 				prompts.multiselect<string>({
 					message: "Nodes it affects",

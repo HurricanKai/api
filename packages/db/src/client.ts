@@ -38,14 +38,18 @@ export type DatabaseOptions = {
 	readUrl?: string;
 };
 
-export const dialectFor = (url: string): Dialect =>
-	/^postgres(ql)?:\/\//.test(url) ? "postgres" : "sqlite";
+export const dialectFor = (url: string): Dialect => {
+	return /^postgres(ql)?:\/\//.test(url) ? "postgres" : "sqlite";
+};
 
-const asCanonical = <T>(value: unknown): T => value as T;
+const asCanonical = <T>(value: unknown): T => {
+	return value as T;
+};
 
 const openSqlite = ({ url, authToken }: DatabaseOptions): Database => {
 	const client = createClient(authToken ? { url, authToken } : { url });
 	const db = drizzleLibsql(client, { schema: sqliteTables });
+
 	return {
 		db,
 		primary: db,
@@ -126,6 +130,7 @@ const waitForReplay = async (pool: pg.Pool, lsn: string, timeoutMs: number): Pro
 			"select pg_last_wal_replay_lsn() >= $1::pg_lsn as caught_up",
 			[lsn],
 		);
+
 		const caughtUp = result.rows[0]?.caught_up;
 
 		if (caughtUp !== false) {
@@ -140,7 +145,8 @@ const waitForReplay = async (pool: pg.Pool, lsn: string, timeoutMs: number): Pro
 	}
 };
 
-export const openDatabase = (options: DatabaseOptions): Database =>
-	dialectFor(options.url) === "postgres" ? openPostgres(options) : openSqlite(options);
+export const openDatabase = (options: DatabaseOptions): Database => {
+	return dialectFor(options.url) === "postgres" ? openPostgres(options) : openSqlite(options);
+};
 
 export type Queryable = BaseSQLiteDatabase<"async", ResultSet, Schema>;

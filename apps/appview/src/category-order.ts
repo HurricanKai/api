@@ -28,11 +28,15 @@ export const reconcileChannelOrder = (
 ): string[] => {
 	const order: string[] = [];
 	const seen = new Set<string>();
+
 	for (const skey of stored) {
 		if (seen.has(skey)) continue;
+
 		const placement = placements.get(skey);
+
 		if (!placement) continue;
 		if (placement.category !== null && placement.category !== category) continue;
+
 		seen.add(skey);
 		order.push(skey);
 	}
@@ -50,8 +54,9 @@ export const reconcileChannelOrder = (
 	return [...order, ...missing.map((placement) => placement.skey)];
 };
 
-export const sameOrder = (a: readonly string[], b: readonly string[]): boolean =>
-	a.length === b.length && a.every((skey, index) => skey === b[index]);
+export const sameOrder = (a: readonly string[], b: readonly string[]): boolean => {
+	return a.length === b.length && a.every((skey, index) => skey === b[index]);
+};
 
 export const mergeVisibleOrder = (
 	stored: readonly string[],
@@ -59,14 +64,17 @@ export const mergeVisibleOrder = (
 	requested: readonly string[],
 ): string[] | null => {
 	const requestedSet = new Set(requested);
+
 	if (requestedSet.size !== requested.length) return null;
 
 	const storedSet = new Set(stored);
+
 	if (requested.length === stored.length && requested.every((skey) => storedSet.has(skey))) {
 		return [...requested];
 	}
 
 	const visibleInOrder = stored.filter((skey) => visible.has(skey));
+
 	if (
 		requested.length !== visibleInOrder.length ||
 		!visibleInOrder.every((skey) => requestedSet.has(skey))
@@ -75,10 +83,14 @@ export const mergeVisibleOrder = (
 	}
 
 	let next = 0;
+
 	return stored.map((skey) => {
 		if (!visible.has(skey)) return skey;
+
 		const replacement = requested[next] as string;
+
 		next += 1;
+
 		return replacement;
 	});
 };
@@ -88,6 +100,7 @@ export const loadChannelPlacements = async (
 	community: string,
 ): Promise<Map<string, ChannelPlacement>> => {
 	const { db, tables } = ctx.database;
+
 	const [rows, registered] = await Promise.all([
 		db
 			.select({
@@ -109,6 +122,7 @@ export const loadChannelPlacements = async (
 	]);
 
 	const placements = new Map<string, ChannelPlacement>();
+
 	for (const row of rows) {
 		placements.set(row.skey, {
 			skey: row.skey,
@@ -118,8 +132,10 @@ export const loadChannelPlacements = async (
 			registered: false,
 		});
 	}
+
 	for (const { skey } of registered) {
 		const existing = placements.get(skey);
+
 		placements.set(
 			skey,
 			existing
@@ -127,6 +143,7 @@ export const loadChannelPlacements = async (
 				: { skey, category: null, position: 0, projected: false, registered: true },
 		);
 	}
+
 	return placements;
 };
 
@@ -134,11 +151,13 @@ const hasUnplacedChannels = (
 	category: string,
 	order: readonly string[],
 	placements: ChannelPlacements,
-): boolean =>
-	order.some((skey) => {
+): boolean => {
+	return order.some((skey) => {
 		const placement = placements.get(skey);
+
 		return placement?.projected === true && placement.category !== category;
 	});
+};
 
 export const writeCategoryOrder = async (
 	writer: CommunityWriter,
@@ -164,14 +183,17 @@ export const repairCategoryOrder = async (
 	const placements = options.placements ?? (await loadChannelPlacements(ctx, community));
 	const order = reconcileChannelOrder(category.rkey, category.channelOrder, placements);
 	const changed = !sameOrder(order, category.channelOrder);
+
 	if (!changed && !hasUnplacedChannels(category.rkey, order, placements)) {
 		return { order, repaired: false };
 	}
 
 	await writeCategoryOrder(writer, community, category, order);
+
 	if (options.announce !== false) {
 		ctx.announce.toCommunity(community, categoryEvent("update", community, category.rkey));
 	}
+
 	if (changed) {
 		ctx.log.info(
 			{
@@ -184,33 +206,40 @@ export const repairCategoryOrder = async (
 			"category.orderRepaired",
 		);
 	}
+
 	return { order, repaired: changed };
 };
 
 export const failureCode = (error: unknown): string => {
 	if (error instanceof CommunityCredentialError) return error.failure;
 	if (error instanceof XrpcError) return error.code;
+
 	return "Unknown";
 };
 
 export const healCategoryOrders = async (ctx: AppContext): Promise<number> => {
 	const categories = await ctx.database.db.select().from(ctx.database.tables.categories);
 	const byCommunity = new Map<string, CategoryRow[]>();
+
 	for (const category of categories) {
 		const list = byCommunity.get(category.community) ?? [];
+
 		list.push(category);
 		byCommunity.set(category.community, list);
 	}
 
 	let repaired = 0;
 	let failed = 0;
+
 	for (const [community, rows] of byCommunity) {
 		for (const category of rows) {
 			try {
 				const result = await repairCategoryOrder(ctx, ctx.writer, community, category);
+
 				if (result.repaired) repaired += 1;
 			} catch (error) {
 				failed += 1;
+
 				ctx.log.warn(
 					{ community, category: category.rkey, code: failureCode(error) },
 					"heal.categoryOrderFailed",
@@ -220,5 +249,6 @@ export const healCategoryOrders = async (ctx: AppContext): Promise<number> => {
 	}
 
 	ctx.log.info({ categories: categories.length, repaired, failed }, "heal.categoryOrders");
+
 	return repaired;
 };

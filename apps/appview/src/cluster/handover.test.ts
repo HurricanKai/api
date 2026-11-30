@@ -38,6 +38,7 @@ describe("takeoverCandidate", () => {
 		expect(takeoverCandidate(nodes, "fsn-1", "2.0.0", NOW)?.id).toBe("hel-1");
 		expect(takeoverCandidate(nodes, "hel-1", "2.0.0", NOW)?.id).toBe("fsn-1");
 		expect(takeoverCandidate(nodes, "hel-1", "3.0.0", NOW)).toBeNull();
+
 		expect(
 			takeoverCandidate(
 				[row("fsn-1", { roles: ["failover"], state: "draining" })],
@@ -53,6 +54,7 @@ describe("createHandover", () => {
 	const setup = (nodes: NodeRow[]) => {
 		let clock = NOW;
 		const yieldMain = vi.fn(async () => true);
+
 		const handover = createHandover({
 			registry: {
 				list: async () =>
@@ -97,6 +99,7 @@ describe("createHandover", () => {
 	it("keeps the main role while its own Postgres is the primary", async () => {
 		let clock = NOW;
 		const yieldMain = vi.fn(async () => true);
+
 		const handover = createHandover({
 			registry: {
 				list: async () => [

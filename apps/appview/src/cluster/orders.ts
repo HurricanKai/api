@@ -269,6 +269,7 @@ const provision = async (
 
 	if (deps.dns) {
 		const host = new URL(order.publicUrl).hostname;
+
 		const failure = await deps.dns.put(order.node, host, order.ip).then(
 			() => null,
 			(error: unknown) => (error instanceof Error ? error.message : String(error)),
@@ -280,6 +281,7 @@ const provision = async (
 	}
 
 	const standby = order.roles.includes("failover");
+
 	const work = ansible.run({ playbook: "bootstrap", host: order.ip, vars }).then(async (result) => {
 		if (result.ok && standby) {
 			await provisioning.spreadDatabaseHosts?.().catch(() => undefined);
@@ -366,6 +368,7 @@ const deprovision = async (
 	await deps.provisioning.removeNode(order.node);
 
 	const host = new URL(target.publicUrl).hostname;
+
 	const dnsFailure = deps.dns
 		? await deps.dns.remove(host).then(
 				() => null,
@@ -407,6 +410,7 @@ const deployStatus = async (
 
 	if (deps.dns?.alias) {
 		const nodeHost = new URL(target.publicUrl).hostname;
+
 		const failure = await deps.dns.alias(statusHost, nodeHost).then(
 			() => null,
 			(error: unknown) => (error instanceof Error ? error.message : String(error)),
@@ -449,6 +453,7 @@ const deployMonitoring = async (
 
 	const host = hostOf(target.tailnetUrl);
 	const url = `http://${host}:9090/api/v1/write`;
+
 	const work = (async () => {
 		const deployed = await ansible.run({
 			playbook: "monitoring",
@@ -511,6 +516,7 @@ const failback = async (
 
 	const { run } = deps.failback;
 	const target = order.node === "" ? undefined : order.node;
+
 	const result = busyWith
 		? await run(target, order.force ?? false)
 		: await exclusive("switchover", () => run(target, order.force ?? false));
@@ -585,6 +591,7 @@ const backup = async (
 	}
 
 	const vars = { ...deps.backup.vars(), backup_type: order.type };
+
 	const result = await exclusive("backup", () =>
 		ansible.run({ playbook: "backup", host: hostOf(self.tailnetUrl), vars }),
 	);
@@ -611,6 +618,7 @@ const networkDown = async (
 	}
 
 	const already = (await registry.networkParked()) ? await registry.networkParkedNodes() : [];
+
 	const targets = (await registry.list()).filter(
 		(node) => node.id !== deps.self && node.state !== "retired" && node.state !== "maintenance",
 	);

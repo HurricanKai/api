@@ -90,6 +90,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	for (const server of servers.splice(0)) await server.close();
+
 	await database.destroy();
 	rmSync(directory, { recursive: true, force: true });
 });
@@ -174,6 +175,7 @@ describe("remoteBlobBucket", () => {
 		await expect(bucket.put(KEY, BYTES, "text/plain")).rejects.toMatchObject({
 			code: "BlobStorageUnavailable",
 		});
+
 		await expect(bucket.delete(KEY)).rejects.toMatchObject({ code: "BlobStorageUnavailable" });
 	});
 });

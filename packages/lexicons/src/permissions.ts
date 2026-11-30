@@ -36,7 +36,9 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 const PERMISSION_SET: ReadonlySet<string> = new Set(PERMISSIONS);
 
-export const isPermission = (value: string): value is Permission => PERMISSION_SET.has(value);
+export const isPermission = (value: string): value is Permission => {
+	return PERMISSION_SET.has(value);
+};
 
 export const CHANNEL_PERMISSIONS = [
 	"channel.view",
@@ -62,11 +64,13 @@ export type ChannelPermission = (typeof CHANNEL_PERMISSIONS)[number];
 
 const CHANNEL_PERMISSION_SET: ReadonlySet<string> = new Set(CHANNEL_PERMISSIONS);
 
-export const isChannelPermission = (value: string): value is ChannelPermission =>
-	CHANNEL_PERMISSION_SET.has(value);
+export const isChannelPermission = (value: string): value is ChannelPermission => {
+	return CHANNEL_PERMISSION_SET.has(value);
+};
 
-export const asPermissions = (values: readonly string[]): Permission[] =>
-	values.filter(isPermission);
+export const asPermissions = (values: readonly string[]): Permission[] => {
+	return values.filter(isPermission);
+};
 
 export type PermissionOverrideShape = {
 	role?: string;
@@ -96,12 +100,14 @@ export const normalizePermissionOverrides = (
 		if (!override.role === !override.member) continue;
 
 		const target = override.role ? `role:${override.role}` : `member:${override.member}`;
+
 		if (seen.has(target)) continue;
 
 		const deny = channelKeys(override.deny);
 		const allow = channelKeys(override.allow).filter((key) => !deny.includes(key));
 
 		seen.add(target);
+
 		normalized.push({
 			...(override.role ? { role: override.role } : { member: override.member }),
 			allow,

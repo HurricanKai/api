@@ -16,8 +16,8 @@ const silent = { info: () => {} };
 
 let database: TestDatabase;
 
-const insertMessage = (space: string, rkey: string, createdAt: string) =>
-	database.db.insert(database.tables.messages).values({
+const insertMessage = (space: string, rkey: string, createdAt: string) => {
+	return database.db.insert(database.tables.messages).values({
 		space,
 		author: MEMBER,
 		rkey,
@@ -26,9 +26,10 @@ const insertMessage = (space: string, rkey: string, createdAt: string) =>
 		createdAt,
 		indexedAt: NOW.toISOString(),
 	});
+};
 
-const insertThread = (lastActivityAt: string) =>
-	database.db.insert(database.tables.threads).values({
+const insertThread = (lastActivityAt: string) => {
+	return database.db.insert(database.tables.threads).values({
 		space: THREAD,
 		community: COMMUNITY,
 		channel: CHANNEL,
@@ -39,9 +40,10 @@ const insertThread = (lastActivityAt: string) =>
 		lastActivityAt,
 		indexedAt: NOW.toISOString(),
 	});
+};
 
-const insertNotification = (id: string, space: string, rkey: string) =>
-	database.db.insert(database.tables.notifications).values({
+const insertNotification = (id: string, space: string, rkey: string) => {
+	return database.db.insert(database.tables.notifications).values({
 		id,
 		recipient: RECIPIENT,
 		kind: "mention",
@@ -52,15 +54,21 @@ const insertNotification = (id: string, space: string, rkey: string) =>
 		messageRkey: rkey,
 		indexedAt: NOW.toISOString(),
 	});
+};
 
-const notificationIds = async () =>
-	(await database.db.select().from(database.tables.notifications)).map((row) => row.id).sort();
+const notificationIds = async () => {
+	return (await database.db.select().from(database.tables.notifications))
+		.map((row) => row.id)
+		.sort();
+};
 
-const rkeys = async () =>
-	(await database.db.select().from(database.tables.messages)).map((row) => row.rkey).sort();
+const rkeys = async () => {
+	return (await database.db.select().from(database.tables.messages)).map((row) => row.rkey).sort();
+};
 
-const threadActivity = async () =>
-	(await database.db.select().from(database.tables.threads))[0]?.lastActivityAt;
+const threadActivity = async () => {
+	return (await database.db.select().from(database.tables.threads))[0]?.lastActivityAt;
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -82,6 +90,7 @@ describe("purgeFutureMessages", () => {
 		expect(report.messages.map((row) => row.rkey).sort()).toEqual(
 			[tidAt(FUTURE, "channel"), tidAt(FUTURE, "thread")].sort(),
 		);
+
 		expect(report.threads).toEqual([{ space: THREAD, from: FUTURE, to: EARLIER }]);
 		expect(await rkeys()).toHaveLength(4);
 		expect(await threadActivity()).toBe(FUTURE);
@@ -110,6 +119,7 @@ describe("purgeFutureMessages", () => {
 
 	it("keeps a message a few minutes ahead of the clock", async () => {
 		const ahead = new Date(NOW.getTime() + 10 * 60 * 1000).toISOString();
+
 		await insertMessage(CHANNEL, tidAt(ahead, "ahead"), ahead);
 
 		const report = await purgeFutureMessages(database, { apply: true, now: NOW, log: silent });

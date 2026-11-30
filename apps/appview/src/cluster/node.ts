@@ -176,6 +176,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 	const address = nodeAddress(ctx);
 
 	const mainCapable = roles.has("main") || roles.has("failover");
+
 	const joined = roles.has("main")
 		? null
 		: await joinCluster({
@@ -186,6 +187,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 			});
 
 	const state = await registry.register(identity, address);
+
 	const credentials = roles.has("main")
 		? await ownCredentials({
 				file: config.NODE_SECRET_FILE,
@@ -194,6 +196,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 				issue: registry.issueSecret,
 			})
 		: joined;
+
 	const parked = state === "maintenance" || state === "retired";
 
 	log.info({ node: identity.id, region: identity.region, state }, "cluster.registered");
@@ -203,12 +206,17 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 	const drained = (nodeId: string, timeoutMs: number): Promise<boolean> => {
 		return new Promise((settle) => {
 			const waiters = drainWaiters.get(nodeId) ?? new Set<() => void>();
+
 			const finish = (outcome: boolean) => {
 				clearTimeout(timer);
 				waiters.delete(done);
 				settle(outcome);
 			};
-			const done = () => finish(true);
+
+			const done = () => {
+				return finish(true);
+			};
+
 			const timer = setTimeout(() => finish(false), timeoutMs);
 
 			waiters.add(done);
@@ -222,6 +230,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 			: null;
 
 	let onJoined: ((nodeId: string) => void) | null = null;
+
 	const control = ctx.clustered
 		? new ControlServer({
 				registry,
@@ -251,6 +260,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 	}
 
 	const secret = credentials?.secret ?? null;
+
 	const mainUrl = async (): Promise<string | null> => {
 		const main = await registry.mainNode().catch(() => null);
 
@@ -346,6 +356,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 			: undefined;
 
 	const cloudflare = mainCapable ? startCloudflare(ctx) : null;
+
 	const send = (nodeId: string, frame: Parameters<ControlServer["send"]>[1]) => {
 		return control?.send(nodeId, frame) ?? false;
 	};
@@ -423,8 +434,10 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 					log,
 				})
 			: null;
+
 	let remoteWriteUrl = config.PROMETHEUS_REMOTE_WRITE_URL ?? null;
 	const statusHost = config.KUMA_PUBLIC_URL ? new URL(config.KUMA_PUBLIC_URL).hostname : null;
+
 	const kumaSync = kuma
 		? createKumaSync({
 				api: kuma,
@@ -488,15 +501,18 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 	handoverTimer?.unref?.();
 
 	const postgresUrl = ctx.database.dialect === "postgres" ? config.DATABASE_URL : null;
+
 	const databaseHosts = postgresUrl
 		? parsePostgresUrl(postgresUrl).hosts.map((entry) => entry.host)
 		: null;
+
 	const ownTailnetHost = new URL(address.tailnetUrl).hostname;
 
 	const rejoin = ansible
 		? async (node: NodeRow | null, primaryHosts: string[]) => {
 				const self = node === null;
 				const host = self ? ownTailnetHost : new URL(node.tailnetUrl).hostname;
+
 				const result = await ansible.run({
 					playbook: "rejoin-replica",
 					host,
@@ -573,157 +589,161 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 
 	heartbeat.unref?.();
 
-	const failbackDeps = (databaseUrl: string): FailbackDeps => ({
-		self: ctx.nodeId,
-		localUrl,
-		databaseUrl,
-		nodes: () => registry.list(),
-		yieldMain: deps.yieldMain,
-		log,
-		version: address.version,
-		rollouts: {
-			running: () => rollout?.running ?? false,
-			rolloutPaused: () => registry.rolloutPaused(),
-			pauseRollout: () => registry.pauseRollout(),
-			resumeRollout: () => registry.resumeRollout(),
-		},
-		busy: clusterBusy,
-	});
+	const failbackDeps = (databaseUrl: string): FailbackDeps => {
+		return {
+			self: ctx.nodeId,
+			localUrl,
+			databaseUrl,
+			nodes: () => registry.list(),
+			yieldMain: deps.yieldMain,
+			log,
+			version: address.version,
+			rollouts: {
+				running: () => rollout?.running ?? false,
+				rolloutPaused: () => registry.rolloutPaused(),
+				pauseRollout: () => registry.pauseRollout(),
+				resumeRollout: () => registry.resumeRollout(),
+			},
+			busy: clusterBusy,
+		};
+	};
 
-	const orderDeps = (background?: (work: Promise<unknown>) => void): OrderDeps => ({
-		registry,
-		self: ctx.nodeId,
-		send,
-		parkSelf: deps.onNetworkPark,
-		restartSelf: () => {
-			setTimeout(deps.onResume, SELF_RESTART_DELAY_MS);
-		},
-		...(ansible ? { ansible } : {}),
-		...(rollout
-			? {
-					rollout: {
-						running: () => rollout.running,
-						hurry: (graceMinutes: number) => rollout.hurry(graceMinutes),
-						now: (graceMinutes: number) =>
-							rollout
-								.tick({ graceMinutes })
-								.catch((error: unknown) => log.error({ err: error }, "rollout.tickFailed")),
-					},
-				}
-			: {}),
-		...(postgresUrl
-			? {
-					backup: {
-						vars: () => ({
-							stack_dir: config.STACK_DIR,
-							db_user: databaseParts(postgresUrl).db_user,
-						}),
-					},
-					failback: {
-						run: (target: string | undefined, force: boolean) =>
-							runFailback(failbackDeps(postgresUrl), target, { force }),
-						check: async (target: string | undefined) => {
-							const plan = await checkSwitchover(failbackDeps(postgresUrl), target);
-
-							return {
-								ok: blocking(plan.checks, false).length === 0,
-								message: `${plan.target ?? ""}\n${formatChecks(plan.checks)}`,
-							};
+	const orderDeps = (background?: (work: Promise<unknown>) => void): OrderDeps => {
+		return {
+			registry,
+			self: ctx.nodeId,
+			send,
+			parkSelf: deps.onNetworkPark,
+			restartSelf: () => {
+				setTimeout(deps.onResume, SELF_RESTART_DELAY_MS);
+			},
+			...(ansible ? { ansible } : {}),
+			...(rollout
+				? {
+						rollout: {
+							running: () => rollout.running,
+							hurry: (graceMinutes: number) => rollout.hurry(graceMinutes),
+							now: (graceMinutes: number) =>
+								rollout
+									.tick({ graceMinutes })
+									.catch((error: unknown) => log.error({ err: error }, "rollout.tickFailed")),
 						},
-					},
-				}
-			: {}),
-		...(cloudflare
-			? {
-					dns: {
-						put: (node, host, ip) => cloudflare.putNodeRecord(node, host, ip),
-						remove: (host) => cloudflare.removeNodeRecord(host),
-						alias: (host, target) => cloudflare.putAlias(host, target),
-					},
-				}
-			: {}),
-		provisioning: {
-			missing: (nodeRoles) => missingForProvisioning(config, nodeRoles),
-			vars: async (target) =>
-				provisionVars(
-					config,
-					{
-						tailnetUrl: address.tailnetUrl,
-						standbyHosts: (await registry.list())
-							.filter(
-								(node) =>
-									node.id !== target.node &&
-									node.id !== ctx.nodeId &&
-									node.state !== "retired" &&
-									(node.roles.includes("main") || node.roles.includes("failover")),
-							)
-							.map((node) => new URL(node.tailnetUrl).hostname),
-					},
-					target,
-					await readBackupKeys(config.BACKUP_SSH_KEY_FILE),
-				),
-			removeNode: (id) => registry.remove(id),
-			spreadDatabaseHosts: async () => {
-				if (!ansible) return;
+					}
+				: {}),
+			...(postgresUrl
+				? {
+						backup: {
+							vars: () => ({
+								stack_dir: config.STACK_DIR,
+								db_user: databaseParts(postgresUrl).db_user,
+							}),
+						},
+						failback: {
+							run: (target: string | undefined, force: boolean) =>
+								runFailback(failbackDeps(postgresUrl), target, { force }),
+							check: async (target: string | undefined) => {
+								const plan = await checkSwitchover(failbackDeps(postgresUrl), target);
 
-				const nodes = (await registry.list()).filter((node) => node.state !== "retired");
+								return {
+									ok: blocking(plan.checks, false).length === 0,
+									message: `${plan.target ?? ""}\n${formatChecks(plan.checks)}`,
+								};
+							},
+						},
+					}
+				: {}),
+			...(cloudflare
+				? {
+						dns: {
+							put: (node, host, ip) => cloudflare.putNodeRecord(node, host, ip),
+							remove: (host) => cloudflare.removeNodeRecord(host),
+							alias: (host, target) => cloudflare.putAlias(host, target),
+						},
+					}
+				: {}),
+			provisioning: {
+				missing: (nodeRoles) => missingForProvisioning(config, nodeRoles),
+				vars: async (target) =>
+					provisionVars(
+						config,
+						{
+							tailnetUrl: address.tailnetUrl,
+							standbyHosts: (await registry.list())
+								.filter(
+									(node) =>
+										node.id !== target.node &&
+										node.id !== ctx.nodeId &&
+										node.state !== "retired" &&
+										(node.roles.includes("main") || node.roles.includes("failover")),
+								)
+								.map((node) => new URL(node.tailnetUrl).hostname),
+						},
+						target,
+						await readBackupKeys(config.BACKUP_SSH_KEY_FILE),
+					),
+				removeNode: (id) => registry.remove(id),
+				spreadDatabaseHosts: async () => {
+					if (!ansible) return;
 
-				for (const run of databaseHostRuns(config, nodes, ctx.nodeId)) {
-					const result = await ansible.run({
-						playbook: "database-hosts",
-						host: run.host,
-						vars: run.vars,
-					});
+					const nodes = (await registry.list()).filter((node) => node.state !== "retired");
 
-					if (!result.ok) log.warn({ node: run.node }, "failover.databaseHostsFailed");
-				}
+					for (const run of databaseHostRuns(config, nodes, ctx.nodeId)) {
+						const result = await ansible.run({
+							playbook: "database-hosts",
+							host: run.host,
+							vars: run.vars,
+						});
+
+						if (!result.ok) log.warn({ node: run.node }, "failover.databaseHostsFailed");
+					}
+				},
 			},
-		},
-		monitoring: {
-			vars: () =>
-				config.GRAFANA_ADMIN_PASSWORD
-					? {
-							grafana_admin_password: config.GRAFANA_ADMIN_PASSWORD,
-							alert_webhook_url: config.ALERT_WEBHOOK_URL ?? "",
-							grafana_image: config.GRAFANA_IMAGE,
-							prometheus_image: config.PROMETHEUS_IMAGE,
-							loki_image: config.LOKI_IMAGE,
-							stack_dir: config.STACK_DIR,
-						}
-					: null,
-			remoteWriteUrl: () => remoteWriteUrl,
-			setRemoteWriteUrl: async (url) => {
-				await ctx.clusterConfig.set("PROMETHEUS_REMOTE_WRITE_URL", url);
-				remoteWriteUrl = url;
+			monitoring: {
+				vars: () =>
+					config.GRAFANA_ADMIN_PASSWORD
+						? {
+								grafana_admin_password: config.GRAFANA_ADMIN_PASSWORD,
+								alert_webhook_url: config.ALERT_WEBHOOK_URL ?? "",
+								grafana_image: config.GRAFANA_IMAGE,
+								prometheus_image: config.PROMETHEUS_IMAGE,
+								loki_image: config.LOKI_IMAGE,
+								stack_dir: config.STACK_DIR,
+							}
+						: null,
+				remoteWriteUrl: () => remoteWriteUrl,
+				setRemoteWriteUrl: async (url) => {
+					await ctx.clusterConfig.set("PROMETHEUS_REMOTE_WRITE_URL", url);
+					remoteWriteUrl = url;
+				},
+				deployed: async () => {
+					await storeMonitoringFingerprint(await currentMonitoringFingerprint());
+				},
+				alloyVars: (node, self, url) => ({
+					remote_write_url: url,
+					alloy_image: config.ALLOY_IMAGE,
+					postgres: self || needsPostgres(node.roles),
+					probes: self,
+					stack_dir: self ? config.STACK_DIR : "/opt/colibri",
+				}),
 			},
-			deployed: async () => {
-				await storeMonitoringFingerprint(await currentMonitoringFingerprint());
+			status: {
+				host: statusHost,
+				vars: (node) =>
+					statusHost
+						? {
+								kuma_image: config.KUMA_IMAGE,
+								status_host: statusHost,
+								stack_dir: node.self ? config.STACK_DIR : "/opt/colibri",
+							}
+						: null,
 			},
-			alloyVars: (node, self, url) => ({
-				remote_write_url: url,
-				alloy_image: config.ALLOY_IMAGE,
-				postgres: self || needsPostgres(node.roles),
-				probes: self,
-				stack_dir: self ? config.STACK_DIR : "/opt/colibri",
-			}),
-		},
-		status: {
-			host: statusHost,
-			vars: (node) =>
-				statusHost
-					? {
-							kuma_image: config.KUMA_IMAGE,
-							status_host: statusHost,
-							stack_dir: node.self ? config.STACK_DIR : "/opt/colibri",
-						}
-					: null,
-		},
-		background:
-			background ??
-			((work) => {
-				void work.catch((error: unknown) => log.warn({ err: error }, "ansible.runFailed"));
-			}),
-	});
+			background:
+				background ??
+				((work) => {
+					void work.catch((error: unknown) => log.warn({ err: error }, "ansible.runFailed"));
+				}),
+		};
+	};
 
 	onJoined = (nodeId) => {
 		void startAlloyOnJoin(orderDeps(), nodeId).then(
@@ -788,6 +808,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 						}
 
 						const host = new URL(remoteWriteUrl).hostname;
+
 						const node = (await registry.list()).find(
 							(entry) => entry.state !== "retired" && new URL(entry.tailnetUrl).hostname === host,
 						);
@@ -796,6 +817,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 					},
 					deploy: async (node) => {
 						let work: Promise<unknown> | null = null;
+
 						const result = await handleOrder(
 							orderDeps((started) => {
 								work = started;
@@ -834,6 +856,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 				{ ...result, kind: order.kind, ...("node" in order ? { node: order.node } : {}) },
 				"cluster.order",
 			);
+
 			ctx.announce.clusterOrderResult(result);
 		},
 		becameMain: async () => {
@@ -856,12 +879,14 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 		stop: async () => {
 			clearInterval(heartbeat);
 			primaryWatch?.stop();
+
 			if (failoverTimer) clearInterval(failoverTimer);
 			if (fencingTimer) clearInterval(fencingTimer);
 			if (rolloutTimer) clearInterval(rolloutTimer);
 			if (poolTimer) clearInterval(poolTimer);
 			if (kumaTimer) clearInterval(kumaTimer);
 			if (handoverTimer) clearInterval(handoverTimer);
+
 			kuma?.close();
 			ctx.writeProxy?.stop();
 			link?.stop();

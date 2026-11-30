@@ -75,6 +75,7 @@ describe("waitForConnections", () => {
 		vi.useFakeTimers();
 
 		let open = 2;
+
 		const result = waitForConnections({
 			count: () => open,
 			deadline: new Date(Date.now() + 60_000),
@@ -126,9 +127,11 @@ describe("waitForConnections", () => {
 
 	it("stops waiting when the operator skips the drain", async () => {
 		let skip: () => void = () => {};
+
 		const skipped = new Promise<void>((resolve) => {
 			skip = resolve;
 		});
+
 		const result = waitForConnections({
 			count: () => 1,
 			deadline: new Date(Date.now() + 60_000),
@@ -234,6 +237,7 @@ describe("the health route", () => {
 		const response = await request("/health");
 
 		expect(response.status).toBe(503);
+
 		expect(await response.json()).toMatchObject({
 			status: "draining",
 			deadline: deadline.toISOString(),

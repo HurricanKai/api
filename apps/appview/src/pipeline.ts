@@ -79,11 +79,13 @@ type LabelValue = {
 	neg?: boolean;
 };
 
-const messageUriOf = (space: string, pointer: SpaceRecordPointer) =>
-	trySpaceRecordUri(space, pointer.did, COLLECTIONS.message, pointer.rkey);
+const messageUriOf = (space: string, pointer: SpaceRecordPointer) => {
+	return trySpaceRecordUri(space, pointer.did, COLLECTIONS.message, pointer.rkey);
+};
 
 const messagePointerOf = (space: string, uri: unknown, ref: unknown): SpaceRecordPointer | null => {
 	const fallback = ref as Partial<SpaceRecordPointer> | undefined;
+
 	return sameSpaceRecordPointer(
 		space,
 		COLLECTIONS.message,
@@ -115,6 +117,7 @@ const announcedByBridgeRoute = (
 const messageDeleted = (change: RepoChange, rkey: string) => {
 	const subject = { did: change.author, rkey };
 	const subjectUri = messageUriOf(change.space, subject);
+
 	return {
 		$type: "social.colibri.beta.sync.defs#messageEvent",
 		event: "delete",
@@ -134,7 +137,9 @@ const reactionFrame = (
 		did: change.author,
 		rkey,
 	};
+
 	const uri = messageUriOf(change.space, target);
+
 	return {
 		$type: "social.colibri.beta.sync.defs#reactionEvent",
 		event,
@@ -151,7 +156,9 @@ const reactionFrame = (
 
 const customEmojiOf = (value: Record<string, unknown>) => {
 	const ref = value.customEmoji as Record<string, unknown> | undefined;
+
 	if (typeof ref?.uri !== "string") return {};
+
 	return {
 		customEmoji: {
 			uri: ref.uri,
@@ -162,7 +169,9 @@ const customEmojiOf = (value: Record<string, unknown>) => {
 
 const bridgedReactorOf = (change: RepoChange, value: Record<string, unknown>) => {
 	const bridged = value.bridged as Record<string, unknown> | undefined;
+
 	if (!bridged || spaceContextFor(change.space)?.authority !== change.author) return {};
+
 	return {
 		bridged: {
 			registration: bridged.registration,
@@ -178,14 +187,16 @@ const labelFrame = (
 	space: string,
 	src: string,
 	value: LabelValue,
-): ServerFrame => ({
-	$type: "social.colibri.beta.sync.defs#labelEvent",
-	event,
-	space,
-	subject: value.subject,
-	val: value.val,
-	src,
-});
+): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#labelEvent",
+		event,
+		space,
+		subject: value.subject,
+		val: value.val,
+		src,
+	};
+};
 
 const DELIVER_NOTIFICATION = "social.colibri.beta.federation.deliverNotification";
 
@@ -195,8 +206,10 @@ const RETRACT = "social.colibri.beta.federation.retract";
 
 const readCursorsOf = (value: Record<string, unknown>): { channel: string; cursor: string }[] => {
 	const cursors = Array.isArray(value.cursors) ? value.cursors : [];
+
 	return cursors.flatMap((entry) => {
 		const cursor = entry as { channel?: unknown; cursor?: unknown };
+
 		return typeof cursor.channel === "string" && typeof cursor.cursor === "string"
 			? [{ channel: cursor.channel, cursor: cursor.cursor }]
 			: [];
@@ -218,7 +231,9 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		if (!(await ctx.loader.community(community))) return;
 
 		const spaces = await communitySpaceUris(ctx.database, community);
+
 		await purgeCommunity(ctx.database, community, spaces);
+
 		for (const space of spaces) ctx.sync.notifySpaceDeleted(space);
 
 		ctx.announce.communityDeleted(community);
@@ -227,24 +242,29 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 
 	const unsubscribeDeleted = ctx.sync.on("spaceDeleted", (uri) => {
 		const space = spaceContextFor(uri);
+
 		if (!space?.community) return;
 
 		if (isChannelSpace(space)) {
 			ctx.announce.channelChanged(space.community, uri, "delete");
+
 			return;
 		}
 
 		if (isThreadSpace(space)) {
 			const frame = threadEvent("delete", space.community, { space: uri });
+
 			ctx.announce.toCommunity(space.community, frame);
 			ctx.announce.toBridges(space.community, frame);
 			ctx.announce.threadDeleted(uri);
+
 			return;
 		}
 
 		if (space.spaceType !== SPACE_TYPES.communityProfile) return;
 
 		const community = space.community;
+
 		void reconcileDeletedCommunity(community).catch((error) => {
 			reportFailure(error, { stage: "pipeline", space: uri });
 			ctx.log.warn({ community, error }, "pipeline.communityReconcileFailed");
@@ -252,6 +272,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 	});
 
 	const unsubscribeFailed = ctx.sync.on("failed", () => count("syncFailures"));
+
 	const stopQueue = observe("syncQueue", () => {
 		const stats = ctx.sync.queueStats;
 
@@ -282,15 +303,20 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 
 	const notificationAuthors = actors.notificationAuthors();
 
-	const senderProfile = (profile: ProfileView): PushSenderProfile => ({
-		name: profile.displayName || profile.handle,
-		...(profile.avatar ? { avatar: profile.avatar } : {}),
-	});
+	const senderProfile = (profile: ProfileView): PushSenderProfile => {
+		return {
+			name: profile.displayName || profile.handle,
+			...(profile.avatar ? { avatar: profile.avatar } : {}),
+		};
+	};
 
 	const previewTextOf = (value: Record<string, unknown>): string => {
 		const own = String(value.text ?? "");
+
 		if (own.length > 0) return own;
+
 		const forward = value.forward as { text?: unknown } | undefined;
+
 		return String(forward?.text ?? "");
 	};
 
@@ -299,9 +325,12 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		recipient: string,
 	): PushAttachment[] => {
 		if (!message) return [];
+
 		const viewed = channels.forViewer(message, recipient);
+
 		const source =
 			viewed.attachments.length > 0 ? viewed.attachments : (viewed.forward?.attachments ?? []);
+
 		return source.map((attachment) => ({
 			mimeType: attachment.mimeType,
 			url: attachment.url,
@@ -313,8 +342,8 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		view: View,
 		message: MessageView | undefined,
 		recipient: string,
-	): View =>
-		view.message && message
+	): View => {
+		return view.message && message
 			? {
 					...view,
 					message: {
@@ -323,6 +352,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 					},
 				}
 			: view;
+	};
 
 	const publishNotifications = async (
 		rows: IndexedNotificationRow[],
@@ -330,6 +360,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		message?: MessageView,
 	): Promise<void> => {
 		if (rows.length === 0) return;
+
 		const views = await hydrateNotifications(notifications, rows, notificationAuthors);
 		const byId = new Map(rows.map((row) => [row.id, row]));
 		const servable: ServableNotification[] = [];
@@ -350,7 +381,9 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 
 		for (const view of views) {
 			const row = byId.get(view.id);
+
 			if (!row) continue;
+
 			const rendered = withFullMessage(view, message, row.recipient);
 
 			ctx.announce.toUser(row.recipient, notificationEvent(rendered));
@@ -393,8 +426,10 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		if (servable.length === 0 || !push.enabled) return;
 
 		const suppressed = new Map<string, Set<string>>();
+
 		for (const space of new Set(servable.map(({ row }) => row.space))) {
 			const recipients = servable.filter(({ row }) => row.space === space);
+
 			suppressed.set(
 				space,
 				await pushSuppressedFor(
@@ -404,6 +439,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 				),
 			);
 		}
+
 		await Promise.all(
 			servable
 				.filter(({ row }) => !suppressed.get(row.space)?.has(row.recipient))
@@ -428,7 +464,9 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		published?: MessageView,
 	): Promise<void> => {
 		if (!push.enabled) return;
+
 		const table = ctx.database.tables.messages;
+
 		const [[profile], [message]] = await Promise.all([
 			actors.hydrate([author]).then((profiles) => [...profiles.values()]),
 			ctx.database.db
@@ -441,6 +479,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 				.where(and(eq(table.space, space), eq(table.author, author), eq(table.rkey, rkey)))
 				.limit(1),
 		]);
+
 		await deliverMessageEdited(
 			notifications,
 			push.senders,
@@ -450,6 +489,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 						const resolved = message
 							? actors.resolveMessageAuthor(message, profile, space, recipient)
 							: profile;
+
 						return senderProfile(resolved ?? profile);
 					}
 				: undefined,
@@ -601,15 +641,19 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 
 	const publishMember = async (community: string, did: string): Promise<void> => {
 		const member = await communities.memberOf(community, did);
+
 		if (!member) return;
+
 		ctx.announce.toCommunity(community, memberEvent("update", community, member));
 	};
 
 	const logDelivery = (change: RepoChange, published: number): void => {
 		const timing = change.timing;
+
 		if (published === 0 || !timing) return;
 
 		const publishedAt = Date.now();
+
 		const detail = {
 			space: change.space,
 			author: change.author,
@@ -623,8 +667,10 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 
 		if (detail.totalMs !== null && detail.totalMs > SLOW_DELIVERY_MS) {
 			ctx.log.warn(detail, "sync.deliverySlow");
+
 			return;
 		}
+
 		ctx.log.debug(detail, "sync.delivered");
 	};
 
@@ -681,7 +727,9 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 
 	const reopenOnPost = async (space: string, community: string, postedAt: string) => {
 		const row = await threads.row(space);
+
 		if (!row?.closedAt || postedAt <= row.closedAt) return;
+
 		await reopenThread(ctx, row);
 		await publishThread(space, community, "update");
 	};
@@ -698,18 +746,23 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 
 	const publishReadCursors = async (did: string, community: string): Promise<void> => {
 		const table = ctx.database.tables.readCursors;
+
 		const rows = await ctx.database.db
 			.select({ channel: table.channel, cursor: table.cursor })
 			.from(table)
 			.where(and(eq(table.did, did), eq(table.community, community)));
+
 		if (rows.length > 0) ctx.announce.toUser(did, readCursorEvent(community, rows));
 	};
 
 	const publishFollow = async (space: string, community: string, did: string): Promise<void> => {
 		const row = await threads.row(space);
+
 		if (!row) return;
+
 		const authz = await ctx.loader.authz(community, did);
 		const view = await threads.view(row, authz, did);
+
 		if (view) {
 			ctx.announce.toUser(
 				did,
@@ -725,15 +778,19 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		const owners = new Set(
 			puts.flatMap((put) => {
 				if (put.collection !== COLLECTIONS.emojiFollow) return [];
+
 				const owner = emojiSubjectOwner(String(put.value.subject ?? ""));
+
 				return owner && owner !== did ? [owner] : [];
 			}),
 		);
+
 		for (const owner of owners) {
 			await ensureEmojiTracked(ctx, owner).catch((error: unknown) =>
 				ctx.log.debug({ err: error, owner }, "emoji.ownerUnreachable"),
 			);
 		}
+
 		await announceLibrary(ctx, did).catch((error: unknown) =>
 			ctx.log.warn({ err: error, did }, "emoji.libraryAnnounceFailed"),
 		);
@@ -741,6 +798,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 
 	const handle = async (change: RepoChange): Promise<void> => {
 		const space = spaceContextFor(change.space);
+
 		if (!space) return;
 
 		if (isPersonalSpace(space)) {
@@ -748,19 +806,24 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 				space.authority,
 				preferencesEvent(await loadPreferences(ctx, space.authority)),
 			);
+
 			for (const put of change.puts) {
 				if (put.collection === COLLECTIONS.channelRead) {
 					await publishReadCursors(space.authority, put.rkey);
 					push.readMoved(space.authority, put.rkey, readCursorsOf(put.value));
+
 					void federateRead(space.authority, put.rkey, readCursorsOf(put.value)).catch(
 						(error: unknown) => ctx.log.warn({ error }, "federation.readFailed"),
 					);
 				}
 			}
+
 			const follows = [...change.puts, ...change.deletes].filter(
 				(entry) => entry.collection === COLLECTIONS.emojiFollow,
 			);
+
 			if (follows.length > 0) await publishEmojiLibrary(space.authority, change.puts);
+
 			return;
 		}
 
@@ -778,6 +841,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 
 		for (const put of change.puts) {
 			if (put.replayed) continue;
+
 			if (put.collection === COLLECTIONS.message && space.community) {
 				const refusal = messageTimeRefusal(
 					ctx.projections,
@@ -787,33 +851,44 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 						bridged: put.value.bridged as { imported?: boolean } | undefined,
 					},
 				);
+
 				if (refusal) continue;
+
 				const imported =
 					(put.value.bridged as { imported?: unknown } | undefined)?.imported === true;
+
 				const backdated =
 					put.recovered === true && recoveredLongAgo(ctx.projections.now(), put.rkey);
+
 				const published = await publishMessage(change.space, change.author, put.rkey, {
 					imported,
 					announced: backdated || announcedByBridgeRoute(change, put.value),
 				});
+
 				publishedMessages += 1;
+
 				if (imported || backdated) continue;
+
 				const wasEdited = published ? Boolean(published.updatedAt) : Boolean(put.value.updatedAt);
+
 				if (isThreadSpace(space)) {
 					if (!wasEdited) {
 						await reopenOnPost(change.space, space.community, String(put.value.createdAt ?? ""));
 					}
+
 					await publishThreadActivity(change.space, space.community);
 				}
 
 				const parent = messagePointerOf(change.space, put.value.parentUri, put.value.parent);
 				const community = space.community;
 				const text = previewTextOf(put.value);
+
 				const edited = wasEdited
 					? pushMessageEdited(change.space, change.author, put.rkey, text, published).catch(
 							(error) => ctx.log.warn({ error }, "push.editFailed"),
 						)
 					: Promise.resolve();
+
 				void edited
 					.then(() =>
 						indexMessage(notifications, {
@@ -837,6 +912,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 
 			if (put.collection === COLLECTIONS.label) {
 				const value = put.value as LabelValue;
+
 				ctx.announce.toChannel(
 					change.space,
 					labelFrame(value.neg ? "negate" : "create", change.space, change.author, value),
@@ -908,6 +984,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 					ctx.log.warn({ error }, "notifications.retractFailed"),
 				);
 			}
+
 			if (
 				entry.collection === COLLECTIONS.reaction &&
 				entry.previous &&
@@ -918,6 +995,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 					reactionFrame("delete", change, entry.previous, entry.rkey),
 				);
 			}
+
 			if (space.community && entry.collection === COLLECTIONS.channel) {
 				ctx.announce.channelChanged(space.community, change.space, "delete");
 			}
@@ -926,6 +1004,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 				const frame = threadEvent("delete", space.community, {
 					space: change.space,
 				});
+
 				ctx.announce.toCommunity(space.community, frame);
 				ctx.announce.toBridges(space.community, frame);
 			}

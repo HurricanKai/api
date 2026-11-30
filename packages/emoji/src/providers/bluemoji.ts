@@ -33,23 +33,30 @@ const FORMAT_FOR_MIME: Record<string, FormatKey> = {
 	"image/gif": "gif_128",
 };
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-	typeof value === "object" && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> => {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+};
 
-const optionalString = (value: unknown): string | undefined =>
-	typeof value === "string" && value.trim() ? value : undefined;
+const optionalString = (value: unknown): string | undefined => {
+	return typeof value === "string" && value.trim() ? value : undefined;
+};
 
 const cidOf = (value: unknown): string | undefined => {
 	if (!isObject(value)) return undefined;
+
 	const ref = value.ref;
+
 	if (isObject(ref) && typeof ref.$link === "string") return ref.$link;
 	if (typeof value.cid === "string") return value.cid;
+
 	return undefined;
 };
 
 const blobImage = (value: unknown, format: EmojiFormat, pixels?: number): EmojiImage | null => {
 	const cid = cidOf(value);
+
 	if (!cid || !isObject(value)) return null;
+
 	return {
 		cid,
 		format,
@@ -60,24 +67,32 @@ const blobImage = (value: unknown, format: EmojiFormat, pixels?: number): EmojiI
 	};
 };
 
-const bareName = (name: string) => name.replace(/^:+/, "").replace(/:+$/, "");
+const bareName = (name: string) => {
+	return name.replace(/^:+/, "").replace(/:+$/, "");
+};
 
 const parseItem = (value: unknown): ParsedEmoji | null => {
 	if (!isObject(value) || !isObject(value.formats)) return null;
 	if (typeof value.name !== "string" || typeof value.createdAt !== "string") return null;
 
 	const formats = value.formats;
+
 	const images = FORMATS.flatMap(({ key, format }) => {
 		const image = blobImage(formats[key], format, format === "lottie" ? undefined : 128);
+
 		return image ? [image] : [];
 	});
+
 	if (images.length === 0) {
 		const original = blobImage(formats.original, "other");
+
 		if (original) images.push(original);
 	}
+
 	if (images.length === 0) return null;
 
 	const name = bareName(value.name);
+
 	if (!name) return null;
 
 	return {
@@ -95,6 +110,7 @@ const parseItem = (value: unknown): ParsedEmoji | null => {
 const parsePack = (value: unknown): ParsedPack | null => {
 	if (!isObject(value)) return null;
 	if (typeof value.name !== "string" || typeof value.createdAt !== "string") return null;
+
 	return {
 		name: value.name,
 		createdAt: value.createdAt,
@@ -105,6 +121,7 @@ const parsePack = (value: unknown): ParsedPack | null => {
 const parseMembership = (value: unknown): ParsedMembership | null => {
 	if (!isObject(value)) return null;
 	if (typeof value.subject !== "string" || typeof value.pack !== "string") return null;
+
 	return {
 		subject: value.subject,
 		pack: value.pack,
@@ -126,6 +143,7 @@ export const bluemojiProvider: EmojiProvider = {
 	parseMembership,
 	buildItem: ({ name, image, createdAt }) => {
 		const key = FORMAT_FOR_MIME[image.mimeType] ?? "png_128";
+
 		return {
 			collection: BLUEMOJI.item,
 			rkey: name,

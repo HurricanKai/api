@@ -95,6 +95,7 @@ beforeEach(async () => {
 	channelState = null;
 
 	const ctx = contextFor();
+
 	const server = createXrpcServer(undefined, {
 		payload: { jsonLimit: 100_000, blobLimit: 100_000 },
 		catchall: undefined,
@@ -147,6 +148,7 @@ describe("notifySpaceUpdate", () => {
 		});
 
 		expect(response.status).toBe(200);
+
 		expect(calls.writes).toEqual([
 			[
 				MEMBERS_SPACE,
@@ -183,6 +185,7 @@ describe("notifySpaceUpdate", () => {
 		});
 
 		expect(response.status).toBe(200);
+
 		expect(calls.removals).toEqual([
 			[MEMBERS_SPACE, MEMBER, { spaceRev: NEXT_REV, prevSpaceRev: undefined }],
 		]);
@@ -242,16 +245,18 @@ describe("checkAccess", () => {
 		expect(await response.json()).toEqual({ read: false, write: false });
 	});
 
-	const channelWith = (deny: string[]): ChannelState => ({
-		space: CHANNEL_SPACE,
-		skey: "3lkchannel001",
-		ownerOnly: false,
-		allowedRoles: [],
-		allowedMembers: [],
-		visibleToRoles: [],
-		visibleToMembers: [],
-		overrides: [{ member: MEMBER, allow: [], deny }],
-	});
+	const channelWith = (deny: string[]): ChannelState => {
+		return {
+			space: CHANNEL_SPACE,
+			skey: "3lkchannel001",
+			ownerOnly: false,
+			allowedRoles: [],
+			allowedMembers: [],
+			visibleToRoles: [],
+			visibleToMembers: [],
+			overrides: [{ member: MEMBER, allow: [], deny }],
+		};
+	};
 
 	it("grants write to a member who may only react", async () => {
 		channelState = channelWith(["message.send"]);

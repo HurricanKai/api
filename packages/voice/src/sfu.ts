@@ -91,6 +91,7 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 		deps: VoiceSfuDependencies = {},
 	): Promise<VoiceSfu> {
 		const config = parseVoiceSfuConfig(input);
+
 		const workerPool =
 			deps.workerPool ??
 			(await WorkerPool.create({
@@ -101,11 +102,14 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 					...(config.announcedIp ? { announcedIp: config.announcedIp } : {}),
 				},
 			}));
+
 		const sfu = new VoiceSfu(config, workerPool);
+
 		if (workerPool instanceof WorkerPool) {
 			workerPool.on("worker-died", (event) => sfu.emit("worker-died", event));
 			workerPool.on("worker-restarted", (event) => sfu.emit("worker-restarted", event));
 		}
+
 		return sfu;
 	}
 
@@ -171,16 +175,19 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 
 	async rtpCapabilities(channel: string): Promise<RtpCapabilities> {
 		const room = await this.getOrCreateRoom(channel);
+
 		return room.rtpCapabilities;
 	}
 
 	async listProducers(channel: string): Promise<ProducerSnapshot[]> {
 		const room = this.rooms.get(channel);
+
 		return room ? room.snapshotProducers() : [];
 	}
 
 	getVoiceState(channel: string, did: string): VoiceState {
 		const room = this.rooms.get(channel);
+
 		return room
 			? room.getVoiceState(did)
 			: { muted: false, deafened: false, serverMuted: false, serverDeafened: false };
@@ -193,9 +200,11 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 	async join(channel: string, did: string): Promise<void> {
 		const previousChannel = this.claimPresence(channel, did);
 		const room = await this.getOrCreateRoom(channel);
+
 		if (previousChannel) {
 			await this.rooms.get(previousChannel)?.leave(did, "superseded");
 		}
+
 		room.admit(did);
 	}
 
@@ -206,9 +215,11 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 	): Promise<WebRtcTransport> {
 		const previousChannel = this.claimPresence(channel, did);
 		const room = await this.getOrCreateRoom(channel);
+
 		if (previousChannel) {
 			await this.rooms.get(previousChannel)?.leave(did, "superseded");
 		}
+
 		return room.createTransport(did, direction);
 	}
 
@@ -219,6 +230,7 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 		dtlsParameters: DtlsParameters,
 	): Promise<void> {
 		const room = this.requireRoom(channel);
+
 		await room.connectTransport(did, transportId, dtlsParameters);
 	}
 
@@ -229,6 +241,7 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 		options: { kind: MediaKind; rtpParameters: RtpParameters; source: string },
 	): Promise<Producer> {
 		const room = this.requireRoom(channel);
+
 		return room.produce(did, transportId, options);
 	}
 
@@ -243,11 +256,13 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 		options: { producerId: string; rtpCapabilities: RtpCapabilities },
 	): Promise<Consumer> {
 		const room = this.requireRoom(channel);
+
 		return room.consume(did, transportId, options);
 	}
 
 	async resume(channel: string, did: string, consumerId: string): Promise<void> {
 		const room = this.requireRoom(channel);
+
 		await room.resumeConsumer(did, consumerId);
 	}
 
@@ -258,29 +273,35 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 		preference: ConsumerPreference,
 	): Promise<void> {
 		const room = this.requireRoom(channel);
+
 		await room.setConsumerPreference(did, consumerId, preference);
 	}
 
 	async moderate(channel: string, did: string, patch: VoicePatch): Promise<void> {
 		const room = this.requireRoom(channel);
+
 		await room.setServerState(did, patch);
 	}
 
 	async setSelfState(channel: string, did: string, patch: VoicePatch): Promise<void> {
 		const room = this.requireRoom(channel);
+
 		await room.setSelfState(did, patch);
 	}
 
 	setSpeaking(channel: string, did: string, speaking: boolean): void {
 		const room = this.requireRoom(channel);
+
 		room.setSpeaking(did, speaking);
 	}
 
 	async leave(channel: string, did: string, reason?: ParticipantLeftReason): Promise<void> {
 		const room = this.rooms.get(channel);
+
 		if (!room) {
 			return;
 		}
+
 		await room.leave(did, reason);
 	}
 
@@ -308,16 +329,19 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 		if (this.closed) {
 			return;
 		}
+
 		this.closed = true;
 
 		for (const timer of this.roomGraceTimers.values()) {
 			clearTimeout(timer);
 		}
+
 		this.roomGraceTimers.clear();
 
 		for (const room of this.rooms.values()) {
 			await room.close();
 		}
+
 		this.rooms.clear();
 		this.presence.clear();
 		this.moderation.clear();
@@ -332,12 +356,15 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 		}
 
 		const existing = this.rooms.get(channel);
+
 		if (existing) {
 			this.cancelGraceTimer(channel);
+
 			return existing;
 		}
 
 		const pending = this.roomCreations.get(channel);
+
 		if (pending) {
 			return pending;
 		}
@@ -345,13 +372,16 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 		const creation = this.createRoom(channel).finally(() => {
 			this.roomCreations.delete(channel);
 		});
+
 		this.roomCreations.set(channel, creation);
+
 		return creation;
 	}
 
 	private async createRoom(channel: string): Promise<VoiceRoom> {
 		const pooled = await this.workerPool.createRouter({ mediaCodecs: mediaCodecs() });
 		const router = pooled.router;
+
 		const room = await VoiceRoom.create(router, channel, {
 			webRtcTransportOptions: this.transportOptions(pooled),
 			...(pooled.worker === undefined ? {} : { worker: pooled.worker }),
@@ -376,22 +406,27 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 
 		if (this.closed) {
 			await room.close();
+
 			throw new Error("voice sfu is closed");
 		}
 
 		this.rooms.set(channel, room);
 		this.wireRoomEvents(channel, room);
+
 		room.on("router-lost", () => {
 			void this.discardRoom(channel, room).catch((error: unknown) =>
 				this.emit("room-close-failed", { channel, error }),
 			);
 		});
+
 		router.on("workerclose", () => {
 			void this.discardRoom(channel, room).catch((error: unknown) =>
 				this.emit("room-close-failed", { channel, error }),
 			);
 		});
+
 		this.emit("room-created", { channel });
+
 		return room;
 	}
 
@@ -399,6 +434,7 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 		if (this.rooms.get(channel) !== room) {
 			return;
 		}
+
 		this.rooms.delete(channel);
 		this.cancelGraceTimer(channel);
 		await room.close();
@@ -416,19 +452,23 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 
 	private moderationFor(channel: string): ModerationStore {
 		let store = this.moderation.get(channel);
+
 		if (!store) {
 			store = new Map();
 			this.moderation.set(channel, store);
 		}
+
 		return store;
 	}
 
 	private restrictionsFor(channel: string): RestrictionStore {
 		let store = this.restrictions.get(channel);
+
 		if (!store) {
 			store = new Map();
 			this.restrictions.set(channel, store);
 		}
+
 		return store;
 	}
 
@@ -436,19 +476,24 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 		room.on("participant-joined", ({ did }) => {
 			this.emit("participant-joined", { channel, did });
 		});
+
 		room.on("participant-left", ({ did, reason }) => {
 			this.emit("participant-left", { channel, did, ...(reason ? { reason } : {}) });
+
 			if (this.presence.get(did) === channel) {
 				this.presence.delete(did);
 			}
+
 			if (!this.closed && this.rooms.get(channel) === room && room.participantCount === 0) {
 				this.scheduleGraceTeardown(channel);
 			}
 		});
+
 		room.on("producer-added", (event) => this.emit("producer-added", { channel, ...event }));
 		room.on("producer-removed", (event) => this.emit("producer-removed", { channel, ...event }));
 		room.on("codec-unsupported", (event) => this.emit("codec-unsupported", { channel, ...event }));
 		room.on("speaking-changed", (event) => this.emit("speaking-changed", { channel, ...event }));
+
 		room.on("voice-state-changed", (event) =>
 			this.emit("voice-state-changed", { channel, ...event }),
 		);
@@ -456,30 +501,39 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 
 	private claimPresence(channel: string, did: string): string | null {
 		const previousChannel = this.presence.get(did);
+
 		this.presence.set(did, channel);
+
 		return previousChannel && previousChannel !== channel ? previousChannel : null;
 	}
 
 	private scheduleGraceTeardown(channel: string): void {
 		this.cancelGraceTimer(channel);
+
 		const timer = setTimeout(() => {
 			this.roomGraceTimers.delete(channel);
+
 			const room = this.rooms.get(channel);
+
 			if (!room || room.participantCount > 0) {
 				return;
 			}
+
 			this.rooms.delete(channel);
 			this.emit("room-closed", { channel });
+
 			void room
 				.close()
 				.catch((error: unknown) => this.emit("room-close-failed", { channel, error }));
 		}, this.config.roomGraceMs);
+
 		timer.unref?.();
 		this.roomGraceTimers.set(channel, timer);
 	}
 
 	private cancelGraceTimer(channel: string): void {
 		const timer = this.roomGraceTimers.get(channel);
+
 		if (timer) {
 			clearTimeout(timer);
 			this.roomGraceTimers.delete(channel);
@@ -488,9 +542,11 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 
 	private requireRoom(channel: string): VoiceRoom {
 		const room = this.rooms.get(channel);
+
 		if (!room) {
 			throw new Error(`no voice room for channel ${channel}`);
 		}
+
 		return room;
 	}
 }

@@ -75,10 +75,12 @@ export const probeNode: ProbeNode = async (url) => {
 				(select status from pg_stat_wal_receiver limit 1) as receiver,
 				pg_last_xact_replay_timestamp()::text as replayed_at`,
 		);
+
 		const epoch = await client
 			.query<{ epoch: number }>("select epoch from cluster_state where id = 'cluster'")
 			.then((result) => Number(result.rows[0]?.epoch ?? 0))
 			.catch(() => 0);
+
 		const row = status.rows[0];
 		const slotLag: Record<string, number> = {};
 
@@ -126,15 +128,18 @@ export const readDatabaseStatus = async (deps: {
 }): Promise<DatabaseStatus> => {
 	const probe = deps.probe ?? probeNode;
 	const capable = capableNodes(deps.nodes);
+
 	const probes = await Promise.all(
 		capable.map(async (node) => ({
 			node,
 			probe: await probe(nodeDatabaseUrl(deps.databaseUrl, node)).catch(() => null),
 		})),
 	);
+
 	const writable = probes.filter(
 		(entry) => entry.probe && !entry.probe.recovery && !entry.probe.readOnly,
 	);
+
 	const primary = writable.reduce<(typeof probes)[number] | null>(
 		(best, entry) =>
 			best === null || (entry.probe?.epoch ?? 0) > (best.probe?.epoch ?? 0) ? entry : best,

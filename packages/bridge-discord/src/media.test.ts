@@ -121,6 +121,7 @@ describe("previewEmbeds", () => {
 		expect(
 			previewEmbeds([{ url: preview.url, siteName: "Example" }], [], MAX_DISCORD_EMBEDS),
 		).toEqual([{ url: preview.url, title: "Example" }]);
+
 		expect(previewEmbeds([{ url: preview.url }], [], MAX_DISCORD_EMBEDS)).toEqual([
 			{ url: preview.url, title: preview.url },
 		]);

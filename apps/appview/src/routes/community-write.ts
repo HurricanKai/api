@@ -54,15 +54,22 @@ import type { RouteDeps } from "./types.js";
 type InvitationView = social.colibri.beta.community.defs.InvitationView;
 type MemberView = social.colibri.beta.community.defs.MemberView;
 
-const communityNotFound = () =>
-	new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
+const communityNotFound = () => {
+	return new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
+};
 
-const forbidden = (permission: Permission) =>
-	new InvalidRequestError(`the requesting user lacks the ${permission} permission`, "Forbidden");
+const forbidden = (permission: Permission) => {
+	return new InvalidRequestError(
+		`the requesting user lacks the ${permission} permission`,
+		"Forbidden",
+	);
+};
 
 const requireCommunity = async (ctx: AppContext, community: string) => {
 	const row = await ctx.loader.community(community);
+
 	if (!row) throw communityNotFound();
+
 	return row;
 };
 
@@ -74,15 +81,17 @@ const invitationView = (row: {
 	expiresAt: string | null;
 	uses: number;
 	maxUses: number | null;
-}): InvitationView => ({
-	code: row.code,
-	createdBy: asDid(row.createdBy),
-	active: row.active,
-	createdAt: asDatetime(row.createdAt),
-	expiresAt: row.expiresAt ? asDatetime(row.expiresAt) : undefined,
-	uses: row.uses,
-	maxUses: row.maxUses ?? undefined,
-});
+}): InvitationView => {
+	return {
+		code: row.code,
+		createdBy: asDid(row.createdBy),
+		active: row.active,
+		createdAt: asDatetime(row.createdAt),
+		expiresAt: row.expiresAt ? asDatetime(row.expiresAt) : undefined,
+		uses: row.uses,
+		maxUses: row.maxUses ?? undefined,
+	};
+};
 
 const provisionedView = async (
 	communities: CommunityViews,
@@ -97,6 +106,7 @@ const provisionedView = async (
 	managingApp: string,
 ): Promise<{ community: CommunityView }> => {
 	const now = new Date().toISOString();
+
 	const row = {
 		did: provisioned.did,
 		handle: provisioned.handle,
@@ -118,6 +128,7 @@ const provisionedView = async (
 		moderationSpace: provisioned.spaces.moderation,
 		indexedAt: now,
 	};
+
 	const authz = {
 		actor: callerDid,
 		community: provisioned.did,
@@ -158,9 +169,12 @@ const provisionedView = async (
 	return { community: await communities.community(row, authz, 1) };
 };
 
-const isTransportFailure = (error: unknown): error is Error =>
-	error instanceof Error &&
-	(error.name === "TypeError" || error.name === "AbortError" || error.name === "TimeoutError");
+const isTransportFailure = (error: unknown): error is Error => {
+	return (
+		error instanceof Error &&
+		(error.name === "TypeError" || error.name === "AbortError" || error.name === "TimeoutError")
+	);
+};
 
 const provisioningFailure = (error: unknown): never => {
 	if (error instanceof ProvisioningRefused) {
@@ -173,24 +187,29 @@ const provisioningFailure = (error: unknown): never => {
 				throw new InvalidRequestError(error.message, "PdsUnavailable");
 		}
 	}
+
 	if (error instanceof XrpcError) {
 		if (/exists|available|taken/i.test(error.code)) {
 			throw new InvalidRequestError(error.message, "AlreadyExists");
 		}
+
 		if (error.status === 501 || error.code === "MethodNotImplemented") {
 			throw new InvalidRequestError(
 				`${error.message} (does that PDS implement com.atproto.space.createSpace?)`,
 				"SpacesUnsupported",
 			);
 		}
+
 		throw new InvalidRequestError(error.message, "UpstreamFailure");
 	}
+
 	if (isTransportFailure(error)) {
 		throw new InvalidRequestError(
 			`could not reach the PDS while provisioning (${error.message})`,
 			"UpstreamFailure",
 		);
 	}
+
 	throw error;
 };
 
@@ -206,6 +225,7 @@ export const handleCreateCommunity = async (
 	},
 ): Promise<{ community: CommunityView }> => {
 	let provisioned: ProvisionedCommunity;
+
 	try {
 		provisioned = await ctx.provisioner.create(
 			{
@@ -242,11 +262,13 @@ export const handleAdoptCommunity = async (
 		.from(ctx.database.tables.communities)
 		.where(eq(ctx.database.tables.communities.did, input.did))
 		.limit(1);
+
 	if (existing) {
 		throw new InvalidRequestError(`${input.did} is already a community here`, "AlreadyExists");
 	}
 
 	let pdsEndpoint: string;
+
 	try {
 		pdsEndpoint = await ctx.hosts.hostFor(input.did);
 	} catch (error) {
@@ -257,6 +279,7 @@ export const handleAdoptCommunity = async (
 	}
 
 	let provisioned: ProvisionedCommunity;
+
 	try {
 		provisioned = await ctx.provisioner.adopt(
 			{
@@ -274,12 +297,15 @@ export const handleAdoptCommunity = async (
 	} catch (error) {
 		if (isCredentialRejection(error)) {
 			await ctx.credentials.forget(input.did);
+
 			throw new InvalidRequestError(
 				"the PDS refused the given identifier and password",
 				"CredentialsRejected",
 			);
 		}
+
 		await ctx.credentials.forget(input.did);
+
 		return provisioningFailure(error);
 	}
 
@@ -304,6 +330,7 @@ export const handleUpdateCommunity = async (
 ): Promise<{ community: CommunityView }> => {
 	const row = await requireCommunity(ctx, input.community);
 	const authz = await ctx.loader.authz(input.community, callerDid);
+
 	if (!has(authz, "community.manage")) throw forbidden("community.manage");
 
 	const nextName = input.name ?? row.name;
@@ -316,6 +343,7 @@ export const handleUpdateCommunity = async (
 	const nextLabelers = input.labelers ?? row.labelers;
 
 	const spaces = communitySpaces(input.community);
+
 	const categories = await ctx.database.db
 		.select({ rkey: ctx.database.tables.categories.rkey })
 		.from(ctx.database.tables.categories)
@@ -343,6 +371,7 @@ export const handleUpdateCommunity = async (
 				...(row.migratedFrom ? { migratedFrom: row.migratedFrom } : {}),
 			},
 		});
+
 		await writeCommunitySettings(ctx, ctx.writer, input.community, {
 			categoryOrder: categories.map((category) => category.rkey),
 			requiresApprovalToJoin: nextRequiresApproval,
@@ -354,6 +383,7 @@ export const handleUpdateCommunity = async (
 		});
 	} catch (error) {
 		if (error instanceof CommunityCredentialError) throw credentialsUnavailable(error);
+
 		throw error;
 	}
 
@@ -370,7 +400,9 @@ export const handleUpdateCommunity = async (
 		customEmoji: nextCustomEmoji,
 		labelers: nextLabelers,
 	};
+
 	const total = await countMembers(ctx, input.community);
+
 	return { community: await communities.community(mergedRow, authz, total) };
 };
 
@@ -383,17 +415,19 @@ const MAX_IMAGE_BYTES: Record<CommunityImageKind, number> = {
 
 export type CommunityImageKind = "picture" | "banner";
 
-const unsupportedImage = (mimeType: string) =>
-	new InvalidRequestError(
+const unsupportedImage = (mimeType: string) => {
+	return new InvalidRequestError(
 		`${mimeType} is not an accepted community image type`,
 		"UnsupportedImage",
 	);
+};
 
-const imageTooLarge = (kind: CommunityImageKind) =>
-	new InvalidRequestError(
+const imageTooLarge = (kind: CommunityImageKind) => {
+	return new InvalidRequestError(
 		`a community ${kind} may not exceed ${MAX_IMAGE_BYTES[kind] / 1024 / 1024}MB`,
 		"ImageTooLarge",
 	);
+};
 
 const readCappedBytes = async (
 	source: AsyncIterable<Uint8Array> | Uint8Array,
@@ -401,21 +435,29 @@ const readCappedBytes = async (
 ): Promise<Uint8Array> => {
 	if (source instanceof Uint8Array) {
 		if (source.byteLength > MAX_IMAGE_BYTES[kind]) throw imageTooLarge(kind);
+
 		return source;
 	}
+
 	const chunks: Uint8Array[] = [];
 	let total = 0;
+
 	for await (const chunk of source) {
 		total += chunk.byteLength;
+
 		if (total > MAX_IMAGE_BYTES[kind]) throw imageTooLarge(kind);
+
 		chunks.push(chunk);
 	}
+
 	const out = new Uint8Array(total);
 	let offset = 0;
+
 	for (const chunk of chunks) {
 		out.set(chunk, offset);
 		offset += chunk.byteLength;
 	}
+
 	return out;
 };
 
@@ -430,6 +472,7 @@ const communityImageView = async (
 	const communities = new CommunityViews(ctx, actors);
 	const authz = await ctx.loader.authz(community, callerDid);
 	const total = await countMembers(ctx, community);
+
 	return {
 		community: await communities.community({ ...row, ...next }, authz, total),
 	};
@@ -444,9 +487,11 @@ const writeCommunityImage = async (
 ): Promise<{ community: CommunityView }> => {
 	const row = await requireCommunity(ctx, community);
 	const authz = await ctx.loader.authz(community, callerDid);
+
 	if (!has(authz, "community.manage")) throw forbidden("community.manage");
 
 	const spaces = communitySpaces(community);
+
 	const existing = await ctx.writer.currentRecord(
 		community,
 		spaces.profile,
@@ -462,6 +507,7 @@ const writeCommunityImage = async (
 		...(row.description ? { description: row.description } : {}),
 		...(row.migratedFrom ? { migratedFrom: row.migratedFrom } : {}),
 	};
+
 	if (blob) record[kind] = blob;
 	else delete record[kind];
 
@@ -474,12 +520,14 @@ const writeCommunityImage = async (
 		});
 	} catch (error) {
 		if (error instanceof CommunityCredentialError) throw credentialsUnavailable(error);
+
 		throw error;
 	}
 
 	ctx.announce.toCommunity(community, communityEvent("update", community));
 
 	const cid = blob ? blob.ref.$link : null;
+
 	return communityImageView(ctx, community, callerDid, row, {
 		[kind === "picture" ? "pictureCid" : "bannerCid"]: cid,
 	});
@@ -492,25 +540,32 @@ export const handlePutCommunityImage = async (
 	body: AsyncIterable<Uint8Array> | Uint8Array,
 ): Promise<{ community: CommunityView }> => {
 	await requireCommunity(ctx, params.community);
+
 	const authz = await ctx.loader.authz(params.community, callerDid);
+
 	if (!has(authz, "community.manage")) throw forbidden("community.manage");
 
 	const bytes = await readCappedBytes(body, params.kind);
+
 	if (bytes.byteLength === 0) throw unsupportedImage("an empty body");
 
 	let mimeType: string;
+
 	try {
 		mimeType = await sniffMimeType(bytes);
 	} catch {
 		throw unsupportedImage("the supplied bytes");
 	}
+
 	if (!IMAGE_MIME_TYPES.has(mimeType)) throw unsupportedImage(mimeType);
 
 	let blob: Awaited<ReturnType<typeof ctx.writer.uploadBlob>>;
+
 	try {
 		blob = await ctx.writer.uploadBlob(params.community, bytes, mimeType);
 	} catch (error) {
 		if (error instanceof CommunityCredentialError) throw credentialsUnavailable(error);
+
 		throw error;
 	}
 
@@ -521,8 +576,9 @@ export const handleDeleteCommunityImage = async (
 	ctx: AppContext,
 	callerDid: string,
 	params: { community: string; kind: CommunityImageKind },
-): Promise<{ community: CommunityView }> =>
-	writeCommunityImage(ctx, callerDid, params.community, params.kind, null);
+): Promise<{ community: CommunityView }> => {
+	return writeCommunityImage(ctx, callerDid, params.community, params.kind, null);
+};
 
 export const handleDeleteCommunity = async (
 	ctx: AppContext,
@@ -530,16 +586,20 @@ export const handleDeleteCommunity = async (
 	community: string,
 ): Promise<void> => {
 	await requireCommunity(ctx, community);
+
 	const authz = await ctx.loader.authz(community, callerDid);
+
 	if (!has(authz, "community.delete")) throw forbidden("community.delete");
 
 	const spaces = await communitySpaceUris(ctx.database, community);
 
 	try {
 		const host = await ctx.credentials.connect(community);
+
 		await ctx.provisioner.destroy(community, host, spaces);
 	} catch (error) {
 		if (error instanceof CommunityCredentialError) throw credentialsUnavailable(error);
+
 		throw error;
 	}
 
@@ -559,6 +619,7 @@ export const handleJoinCommunity = async (
 ): Promise<{ status: "joined" | "pending"; member?: MemberView }> => {
 	try {
 		const outcome = await membership.join(community, callerDid, invitation);
+
 		if (outcome.status === "pending") return { status: "pending" };
 
 		await seedReadCursorsOnJoin(ctx, community, callerDid);
@@ -569,10 +630,12 @@ export const handleJoinCommunity = async (
 			joinedAt: asDatetime(new Date().toISOString()),
 			nickname: undefined,
 		};
+
 		return { status: "joined", member };
 	} catch (error) {
 		if (error instanceof MembershipError) throw membershipErrorToXrpc(error);
 		if (error instanceof CommunityCredentialError) throw credentialsUnavailable(error);
+
 		throw error;
 	}
 };
@@ -584,12 +647,14 @@ export const handleLeaveCommunity = async (
 	community: string,
 ): Promise<void> => {
 	await requireCommunity(ctx, community);
+
 	try {
 		await membership.leave(community, callerDid);
 		ctx.announce.toCommunity(community, memberGoneEvent(community, callerDid));
 	} catch (error) {
 		if (error instanceof MembershipError) throw membershipErrorToXrpc(error);
 		if (error instanceof CommunityCredentialError) throw credentialsUnavailable(error);
+
 		throw error;
 	}
 };
@@ -602,16 +667,20 @@ export const handleSetMemberRoles = async (
 	input: { community: string; subject: string; roles: string[] },
 ): Promise<{ member: MemberView }> => {
 	await requireCommunity(ctx, input.community);
+
 	const authz = await ctx.loader.authz(input.community, callerDid);
+
 	if (!has(authz, "role.manage")) throw forbidden("role.manage");
 
 	const targetBefore = await ctx.loader.authz(input.community, input.subject);
 	let roles: string[];
+
 	try {
 		roles = await membership.setRoles(input.community, callerDid, input.subject, input.roles);
 	} catch (error) {
 		if (error instanceof MembershipError) throw membershipErrorToXrpc(error);
 		if (error instanceof CommunityCredentialError) throw credentialsUnavailable(error);
+
 		throw error;
 	}
 
@@ -621,7 +690,9 @@ export const handleSetMemberRoles = async (
 		joinedAt: asDatetime(targetBefore.member?.joinedAt ?? new Date().toISOString()),
 		nickname: targetBefore.member?.nickname ?? undefined,
 	};
+
 	ctx.announce.toCommunity(input.community, memberEvent("update", input.community, member));
+
 	return { member };
 };
 
@@ -633,17 +704,20 @@ export const handleTransferOwnership = async (
 	input: { community: string; subject: string },
 ): Promise<{ owner: MemberView; previousOwner: MemberView }> => {
 	await requireCommunity(ctx, input.community);
+
 	const [callerBefore, subjectBefore] = await Promise.all([
 		ctx.loader.authz(input.community, callerDid),
 		ctx.loader.authz(input.community, input.subject),
 	]);
 
 	let result: { owner: string[]; previousOwner: string[] };
+
 	try {
 		result = await membership.transferOwnership(input.community, callerDid, input.subject);
 	} catch (error) {
 		if (error instanceof MembershipError) throw membershipErrorToXrpc(error);
 		if (error instanceof CommunityCredentialError) throw credentialsUnavailable(error);
+
 		throw error;
 	}
 
@@ -651,22 +725,27 @@ export const handleTransferOwnership = async (
 		did: string,
 		before: Awaited<ReturnType<typeof ctx.loader.authz>>,
 		roles: string[],
-	): Promise<MemberView> => ({
-		actor: await actors.one(did),
-		roles: roles.map(asRecordKey),
-		joinedAt: asDatetime(before.member?.joinedAt ?? new Date().toISOString()),
-		nickname: before.member?.nickname ?? undefined,
-	});
+	): Promise<MemberView> => {
+		return {
+			actor: await actors.one(did),
+			roles: roles.map(asRecordKey),
+			joinedAt: asDatetime(before.member?.joinedAt ?? new Date().toISOString()),
+			nickname: before.member?.nickname ?? undefined,
+		};
+	};
 
 	const owner = await view(input.subject, subjectBefore, result.owner);
 	const previousOwner = await view(callerDid, callerBefore, result.previousOwner);
+
 	ctx.announce.toCommunity(input.community, memberEvent("update", input.community, owner));
+
 	if (callerBefore.member) {
 		ctx.announce.toCommunity(
 			input.community,
 			memberEvent("update", input.community, previousOwner),
 		);
 	}
+
 	return { owner, previousOwner };
 };
 
@@ -676,7 +755,9 @@ export const handleReorderCategories = async (
 	input: { community: string; categories: string[] },
 ): Promise<void> => {
 	await requireCommunity(ctx, input.community);
+
 	const authz = await ctx.loader.authz(input.community, callerDid);
+
 	if (!has(authz, "category.update")) throw forbidden("category.update");
 
 	const existing = await ctx.database.db
@@ -686,9 +767,11 @@ export const handleReorderCategories = async (
 
 	const existingSet = new Set(existing.map((category) => category.rkey));
 	const suppliedSet = new Set(input.categories);
+
 	const matches =
 		existingSet.size === suppliedSet.size &&
 		[...existingSet].every((rkey) => suppliedSet.has(rkey));
+
 	if (!matches) {
 		throw new InvalidRequestError(
 			"the supplied categories do not match the community's existing set",
@@ -702,6 +785,7 @@ export const handleReorderCategories = async (
 		});
 	} catch (error) {
 		if (error instanceof CommunityCredentialError) throw credentialsUnavailable(error);
+
 		throw error;
 	}
 };
@@ -712,7 +796,9 @@ export const handleCreateInvitation = async (
 	input: { community: string; maxUses?: number; expiresAt?: string },
 ): Promise<{ invitation: InvitationView }> => {
 	await requireCommunity(ctx, input.community);
+
 	const authz = await ctx.loader.authz(input.community, callerDid);
+
 	if (!has(authz, "invitation.create")) throw forbidden("invitation.create");
 
 	const row = {
@@ -725,8 +811,10 @@ export const handleCreateInvitation = async (
 		createdAt: new Date().toISOString(),
 		expiresAt: input.expiresAt ?? null,
 	};
+
 	await ctx.database.db.insert(ctx.database.tables.invitations).values(row);
 	announceInvitation(ctx, "create", input.community, row.code);
+
 	return { invitation: invitationView(row) };
 };
 
@@ -737,7 +825,9 @@ export const handleDeleteInvitation = async (
 	code: string,
 ): Promise<void> => {
 	await requireCommunity(ctx, community);
+
 	const authz = await ctx.loader.authz(community, callerDid);
+
 	if (!has(authz, "invitation.delete")) throw forbidden("invitation.delete");
 
 	const [existing] = await ctx.database.db
@@ -750,6 +840,7 @@ export const handleDeleteInvitation = async (
 			),
 		)
 		.limit(1);
+
 	if (!existing) {
 		throw new InvalidRequestError("no invitation exists with that code", "InvitationNotFound");
 	}
@@ -757,6 +848,7 @@ export const handleDeleteInvitation = async (
 	await ctx.database.db
 		.delete(ctx.database.tables.invitations)
 		.where(eq(ctx.database.tables.invitations.code, code));
+
 	announceInvitation(ctx, "delete", community, code);
 };
 
@@ -767,6 +859,7 @@ export const handleRegisterCredentials = async (
 ): Promise<void> => {
 	if (await ctx.credentials.has(input.community)) {
 		const authz = await ctx.loader.authz(input.community, callerDid);
+
 		if (!isAdmin(authz)) {
 			throw new InvalidRequestError(
 				"only an administrator of this community may replace its stored credentials",
@@ -776,6 +869,7 @@ export const handleRegisterCredentials = async (
 	}
 
 	let pdsEndpoint: string;
+
 	try {
 		pdsEndpoint = await ctx.hosts.hostFor(input.community);
 	} catch (error) {
@@ -786,6 +880,7 @@ export const handleRegisterCredentials = async (
 	}
 
 	const client = ctx.credentials.clientFor(pdsEndpoint);
+
 	try {
 		await client.login({ identifier: input.identifier, password: input.password });
 	} catch {
@@ -802,12 +897,14 @@ export const handleRegisterCredentials = async (
 		password: input.password,
 		source: "registered",
 	});
+
 	void backfillDefaultRole(ctx, input.community);
 };
 
 export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): void => {
 	const actors = new ActorViews(ctx);
 	const communities = new CommunityViews(ctx, actors);
+
 	const membership = new Membership({
 		db: ctx.database.db,
 		tables: ctx.database.tables,
@@ -867,6 +964,7 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 		auth: auth.required,
 		handler: async ({ input, auth: caller }) => {
 			await handleDeleteCommunity(ctx, caller.credentials.did, input.body.community);
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -882,11 +980,13 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 				input.body.community,
 				input.body.invitation,
 			);
+
 			if (body.member) {
 				ctx.announce.toCommunity(
 					input.body.community,
 					memberEvent("join", input.body.community, body.member),
 				);
+
 				ctx.announce.toUser(
 					caller.credentials.did,
 					memberEvent("join", input.body.community, body.member),
@@ -894,6 +994,7 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 			} else {
 				announceApplication(ctx, "create", input.body.community, caller.credentials.did);
 			}
+
 			return { encoding: "application/json" as const, body };
 		},
 	});
@@ -902,6 +1003,7 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 		auth: auth.required,
 		handler: async ({ input, auth: caller }) => {
 			await handleLeaveCommunity(ctx, membership, caller.credentials.did, input.body.community);
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -932,6 +1034,7 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 		auth: auth.required,
 		handler: async ({ input, auth: caller }) => {
 			await handleReorderCategories(ctx, caller.credentials.did, input.body);
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -953,6 +1056,7 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 				input.body.community,
 				input.body.code,
 			);
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -972,6 +1076,7 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 		auth: auth.required,
 		handler: async ({ input, auth: caller }) => {
 			await handleRegisterCredentials(ctx, caller.credentials.did, input.body);
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});

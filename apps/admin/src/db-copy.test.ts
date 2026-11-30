@@ -31,12 +31,14 @@ const fill = async (database: Database) => {
 		registeredAt: AT,
 		heartbeatAt: AT,
 	});
+
 	await primary.insert(tables.clusterState).values({
 		id: "cluster",
 		mainNodeId: "hel-1",
 		rolloutPaused: true,
 		updatedAt: AT,
 	});
+
 	await primary.insert(tables.messages).values(
 		Array.from({ length: 2_500 }, (_, index) => ({
 			space: "at://did:plc:space/social.colibri.beta.channel.text/a",
@@ -87,9 +89,11 @@ describe("copyDatabase", () => {
 		expect(state?.rolloutPaused).toBe(true);
 		expect(messages).toHaveLength(2_500);
 		expect(messages.filter((message) => message.fromLegacyRepo)).toHaveLength(834);
+
 		expect(messages.find((message) => message.text === "message 0")?.facets).toEqual([
 			{ index: { byteStart: 0, byteEnd: 7 } },
 		]);
+
 		expect(lines.some((line) => line.startsWith("messages"))).toBe(true);
 	});
 
@@ -101,10 +105,12 @@ describe("copyDatabase", () => {
 
 			return AT;
 		};
+
 		const keys = Object.keys(source.tables) as (keyof typeof source.tables)[];
 
 		for (const key of keys) {
 			const table = source.tables[key];
+
 			const row = Object.fromEntries(
 				Object.entries(getTableColumns(table as never)).map(([name, column]) => [
 					name,
@@ -128,6 +134,7 @@ describe("copyDatabase", () => {
 
 		for (const key of keys) {
 			const table = target.tables[key];
+
 			const [row] = await (
 				target.primary as unknown as {
 					select: () => { from: (t: unknown) => Promise<Record<string, unknown>[]> };

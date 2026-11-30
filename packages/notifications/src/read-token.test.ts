@@ -10,7 +10,9 @@ const subject = { did: "did:plc:reader", channel: CHANNEL, through: "3lkmsg1" };
 const reencode = (token: string, change: (claims: Record<string, unknown>) => void): string => {
 	const [claims, signature] = token.split(".");
 	const parsed = JSON.parse(Buffer.from(claims ?? "", "base64url").toString("utf8"));
+
 	change(parsed);
+
 	return `${Buffer.from(JSON.stringify(parsed)).toString("base64url")}.${signature}`;
 };
 
@@ -22,6 +24,7 @@ describe("read tokens", () => {
 			ok: true,
 			claims: { ...subject, exp: Math.floor((NOW_MS + READ_TOKEN_TTL_MS) / 1000) },
 		});
+
 		expect(verifyReadToken(SECRET, token, NOW_MS + READ_TOKEN_TTL_MS - 1000).ok).toBe(true);
 	});
 
@@ -60,7 +63,9 @@ describe("read tokens", () => {
 		for (const token of ["", "abc", "a.b.c", "....", `${"a".repeat(10)}.`]) {
 			expect(verifyReadToken(SECRET, token, NOW_MS)).toEqual({ ok: false, reason: "InvalidToken" });
 		}
+
 		const incomplete = signReadToken(SECRET, { ...subject, through: "", exp: 9_999_999_999 });
+
 		expect(verifyReadToken(SECRET, incomplete, NOW_MS)).toEqual({
 			ok: false,
 			reason: "InvalidToken",

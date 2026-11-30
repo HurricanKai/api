@@ -43,6 +43,7 @@ describe("createConfigStore", () => {
 
 		expect(row?.ciphertext).not.toContain("pds.test");
 		expect(await store.keys()).toEqual(["PDS_URL", "SIGNING_KEY"]);
+
 		expect(await store.values()).toEqual({
 			PDS_URL: "https://pds.test",
 			SIGNING_KEY: "a".repeat(64),
@@ -62,6 +63,7 @@ describe("createConfigStore", () => {
 	it("skips stored rows for settings that are node-local now", async () => {
 		await store.set("PDS_URL", "https://pds.test");
 		await store.set("SIGNING_KEY", "a".repeat(64));
+
 		await database.db
 			.update(database.tables.clusterConfig)
 			.set({ key: "POLYFILL_S3_ENDPOINT" })

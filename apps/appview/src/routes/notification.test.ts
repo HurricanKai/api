@@ -45,6 +45,7 @@ const noProfiles: NotificationAuthors = { hydrate: async () => new Map() };
 const asGetUnseenOutput = (body: unknown): void => {
 	const { output } = l.getMain(social.colibri.beta.notification.getUnseen);
 	const result = output.schema.safeValidate(body);
+
 	if (!result.success) throw new Error(result.reason.message);
 };
 
@@ -161,6 +162,7 @@ const insertNotification = async (
 
 const seenAtFor = async (id: string): Promise<string | null> => {
 	const rows = await database.db.select().from(database.tables.notifications);
+
 	return rows.find((row) => row.id === id)?.seenAt ?? null;
 };
 
@@ -168,6 +170,7 @@ beforeEach(async () => {
 	database = await openTestDatabase();
 	announced = [];
 	readMoved.mockClear();
+
 	ctx = {
 		announce: {
 			...silentAnnouncer,
@@ -194,6 +197,7 @@ describe("getUnseen", () => {
 		await insertNotification("n1", THREAD, "3lkmessagex1");
 
 		const body = await handleGetUnseen(ctx, noProfiles, MEMBER, THREAD, 50);
+
 		asGetUnseenOutput(body);
 
 		expect(body.notifications).toHaveLength(1);
@@ -247,6 +251,7 @@ describe("clear", () => {
 	const asClearOutput = (body: unknown): void => {
 		const { output } = l.getMain(social.colibri.beta.notification.clear);
 		const result = output.schema.safeValidate(body);
+
 		if (!result.success) throw new Error(result.reason.message);
 	};
 
@@ -257,6 +262,7 @@ describe("clear", () => {
 		await insertNotification("n2", CHANNEL, "3lkmessagex2", LATER);
 
 		const result = await handleClear(ctx, MEMBER, NOW);
+
 		asClearOutput(result);
 
 		expect(result).toEqual({ clearedAt: NOW, unread: 1 });
@@ -264,9 +270,12 @@ describe("clear", () => {
 		expect(await seenAtFor("n2")).toBeNull();
 
 		const listed = await handleListNotifications(ctx, noProfiles, MEMBER, {});
+
 		expect(listed.notifications.map((notification) => notification.id)).toEqual(["n2"]);
 		expect(await handleGetUnreadCount(ctx, MEMBER)).toEqual({ count: 1 });
+
 		const unseen = await handleGetUnseen(ctx, noProfiles, MEMBER, CHANNEL, 50);
+
 		expect(unseen.notifications.map((notification) => notification.id)).toEqual(["n2"]);
 	});
 
@@ -281,12 +290,15 @@ describe("clear", () => {
 			.where(eq(database.tables.notifications.id, "n1"));
 
 		expect(await handleGetUnreadCount(ctx, MEMBER)).toEqual({ count: 0 });
+
 		const unseen = await handleGetUnseen(ctx, noProfiles, MEMBER, CHANNEL, 50);
+
 		expect(unseen.notifications).toEqual([]);
 	});
 
 	it("never moves the cleared point backwards", async () => {
 		await handleClear(ctx, MEMBER, LATER);
+
 		const result = await handleClear(ctx, MEMBER, NOW);
 
 		expect(result.clearedAt).toBe(LATER);
@@ -351,6 +363,7 @@ describe("updateSeenForMessage", () => {
 
 	it("tells the caller's other sessions which message was seen", async () => {
 		const announced: { did: string; frame: Record<string, unknown> }[] = [];
+
 		ctx = {
 			...ctx,
 			announce: {
@@ -358,6 +371,7 @@ describe("updateSeenForMessage", () => {
 				toUser: (did: string, frame: Record<string, unknown>) => announced.push({ did, frame }),
 			},
 		} as AppContext;
+
 		await insertMessage(CHANNEL, "3lkmessagex1");
 		await insertNotification("n1", CHANNEL, "3lkmessagex1");
 
@@ -378,17 +392,19 @@ describe("updateSeenForMessage", () => {
 });
 
 describe("markReadFromNotification", () => {
-	const token = (channel: string, through: string, did = MEMBER, nowMs = NOW_MS) =>
-		issueReadToken(SECRET, { did, channel, through }, nowMs);
+	const token = (channel: string, through: string, did = MEMBER, nowMs = NOW_MS) => {
+		return issueReadToken(SECRET, { did, channel, through }, nowMs);
+	};
 
-	const cursors = async () =>
-		database.db
+	const cursors = async () => {
+		return database.db
 			.select({
 				channel: database.tables.readCursors.channel,
 				cursor: database.tables.readCursors.cursor,
 			})
 			.from(database.tables.readCursors)
 			.where(eq(database.tables.readCursors.did, MEMBER));
+	};
 
 	it("moves the read cursor, marks the channel's notifications seen and tells every session", async () => {
 		await insertNotification("n1", CHANNEL, "3lkmessagex1");
@@ -407,12 +423,15 @@ describe("markReadFromNotification", () => {
 			"social.colibri.beta.sync.defs#seenEvent",
 			"social.colibri.beta.sync.defs#readCursorEvent",
 		]);
+
 		expect(announced[0]?.frame).toMatchObject({ unread: 1, channel: CHANNEL });
+
 		expect(announced[2]?.frame).toEqual({
 			$type: "social.colibri.beta.sync.defs#readCursorEvent",
 			community: COMMUNITY,
 			cursors: [{ channel: "3lkchannel1", cursor: "3lkmessagex2" }],
 		});
+
 		expect(readMoved).toHaveBeenCalledWith(MEMBER, COMMUNITY, [
 			{ channel: "3lkchannel1", cursor: "3lkmessagex2" },
 		]);
@@ -442,6 +461,7 @@ describe("markReadFromNotification", () => {
 		await expect(handleMarkReadFromNotification(ctx, expired, NOW_MS)).rejects.toMatchObject({
 			customErrorName: "ExpiredToken",
 		});
+
 		expect(await cursors()).toEqual([]);
 	});
 
@@ -453,6 +473,7 @@ describe("markReadFromNotification", () => {
 		await expect(handleMarkReadFromNotification(ctx, forged, NOW_MS)).rejects.toMatchObject({
 			customErrorName: "InvalidToken",
 		});
+
 		expect(await cursors()).toEqual([]);
 	});
 
@@ -460,9 +481,11 @@ describe("markReadFromNotification", () => {
 		await expect(
 			handleMarkReadFromNotification(ctx, token(MISSING_THREAD, "3lkmessagex1"), NOW_MS),
 		).rejects.toMatchObject({ customErrorName: "InvalidToken" });
+
 		await expect(
 			handleMarkReadFromNotification(ctx, token("not-a-space", "3lkmessagex1"), NOW_MS),
 		).rejects.toMatchObject({ customErrorName: "InvalidToken" });
+
 		expect(await cursors()).toEqual([]);
 	});
 

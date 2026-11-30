@@ -35,15 +35,19 @@ type RawFacet = { features?: RawFeature[] };
 export const linkUrisOf = (facets: unknown, suppressed: unknown): string[] => {
 	const hidden = new Set(Array.isArray(suppressed) ? (suppressed as unknown[]) : []);
 	const out: string[] = [];
+
 	for (const facet of Array.isArray(facets) ? (facets as RawFacet[]) : []) {
 		for (const feature of facet?.features ?? []) {
 			const { $type, uri } = feature ?? {};
+
 			if (typeof $type !== "string" || !$type.endsWith("#link")) continue;
 			if (typeof uri !== "string" || !/^https?:\/\//i.test(uri)) continue;
 			if (hidden.has(uri) || out.includes(uri)) continue;
+
 			out.push(uri);
 		}
 	}
+
 	return out.slice(0, MAX_EMBEDS_PER_MESSAGE);
 };
 
@@ -72,25 +76,32 @@ const directMediaEmbed = async (
 	measureImage: ImageMeasurer,
 ): Promise<LinkEmbed | undefined> => {
 	let url: URL;
+
 	try {
 		url = new URL(uri);
 	} catch {
 		return undefined;
 	}
+
 	const mimeType = videoTypeFromExtension(url);
+
 	if (mimeType) return { uri, video: { url: uri, mimeType } };
 	if (!DIRECT_IMAGE.test(url.pathname)) return undefined;
+
 	const measured = await measureImage(uri).catch(() => undefined);
+
 	return { uri, image: { url: uri, ...(measured ?? {}) } };
 };
 
 export const klipySlugOf = (uri: string): string | undefined => {
 	let url: URL;
+
 	try {
 		url = new URL(uri);
 	} catch {
 		return undefined;
 	}
+
 	if (!KLIPY_HOSTS.has(url.hostname.toLowerCase())) return undefined;
 
 	return KLIPY_GIF_PATH.exec(url.pathname)?.[1]?.toLowerCase();
@@ -101,9 +112,11 @@ const klipyEmbed = async (
 	gifs: Pick<GifsClient, "gifBySlug"> | null | undefined,
 ): Promise<LinkEmbed | undefined> => {
 	const slug = klipySlugOf(uri);
+
 	if (!slug || !gifs) return undefined;
 
 	const gif = await gifs.gifBySlug(slug);
+
 	if (!gif) throw notFetchable(`klipy has no gif with the slug '${slug}'`);
 
 	return {
@@ -113,34 +126,44 @@ const klipyEmbed = async (
 	};
 };
 
-const pause = (ms: number) =>
-	new Promise<void>((resolve) => {
+const pause = (ms: number) => {
+	return new Promise<void>((resolve) => {
 		setTimeout(resolve, ms).unref?.();
 	});
+};
 
 export const createLinkEmbedResolver = (options: LinkEmbedResolverOptions): LinkEmbedResolver => {
 	const { cache, log } = options;
 	const now = options.now ?? Date.now;
+
 	const fetchPreview =
 		options.fetchPreview ??
 		((uri: string, measureImage: ImageMeasurer) =>
 			fetchLinkPreview(uri, { cache: null, measureImage }));
+
 	const measureImage = createImageMeasurer({
 		decode: dimensionsOf,
 		onMiss: (reason) => log.debug({ reason }, "embed.imageSizeUnknown"),
 	});
+
 	const missedUntil = new Map<string, number>();
 	const inflight = new Map<string, Promise<void>>();
 
-	const peek = (uri: string) => cache.get(normalizeUrlCacheKey(uri));
+	const peek = (uri: string) => {
+		return cache.get(normalizeUrlCacheKey(uri));
+	};
 
 	const load = (uri: string): Promise<void> | undefined => {
 		const key = normalizeUrlCacheKey(uri);
 		const running = inflight.get(key);
+
 		if (running) return running;
+
 		const until = missedUntil.get(key);
+
 		if (until !== undefined) {
 			if (until > now()) return undefined;
+
 			missedUntil.delete(key);
 		}
 
@@ -150,30 +173,40 @@ export const createLinkEmbedResolver = (options: LinkEmbedResolverOptions): Link
 					(await directMediaEmbed(uri, measureImage)) ??
 					(await klipyEmbed(uri, options.gifs)) ??
 					(await fetchPreview(uri, measureImage));
+
 				cache.set(key, embed);
+
 				await options.stored
 					?.save(key, embed)
 					.catch((error: unknown) => log.warn({ err: error }, "embed.storeFailed"));
 			} catch (error) {
 				missedUntil.set(key, now() + MISS_TTL_MS);
+
 				const code = isEmbedError(error) ? error.code : "UnfurlFailed";
+
 				log.debug({ uri, code, err: error }, "embed.unfurlFailed");
 			} finally {
 				inflight.delete(key);
 			}
 		})();
+
 		inflight.set(key, loading);
+
 		return loading;
 	};
 
 	const recall = async (uris: readonly string[]) => {
 		const stored = options.stored;
+
 		if (!stored) return;
+
 		const keys = uris
 			.filter((uri) => !peek(uri))
 			.map(normalizeUrlCacheKey)
 			.filter((key) => !inflight.has(key));
+
 		if (keys.length === 0) return;
+
 		try {
 			for (const [key, embed] of await stored.load(keys)) cache.set(key, embed);
 		} catch (error) {
@@ -184,24 +217,35 @@ export const createLinkEmbedResolver = (options: LinkEmbedResolverOptions): Link
 	const resolve = async (uris: readonly string[], waitMs: number) => {
 		const found = new Map<string, LinkEmbed>();
 		const waiting: Promise<void>[] = [];
+
 		await recall([...new Set(uris)]);
+
 		for (const uri of new Set(uris)) {
 			const hit = peek(uri);
+
 			if (hit) {
 				found.set(uri, hit);
+
 				continue;
 			}
+
 			const loading = load(uri);
+
 			if (loading) waiting.push(loading);
 		}
+
 		if (waiting.length === 0 || waitMs <= 0) return found;
 
 		await Promise.race([Promise.all(waiting), pause(waitMs)]);
+
 		for (const uri of uris) {
 			if (found.has(uri)) continue;
+
 			const hit = peek(uri);
+
 			if (hit) found.set(uri, hit);
 		}
+
 		return found;
 	};
 
@@ -209,6 +253,7 @@ export const createLinkEmbedResolver = (options: LinkEmbedResolverOptions): Link
 		const waiting = uris
 			.map((uri) => inflight.get(normalizeUrlCacheKey(uri)))
 			.filter((loading): loading is Promise<void> => loading !== undefined);
+
 		await Promise.all(waiting);
 	};
 

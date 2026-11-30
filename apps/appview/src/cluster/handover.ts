@@ -173,6 +173,7 @@ export const createHandover = (deps: HandoverDeps): Handover => {
 			}
 
 			const at = now();
+
 			const preferred = (await deps.registry.list()).find(
 				(node) =>
 					node.id !== deps.self &&

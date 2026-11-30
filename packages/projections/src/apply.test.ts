@@ -22,12 +22,14 @@ const THREAD = threadSpace(COMMUNITY, "3lkthread1");
 const NOW = "2026-08-23T00:00:00.000Z";
 const PICTURE_CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiibsojllbf5xhqzy6a";
 
-const jsonBlob = (cid: string, mimeType = "image/png") => ({
-	$type: "blob",
-	ref: { $link: cid },
-	mimeType,
-	size: 1234,
-});
+const jsonBlob = (cid: string, mimeType = "image/png") => {
+	return {
+		$type: "blob",
+		ref: { $link: cid },
+		mimeType,
+		size: 1234,
+	};
+};
 
 let database: TestDatabase;
 let deps: ProjectionDeps;
@@ -40,17 +42,20 @@ const put = (
 	collection: string,
 	rkey: string,
 	value: Record<string, unknown>,
-): SpaceChange => ({
-	space,
-	author,
-	puts: [{ collection, rkey, cid: "bafytest", value }],
-	deletes: [],
-});
+): SpaceChange => {
+	return {
+		space,
+		author,
+		puts: [{ collection, rkey, cid: "bafytest", value }],
+		deletes: [],
+	};
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
 	skipped = [];
 	authzChanges = [];
+
 	deps = {
 		db: database.db,
 		tables: database.tables,
@@ -77,6 +82,7 @@ describe("community projections", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.communities);
+
 		expect(row?.name).toBe("Protocol Nerds");
 		expect(row?.managingApp).toBe("did:web:appview.test");
 		expect(row?.profileSpace).toBe(SPACES.profile);
@@ -93,6 +99,7 @@ describe("community projections", () => {
 				managingApp: "did:web:appview.test",
 			}),
 		);
+
 		await applyChange(
 			deps,
 			put(SPACES.configuration, COMMUNITY, "social.colibri.beta.community.settings", SELF, {
@@ -104,6 +111,7 @@ describe("community projections", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.communities);
+
 		expect(row?.name).toBe("Protocol Nerds");
 		expect(row?.requiresApproval).toBe(true);
 		expect(row?.labelers).toEqual(["did:plc:labeler"]);
@@ -121,17 +129,24 @@ describe("community projections", () => {
 			deps,
 			put(SPACES.profile, COMMUNITY, "social.colibri.beta.community", SELF, record),
 		);
+
 		expect(skipped).toEqual([]);
+
 		const [fromJson] = await database.db.select().from(database.tables.communities);
+
 		expect(fromJson?.pictureCid).toBe(PICTURE_CID);
 
 		await database.db.delete(database.tables.communities);
+
 		await applyChange(
 			deps,
 			put(SPACES.profile, COMMUNITY, "social.colibri.beta.community", SELF, toLexForm(record)),
 		);
+
 		expect(skipped).toEqual([]);
+
 		const [fromLex] = await database.db.select().from(database.tables.communities);
+
 		expect(fromLex?.pictureCid).toBe(PICTURE_CID);
 	});
 
@@ -143,6 +158,7 @@ describe("community projections", () => {
 				name: "general",
 			}),
 		);
+
 		await applyChange(
 			deps,
 			put(SPACES.configuration, COMMUNITY, "social.colibri.beta.category", "3lkcat1", {
@@ -153,6 +169,7 @@ describe("community projections", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.channels);
+
 		expect(row?.name).toBe("general");
 		expect(row?.category).toBe("3lkcat1");
 		expect(row?.position).toBe(0);
@@ -168,6 +185,7 @@ describe("community projections", () => {
 				visibleToRoles: ["3lkrole2"],
 			}),
 		);
+
 		await applyChange(
 			deps,
 			put(TEXT_CHANNEL, COMMUNITY, "social.colibri.beta.channel", SELF, {
@@ -177,6 +195,7 @@ describe("community projections", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.channels);
+
 		expect(row?.category).toBe("3lkcat1");
 		expect(row?.position).toBe(1);
 	});
@@ -189,12 +208,14 @@ describe("community projections", () => {
 				name: "general",
 			}),
 		);
+
 		await database.db.insert(database.tables.categories).values({
 			community: COMMUNITY,
 			rkey: "3lkcat1",
 			name: "Text",
 			channelOrder: ["3lkchannel1"],
 		});
+
 		await applyChange(
 			deps,
 			put(TEXT_CHANNEL, COMMUNITY, "social.colibri.beta.channel", SELF, {
@@ -204,6 +225,7 @@ describe("community projections", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.channels);
+
 		expect(row?.category).toBe("3lkcat1");
 	});
 
@@ -216,6 +238,7 @@ describe("community projections", () => {
 				channelOrder: ["3lkchannel1"],
 			}),
 		);
+
 		await applyChange(
 			deps,
 			put(TEXT_CHANNEL, COMMUNITY, "social.colibri.beta.channel", SELF, {
@@ -223,7 +246,9 @@ describe("community projections", () => {
 				name: "general",
 			}),
 		);
+
 		await database.db.update(database.tables.channels).set({ category: "3lkcat2", position: 4 });
+
 		await applyChange(
 			deps,
 			put(TEXT_CHANNEL, COMMUNITY, "social.colibri.beta.channel", SELF, {
@@ -233,6 +258,7 @@ describe("community projections", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.channels);
+
 		expect(row?.name).toBe("renamed");
 		expect(row?.category).toBe("3lkcat2");
 		expect(row?.position).toBe(4);
@@ -252,7 +278,9 @@ describe("community projections", () => {
 		);
 
 		expect(skipped).toEqual([]);
+
 		const [row] = await database.db.select().from(database.tables.categories);
+
 		expect(row).toMatchObject({
 			ownerOnly: false,
 			allowedRoles: ["3lkrole1"],
@@ -260,6 +288,7 @@ describe("community projections", () => {
 			visibleToRoles: ["3lkrole2"],
 			visibleToMembers: ["did:plc:guest"],
 		});
+
 		expect(authzChanges).toContainEqual({
 			community: COMMUNITY,
 			collection: "social.colibri.beta.category",
@@ -283,19 +312,23 @@ describe("default roles", () => {
 		);
 
 		expect(skipped).toEqual([]);
+
 		const [row] = await database.db.select().from(database.tables.roles);
+
 		expect(row).toMatchObject({ isDefault: true, hoisted: false, mentionable: false });
 	});
 });
 
 describe("role badges", () => {
-	const roleWithBadge = (badge: Record<string, unknown>) => ({
-		$type: "social.colibri.beta.role",
-		name: "Moderator",
-		permissions: [],
-		position: 10,
-		badge,
-	});
+	const roleWithBadge = (badge: Record<string, unknown>) => {
+		return {
+			$type: "social.colibri.beta.role",
+			name: "Moderator",
+			permissions: [],
+			position: 10,
+			badge,
+		};
+	};
 
 	it("projects an icon badge", async () => {
 		await applyChange(
@@ -314,7 +347,9 @@ describe("role badges", () => {
 		);
 
 		expect(skipped).toEqual([]);
+
 		const [row] = await database.db.select().from(database.tables.roles);
+
 		expect(row?.badge).toEqual({ kind: "icon", icon: "shield-check", color: "#76c4e5" });
 	});
 
@@ -328,8 +363,11 @@ describe("role badges", () => {
 			deps,
 			put(SPACES.members, COMMUNITY, "social.colibri.beta.role", "3lkrole1", record),
 		);
+
 		expect(skipped).toEqual([]);
+
 		const [fromJson] = await database.db.select().from(database.tables.roles);
+
 		expect(fromJson?.badge).toEqual({
 			kind: "image",
 			cid: PICTURE_CID,
@@ -338,12 +376,16 @@ describe("role badges", () => {
 		});
 
 		await database.db.delete(database.tables.roles);
+
 		await applyChange(
 			deps,
 			put(SPACES.members, COMMUNITY, "social.colibri.beta.role", "3lkrole1", toLexForm(record)),
 		);
+
 		expect(skipped).toEqual([]);
+
 		const [fromLex] = await database.db.select().from(database.tables.roles);
+
 		expect(fromLex?.badge).toEqual({
 			kind: "image",
 			cid: PICTURE_CID,
@@ -363,6 +405,7 @@ describe("role badges", () => {
 				roleWithBadge({ $type: "social.colibri.beta.role#iconBadge", icon: "star" }),
 			),
 		);
+
 		await applyChange(
 			deps,
 			put(SPACES.members, COMMUNITY, "social.colibri.beta.role", "3lkrole1", {
@@ -374,6 +417,7 @@ describe("role badges", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.roles);
+
 		expect(row?.badge).toBeNull();
 	});
 
@@ -390,12 +434,14 @@ describe("role badges", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.roles);
+
 		expect(row?.name).toBe("Moderator");
 		expect(row?.badge).toBeNull();
 	});
 
 	it("projects a Unicode emoji badge and a custom emoji badge", async () => {
 		const uri = `at://${COMMUNITY}/blue.moji.collection.item/parrot`;
+
 		await applyChange(
 			deps,
 			put(
@@ -406,6 +452,7 @@ describe("role badges", () => {
 				roleWithBadge({ $type: "social.colibri.beta.role#emojiBadge", emoji: "🦜" }),
 			),
 		);
+
 		await applyChange(
 			deps,
 			put(
@@ -421,11 +468,14 @@ describe("role badges", () => {
 		);
 
 		expect(skipped).toEqual([]);
+
 		const rows = await database.db.select().from(database.tables.roles);
+
 		expect(rows.find((row) => row.rkey === "3lkrole1")?.badge).toEqual({
 			kind: "emoji",
 			emoji: "🦜",
 		});
+
 		expect(rows.find((row) => row.rkey === "3lkrole2")?.badge).toEqual({
 			kind: "customEmoji",
 			uri,
@@ -446,6 +496,7 @@ describe("role badges", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.roles);
+
 		expect(row?.name).toBe("Moderator");
 		expect(row?.badge).toBeNull();
 	});
@@ -462,7 +513,9 @@ describe("custom emoji policy", () => {
 				customEmoji: "local",
 			}),
 		);
+
 		const [local] = await database.db.select().from(database.tables.communities);
+
 		expect(local?.customEmoji).toBe("local");
 
 		await applyChange(deps, {
@@ -471,7 +524,9 @@ describe("custom emoji policy", () => {
 			puts: [],
 			deletes: [{ collection: "social.colibri.beta.community.settings", rkey: SELF }],
 		});
+
 		const [reset] = await database.db.select().from(database.tables.communities);
+
 		expect(reset?.customEmoji).toBe("all");
 	});
 
@@ -485,7 +540,9 @@ describe("custom emoji policy", () => {
 				customEmoji: "sparkly",
 			}),
 		);
+
 		const [row] = await database.db.select().from(database.tables.communities);
+
 		expect(row?.customEmoji).toBe("all");
 	});
 });
@@ -501,7 +558,9 @@ describe("name colour override", () => {
 				overrideUserNameColors: true,
 			}),
 		);
+
 		const [on] = await database.db.select().from(database.tables.communities);
+
 		expect(on?.overrideUserNameColors).toBe(true);
 
 		await applyChange(deps, {
@@ -510,7 +569,9 @@ describe("name colour override", () => {
 			puts: [],
 			deletes: [{ collection: "social.colibri.beta.community.settings", rkey: SELF }],
 		});
+
 		const [off] = await database.db.select().from(database.tables.communities);
+
 		expect(off?.overrideUserNameColors).toBe(false);
 	});
 
@@ -523,7 +584,9 @@ describe("name colour override", () => {
 				requiresApprovalToJoin: false,
 			}),
 		);
+
 		const [row] = await database.db.select().from(database.tables.communities);
+
 		expect(row?.overrideUserNameColors).toBe(false);
 	});
 });
@@ -539,7 +602,9 @@ describe("owner badge setting", () => {
 				hideOwnerBadge: true,
 			}),
 		);
+
 		const [on] = await database.db.select().from(database.tables.communities);
+
 		expect(on?.hideOwnerBadge).toBe(true);
 
 		await applyChange(deps, {
@@ -548,7 +613,9 @@ describe("owner badge setting", () => {
 			puts: [],
 			deletes: [{ collection: "social.colibri.beta.community.settings", rkey: SELF }],
 		});
+
 		const [off] = await database.db.select().from(database.tables.communities);
+
 		expect(off?.hideOwnerBadge).toBe(false);
 	});
 
@@ -561,7 +628,9 @@ describe("owner badge setting", () => {
 				requiresApprovalToJoin: false,
 			}),
 		);
+
 		const [row] = await database.db.select().from(database.tables.communities);
+
 		expect(row?.hideOwnerBadge).toBe(false);
 	});
 });
@@ -594,6 +663,7 @@ describe("authority-written collections", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.roles);
+
 		expect(row?.name).toBe("Moderator");
 		expect(row?.permissions).toEqual(["member.kick"]);
 	});
@@ -608,6 +678,7 @@ describe("authority-written collections", () => {
 				roles: [],
 			}),
 		);
+
 		expect(await database.db.select().from(database.tables.members)).toEqual([]);
 	});
 
@@ -619,6 +690,7 @@ describe("authority-written collections", () => {
 				name: "hijacked",
 			}),
 		);
+
 		expect(await database.db.select().from(database.tables.channels)).toEqual([]);
 	});
 });
@@ -643,6 +715,7 @@ describe("bridged attribution", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.messages);
+
 		expect(row?.bridged).toEqual(attribution);
 	});
 
@@ -658,6 +731,7 @@ describe("bridged attribution", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.messages);
+
 		expect(row?.bridged).toBeNull();
 	});
 
@@ -678,6 +752,7 @@ describe("bridged attribution", () => {
 		}
 
 		const rows = await database.db.select().from(database.tables.reactions);
+
 		expect(rows.map((row) => row.bridgedFrom).sort()).toEqual([
 			"3lkbridgeaaaa alice-1",
 			"3lkbridgeaaaa bob-1",
@@ -689,6 +764,7 @@ describe("bridged attribution", () => {
 			uri: `at://${MEMBER}/social.colibri.beta.emoji/3lkemoji1`,
 			cid: "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm",
 		};
+
 		await applyChange(
 			deps,
 			put(TEXT_CHANNEL, MEMBER, "social.colibri.beta.reaction", "3lkreact1", {
@@ -698,6 +774,7 @@ describe("bridged attribution", () => {
 				customEmoji,
 			}),
 		);
+
 		await applyChange(
 			deps,
 			put(TEXT_CHANNEL, MEMBER, "social.colibri.beta.reaction", "3lkreact2", {
@@ -709,36 +786,42 @@ describe("bridged attribution", () => {
 
 		const rows = await database.db.select().from(database.tables.reactions);
 		const byRkey = new Map(rows.map((row) => [row.rkey, row.customEmoji]));
+
 		expect(byRkey.get("3lkreact1")).toEqual(customEmoji);
 		expect(byRkey.get("3lkreact2")).toBeNull();
 	});
 });
 
 describe("message time window", () => {
-	const hoursFromNow = (hours: number) =>
-		new Date(Date.parse(NOW) + hours * 60 * 60 * 1000).toISOString();
+	const hoursFromNow = (hours: number) => {
+		return new Date(Date.parse(NOW) + hours * 60 * 60 * 1000).toISOString();
+	};
 
 	const live = (
 		author: string,
 		rkey: string,
 		rev: string,
 		value: Record<string, unknown> = {},
-	): SpaceChange => ({
-		space: TEXT_CHANNEL,
-		author,
-		puts: [
-			{
-				collection: "social.colibri.beta.message",
-				rkey,
-				cid: "bafytest",
-				rev,
-				value: { $type: "social.colibri.beta.message", text: "hi", createdAt: NOW, ...value },
-			},
-		],
-		deletes: [],
-	});
+	): SpaceChange => {
+		return {
+			space: TEXT_CHANNEL,
+			author,
+			puts: [
+				{
+					collection: "social.colibri.beta.message",
+					rkey,
+					cid: "bafytest",
+					rev,
+					value: { $type: "social.colibri.beta.message", text: "hi", createdAt: NOW, ...value },
+				},
+			],
+			deletes: [],
+		};
+	};
 
-	const messageRows = () => database.db.select().from(database.tables.messages);
+	const messageRows = () => {
+		return database.db.select().from(database.tables.messages);
+	};
 
 	it("refuses a message whose record key is not a TID", async () => {
 		await applyChange(
@@ -776,6 +859,7 @@ describe("message time window", () => {
 
 	it("accepts a record key a few minutes ahead of the server clock", async () => {
 		const ahead = new Date(Date.parse(NOW) + 10 * 60 * 1000).toISOString();
+
 		await applyChange(
 			deps,
 			put(TEXT_CHANNEL, MEMBER, "social.colibri.beta.message", tidAt(ahead, "a"), {
@@ -843,6 +927,7 @@ describe("message time window", () => {
 
 	it("accepts an old bridge import the community wrote", async () => {
 		const sent = hoursFromNow(-24 * 365);
+
 		await applyChange(
 			deps,
 			live(COMMUNITY, tidAt(sent, "import"), tidAt(NOW, "rev"), {
@@ -863,6 +948,7 @@ describe("message time window", () => {
 
 	it("applies the past bound to an import marker a member wrote themselves", async () => {
 		const sent = hoursFromNow(-24 * 365);
+
 		await applyChange(
 			deps,
 			live(MEMBER, tidAt(sent, "import"), tidAt(NOW, "rev"), {
@@ -883,6 +969,7 @@ describe("message time window", () => {
 
 	it("refuses a future bridge import", async () => {
 		const sent = "2028-01-01T00:00:00.000Z";
+
 		await applyChange(
 			deps,
 			live(COMMUNITY, tidAt(sent, "import"), tidAt(NOW, "rev"), {
@@ -914,6 +1001,7 @@ describe("member-written collections", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.messages);
+
 		expect(row?.text).toBe("hello");
 		expect(row?.author).toBe(MEMBER);
 		expect(row?.community).toBe(COMMUNITY);
@@ -931,7 +1019,9 @@ describe("member-written collections", () => {
 		);
 
 		expect(skipped).toEqual([]);
+
 		const [row] = await database.db.select().from(database.tables.messages);
+
 		expect(row?.attachments).toEqual([{ name: "shot.png", blob: jsonBlob(PICTURE_CID) }]);
 	});
 
@@ -959,8 +1049,11 @@ describe("member-written collections", () => {
 		);
 
 		expect(skipped).toEqual([]);
+
 		const [row] = await database.db.select().from(database.tables.messages);
+
 		expect(row?.text).toBe("worth reading");
+
 		expect(row?.forward).toEqual({
 			source,
 			createdAt: NOW,
@@ -981,6 +1074,7 @@ describe("member-written collections", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.messages);
+
 		expect(row?.parentAuthor).toBe(OUTSIDER);
 		expect(row?.parentRkey).toBe("3mry5ybrkzc22");
 	});
@@ -1003,12 +1097,14 @@ describe("member-written collections", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.messages);
+
 		expect(row?.parentAuthor).toBe(OUTSIDER);
 		expect(row?.parentRkey).toBe("3mry5ybrkzc22");
 	});
 
 	it("falls back to the parent reference when the parent uri points into another space", async () => {
 		const elsewhere = channelSpace(COMMUNITY, "social.colibri.beta.channel.text", "3lkchannel2");
+
 		await applyChange(
 			deps,
 			put(TEXT_CHANNEL, MEMBER, "social.colibri.beta.message", "3mry5ybrlyk22", {
@@ -1026,6 +1122,7 @@ describe("member-written collections", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.messages);
+
 		expect(row?.parentAuthor).toBe(MEMBER);
 		expect(row?.parentRkey).toBe("3mry5ybrkzc33");
 	});
@@ -1040,7 +1137,9 @@ describe("member-written collections", () => {
 				emoji: "👍",
 			}),
 		);
+
 		const [row] = await database.db.select().from(database.tables.reactions);
+
 		expect(row).toMatchObject({ targetAuthor: OUTSIDER, targetRkey: "3mry5ybrnx222" });
 	});
 
@@ -1061,7 +1160,9 @@ describe("member-written collections", () => {
 				emoji: "👍",
 			}),
 		);
+
 		const [row] = await database.db.select().from(database.tables.reactions);
+
 		expect(row).toMatchObject({ targetAuthor: OUTSIDER, targetRkey: "3mry5ybrnx222" });
 	});
 
@@ -1080,7 +1181,9 @@ describe("member-written collections", () => {
 				emoji: "👍",
 			}),
 		);
+
 		const [row] = await database.db.select().from(database.tables.reactions);
+
 		expect(row).toMatchObject({ targetAuthor: MEMBER, targetRkey: "3mry5ybrnx333" });
 	});
 
@@ -1092,12 +1195,14 @@ describe("member-written collections", () => {
 				createdAt: NOW,
 			}),
 		);
+
 		expect(await database.db.select().from(database.tables.messages)).toEqual([]);
 		expect(skipped[0]?.reason).toMatch(/text/);
 	});
 
 	it("accepts a message written into a voice channel space", async () => {
 		const voice = channelSpace(COMMUNITY, "social.colibri.beta.channel.voice", "3lkvoice1");
+
 		await applyChange(
 			deps,
 			put(voice, MEMBER, "social.colibri.beta.message", "3mry5ybrnx222", {
@@ -1106,13 +1211,16 @@ describe("member-written collections", () => {
 				createdAt: NOW,
 			}),
 		);
+
 		const [row] = await database.db.select().from(database.tables.messages);
+
 		expect(row).toMatchObject({ space: voice, author: MEMBER, text: "can you hear me" });
 		expect(skipped).toEqual([]);
 	});
 
 	it("accepts a reaction written into a voice channel space", async () => {
 		const voice = channelSpace(COMMUNITY, "social.colibri.beta.channel.voice", "3lkvoice1");
+
 		await applyChange(
 			deps,
 			put(voice, MEMBER, "social.colibri.beta.reaction", "3lkreact4", {
@@ -1121,18 +1229,22 @@ describe("member-written collections", () => {
 				emoji: "👍",
 			}),
 		);
+
 		const [row] = await database.db.select().from(database.tables.reactions);
+
 		expect(row).toMatchObject({
 			space: voice,
 			author: MEMBER,
 			targetRkey: "3mry5ybrnx222",
 			emoji: "👍",
 		});
+
 		expect(skipped).toEqual([]);
 	});
 
 	it("refuses a thread follow written into a voice channel space", async () => {
 		const voice = channelSpace(COMMUNITY, "social.colibri.beta.channel.voice", "3lkvoice1");
+
 		await applyChange(
 			deps,
 			put(voice, MEMBER, "social.colibri.beta.thread.follow", "self", {
@@ -1140,6 +1252,7 @@ describe("member-written collections", () => {
 				createdAt: NOW,
 			}),
 		);
+
 		expect(skipped[0]?.reason).toMatch(/not expected/);
 	});
 
@@ -1152,12 +1265,14 @@ describe("member-written collections", () => {
 				createdAt: NOW,
 			}),
 		);
+
 		await applyChange(deps, {
 			space: TEXT_CHANNEL,
 			author: MEMBER,
 			puts: [],
 			deletes: [{ collection: "social.colibri.beta.message", rkey: "3mry5ybrkzc22" }],
 		});
+
 		expect(await database.db.select().from(database.tables.messages)).toEqual([]);
 	});
 });
@@ -1175,6 +1290,7 @@ describe("labels", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.labels);
+
 		expect(row?.src).toBe(COMMUNITY);
 		expect(row?.val).toBe("hidden");
 		expect(row?.subjectRkey).toBe("3mry5ybrkzc22");
@@ -1192,6 +1308,7 @@ describe("labels", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.labels);
+
 		expect(row?.src).toBe(OUTSIDER);
 	});
 });
@@ -1210,6 +1327,7 @@ describe("personal spaces", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.mutes);
+
 		expect(row?.subject).toBe(OUTSIDER);
 	});
 
@@ -1233,11 +1351,13 @@ describe("personal spaces", () => {
 			puts: [],
 			deletes: [{ collection: "social.colibri.beta.actor.block", rkey: "3lkblock1" }],
 		});
+
 		expect(await database.db.select().from(database.tables.blocks)).toEqual([]);
 	});
 
 	it("projects an emoji follow and removes it on delete", async () => {
 		const subject = `at://${OUTSIDER}/blue.moji.packs.pack/3lkpack1`;
+
 		await applyChange(
 			deps,
 			put(personal, MEMBER, "social.colibri.beta.emoji.follow", "3lkfollow1", {
@@ -1248,6 +1368,7 @@ describe("personal spaces", () => {
 		);
 
 		const rows = await database.db.select().from(database.tables.emojiFollows);
+
 		expect(rows).toEqual([
 			{ follower: MEMBER, rkey: "3lkfollow1", subject, subjectOwner: OUTSIDER, createdAt: NOW },
 		]);
@@ -1258,6 +1379,7 @@ describe("personal spaces", () => {
 			puts: [],
 			deletes: [{ collection: "social.colibri.beta.emoji.follow", rkey: "3lkfollow1" }],
 		});
+
 		expect(await database.db.select().from(database.tables.emojiFollows)).toEqual([]);
 	});
 
@@ -1276,6 +1398,7 @@ describe("personal spaces", () => {
 
 	it("projects a channel mute as its space reference", async () => {
 		const channel = `at:space/${COMMUNITY}/social.colibri.beta.channel.text/3lkchan1`;
+
 		await applyChange(
 			deps,
 			put(personal, MEMBER, "social.colibri.beta.actor.mute", "3lkmute2", {
@@ -1286,6 +1409,7 @@ describe("personal spaces", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.mutes);
+
 		expect(row?.subject).toBe(channel);
 	});
 
@@ -1307,6 +1431,7 @@ describe("personal spaces", () => {
 		);
 
 		const rows = await database.db.select().from(database.tables.mutes);
+
 		expect(rows).toHaveLength(1);
 		expect(rows[0]?.rkey).toBe("3lkfromrepo1");
 	});
@@ -1331,6 +1456,7 @@ describe("personal spaces", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.actorSettings);
+
 		expect(row?.gifFavorites).toEqual([
 			{
 				id: "https://cdn.test/cat.gif",
@@ -1352,12 +1478,13 @@ describe("personal spaces", () => {
 				createdAt: NOW,
 			}),
 		);
+
 		expect(await database.db.select().from(database.tables.mutes)).toEqual([]);
 	});
 
 	it("keeps the newest read cursor per channel across record writes", async () => {
-		const write = (cursors: Array<{ channel: string; cursor: string }>) =>
-			applyChange(
+		const write = (cursors: Array<{ channel: string; cursor: string }>) => {
+			return applyChange(
 				deps,
 				put(personal, MEMBER, "social.colibri.beta.channel.read", COMMUNITY, {
 					$type: "social.colibri.beta.channel.read",
@@ -1365,12 +1492,15 @@ describe("personal spaces", () => {
 					cursors,
 				}),
 			);
+		};
 
 		await write([
 			{ channel: "3lkchannel1", cursor: "3lkaaaaaaaaa2" },
 			{ channel: "3lkchannel2", cursor: "3lkaaaaaaaaa3" },
 		]);
+
 		await write([{ channel: "3lkchannel1", cursor: "3lkaaaaaaaaa7" }]);
+
 		await write([
 			{ channel: "3lkchannel1", cursor: "3lkaaaaaaaaa4" },
 			{ channel: "3lkchannel2", cursor: "3lkaaaaaaaaa1" },
@@ -1383,6 +1513,7 @@ describe("personal spaces", () => {
 			})
 			.from(database.tables.readCursors)
 			.where(eq(database.tables.readCursors.did, MEMBER));
+
 		expect(rows.sort((a, b) => a.channel.localeCompare(b.channel))).toEqual([
 			{ channel: "3lkchannel1", cursor: "3lkaaaaaaaaa7" },
 			{ channel: "3lkchannel2", cursor: "3lkaaaaaaaaa3" },
@@ -1398,6 +1529,7 @@ describe("personal spaces", () => {
 				cursors: [{ channel: "3lkchannel1", cursor: "3lkaaaaaaaaa2" }],
 			}),
 		);
+
 		await applyChange(deps, {
 			space: personal,
 			author: MEMBER,
@@ -1413,18 +1545,21 @@ describe("personal spaces", () => {
 		).toEqual([]);
 	});
 
-	const remove = (collection: string, rkey: string): SpaceChange => ({
-		space: personal,
-		author: MEMBER,
-		puts: [],
-		deletes: [{ collection, rkey }],
-	});
+	const remove = (collection: string, rkey: string): SpaceChange => {
+		return {
+			space: personal,
+			author: MEMBER,
+			puts: [],
+			deletes: [{ collection, rkey }],
+		};
+	};
 
 	const settingsRow = async () => {
 		const [row] = await database.db
 			.select()
 			.from(database.tables.actorSettings)
 			.where(eq(database.tables.actorSettings.did, MEMBER));
+
 		return row;
 	};
 
@@ -1439,6 +1574,7 @@ describe("personal spaces", () => {
 		);
 
 		const [row] = await database.db.select().from(database.tables.mutes);
+
 		expect(row?.subject).toBe(THREAD);
 	});
 
@@ -1450,6 +1586,7 @@ describe("personal spaces", () => {
 				notificationLevel: "nothing",
 			}),
 		);
+
 		await applyChange(
 			deps,
 			put(personal, MEMBER, "social.colibri.beta.actor.clientPreferences", SELF, {
@@ -1472,7 +1609,9 @@ describe("personal spaces", () => {
 		);
 
 		const row = await settingsRow();
+
 		expect(row?.notificationLevel).toBe("nothing");
+
 		expect(row?.clientPreferences).toEqual({
 			controls: { swipeLeftAction: "reply", doubleTapEnabled: true },
 			theme: "light",
@@ -1495,6 +1634,7 @@ describe("personal spaces", () => {
 				messagePreviews: false,
 			}),
 		);
+
 		await applyChange(
 			deps,
 			put(personal, MEMBER, "social.colibri.beta.actor.settings", SELF, {
@@ -1502,9 +1642,11 @@ describe("personal spaces", () => {
 				shareActivity: true,
 			}),
 		);
+
 		await applyChange(deps, remove("social.colibri.beta.actor.settings", SELF));
 
 		const row = await settingsRow();
+
 		expect(row?.shareActivity).toBe(false);
 		expect(row?.clientPreferences).toEqual({ messagePreviews: false });
 	});
@@ -1665,6 +1807,7 @@ describe("channel projections", () => {
 				visibleToMembers: [MEMBER],
 			}),
 		);
+
 		await applyChange(
 			deps,
 			put(TEXT_CHANNEL, COMMUNITY, "social.colibri.beta.channel", SELF, {
@@ -1694,6 +1837,7 @@ describe("authz changes", () => {
 				position: 10,
 			}),
 		);
+
 		await applyChange(
 			deps,
 			put(SPACES.members, COMMUNITY, "social.colibri.beta.member", MEMBER, {
@@ -1703,6 +1847,7 @@ describe("authz changes", () => {
 				roles: [],
 			}),
 		);
+
 		await applyChange(
 			deps,
 			put(TEXT_CHANNEL, COMMUNITY, "social.colibri.beta.channel", SELF, {
@@ -1710,6 +1855,7 @@ describe("authz changes", () => {
 				name: "general",
 			}),
 		);
+
 		await applyChange(deps, {
 			space: TEXT_CHANNEL,
 			author: COMMUNITY,
@@ -1755,25 +1901,29 @@ describe("authz changes", () => {
 });
 
 describe("thread projection", () => {
-	const record = (overrides: Record<string, unknown> = {}) => ({
-		$type: "social.colibri.beta.thread",
-		name: "side conversation",
-		channel: TEXT_CHANNEL,
-		createdBy: MEMBER,
-		createdAt: NOW,
-		...overrides,
-	});
+	const record = (overrides: Record<string, unknown> = {}) => {
+		return {
+			$type: "social.colibri.beta.thread",
+			name: "side conversation",
+			channel: TEXT_CHANNEL,
+			createdBy: MEMBER,
+			createdAt: NOW,
+			...overrides,
+		};
+	};
 
-	const threadRows = () =>
-		database.db
+	const threadRows = () => {
+		return database.db
 			.select()
 			.from(database.tables.threads)
 			.where(eq(database.tables.threads.space, THREAD));
+	};
 
 	it("projects a thread the community wrote", async () => {
 		await applyChange(deps, put(THREAD, COMMUNITY, "social.colibri.beta.thread", SELF, record()));
 
 		const [row] = await threadRows();
+
 		expect(row).toMatchObject({
 			space: THREAD,
 			community: COMMUNITY,
@@ -1804,7 +1954,9 @@ describe("thread projection", () => {
 
 	it("moves a thread's last activity forward when a message lands", async () => {
 		const later = "2026-08-24T00:00:00.000Z";
+
 		await applyChange(deps, put(THREAD, COMMUNITY, "social.colibri.beta.thread", SELF, record()));
+
 		await applyChange(
 			{ ...deps, now: () => later },
 			put(THREAD, MEMBER, "social.colibri.beta.message", "3mry5ybrk2222", {
@@ -1815,12 +1967,15 @@ describe("thread projection", () => {
 		);
 
 		const [row] = await threadRows();
+
 		expect(row?.lastActivityAt).toBe(later);
 	});
 
 	it("keeps a thread's last activity at the server clock for a message a few minutes ahead", async () => {
 		const later = "2026-08-24T00:00:00.000Z";
+
 		await applyChange(deps, put(THREAD, COMMUNITY, "social.colibri.beta.thread", SELF, record()));
+
 		await applyChange(
 			{ ...deps, now: () => later },
 			put(THREAD, MEMBER, "social.colibri.beta.message", tidAt(later, "a"), {
@@ -1831,6 +1986,7 @@ describe("thread projection", () => {
 		);
 
 		const [row] = await threadRows();
+
 		expect(row?.lastActivityAt).toBe(later);
 	});
 
@@ -1847,15 +2003,17 @@ describe("thread projection", () => {
 		);
 
 		const [row] = await threadRows();
+
 		expect(row?.lastActivityAt).toBe(NOW);
 	});
 
 	it("records a follow written by the follower and forgets it on delete", async () => {
-		const follows = () =>
-			database.db
+		const follows = () => {
+			return database.db
 				.select()
 				.from(database.tables.threadFollows)
 				.where(eq(database.tables.threadFollows.space, THREAD));
+		};
 
 		await applyChange(
 			deps,
@@ -1864,6 +2022,7 @@ describe("thread projection", () => {
 				createdAt: NOW,
 			}),
 		);
+
 		expect(await follows()).toHaveLength(1);
 
 		await applyChange(deps, {
@@ -1872,6 +2031,7 @@ describe("thread projection", () => {
 			puts: [],
 			deletes: [{ collection: "social.colibri.beta.thread.follow", rkey: SELF }],
 		});
+
 		expect(await follows()).toHaveLength(0);
 	});
 });
@@ -1881,26 +2041,29 @@ describe("message edits written without updatedAt", () => {
 	const EDIT_REV = tidAt("2026-08-22T23:30:00.000Z", "rev");
 	const EDITED_AT = new Date(tidTime(EDIT_REV) as number).toISOString();
 
-	const messagePut = (value: Record<string, unknown>, rev?: string): SpaceChange => ({
-		space: TEXT_CHANNEL,
-		author: MEMBER,
-		puts: [
-			{
-				collection: "social.colibri.beta.message",
-				rkey: RKEY,
-				cid: "bafytest",
-				value: { $type: "social.colibri.beta.message", createdAt: NOW, ...value },
-				...(rev ? { rev } : {}),
-			},
-		],
-		deletes: [],
-	});
+	const messagePut = (value: Record<string, unknown>, rev?: string): SpaceChange => {
+		return {
+			space: TEXT_CHANNEL,
+			author: MEMBER,
+			puts: [
+				{
+					collection: "social.colibri.beta.message",
+					rkey: RKEY,
+					cid: "bafytest",
+					value: { $type: "social.colibri.beta.message", createdAt: NOW, ...value },
+					...(rev ? { rev } : {}),
+				},
+			],
+			deletes: [],
+		};
+	};
 
 	const storedUpdatedAt = async () => {
 		const [row] = await database.db
 			.select({ updatedAt: database.tables.messages.updatedAt })
 			.from(database.tables.messages)
 			.where(eq(database.tables.messages.rkey, RKEY));
+
 		return row?.updatedAt;
 	};
 
@@ -1919,6 +2082,7 @@ describe("message edits written without updatedAt", () => {
 
 	it("falls back to the current time without a commit rev", async () => {
 		await applyChange(deps, messagePut({ text: "hello" }));
+
 		await applyChange(
 			deps,
 			messagePut({ text: "hello", suppressedEmbeds: ["https://example.com/"] }),
@@ -1955,14 +2119,16 @@ describe("duplicate reaction records", () => {
 	const FIRST = "3lkreactfirst";
 	const SECOND = "3lkreactsecond";
 
-	const reactionValue = (emoji = "👍") => ({
-		$type: "social.colibri.beta.reaction",
-		target: TARGET,
-		emoji,
-	});
+	const reactionValue = (emoji = "👍") => {
+		return {
+			$type: "social.colibri.beta.reaction",
+			target: TARGET,
+			emoji,
+		};
+	};
 
-	const mirror = (rkey: string, value: Record<string, unknown>) =>
-		database.db.insert(database.tables.records).values({
+	const mirror = (rkey: string, value: Record<string, unknown>) => {
+		return database.db.insert(database.tables.records).values({
 			space: TEXT_CHANNEL,
 			author: MEMBER,
 			collection: "social.colibri.beta.reaction",
@@ -1971,23 +2137,31 @@ describe("duplicate reaction records", () => {
 			value,
 			indexedAt: NOW,
 		});
+	};
 
-	const unmirror = (rkey: string) =>
-		database.db.delete(database.tables.records).where(eq(database.tables.records.rkey, rkey));
+	const unmirror = (rkey: string) => {
+		return database.db
+			.delete(database.tables.records)
+			.where(eq(database.tables.records.rkey, rkey));
+	};
 
-	const remove = (rkey: string): SpaceChange => ({
-		space: TEXT_CHANNEL,
-		author: MEMBER,
-		puts: [],
-		deletes: [{ collection: "social.colibri.beta.reaction", rkey }],
-	});
+	const remove = (rkey: string): SpaceChange => {
+		return {
+			space: TEXT_CHANNEL,
+			author: MEMBER,
+			puts: [],
+			deletes: [{ collection: "social.colibri.beta.reaction", rkey }],
+		};
+	};
 
-	const storedKeys = async () =>
-		(await database.db.select().from(database.tables.reactions)).map((row) => row.rkey);
+	const storedKeys = async () => {
+		return (await database.db.select().from(database.tables.reactions)).map((row) => row.rkey);
+	};
 
 	beforeEach(async () => {
 		for (const rkey of [FIRST, SECOND]) {
 			await mirror(rkey, reactionValue());
+
 			await applyChange(
 				deps,
 				put(TEXT_CHANNEL, MEMBER, "social.colibri.beta.reaction", rkey, reactionValue()),
@@ -2027,12 +2201,14 @@ describe("duplicate reaction records", () => {
 			.update(database.tables.records)
 			.set({ value: reactionValue("🎉") })
 			.where(eq(database.tables.records.rkey, SECOND));
+
 		await applyChange(
 			deps,
 			put(TEXT_CHANNEL, MEMBER, "social.colibri.beta.reaction", SECOND, reactionValue("🎉")),
 		);
 
 		const rows = await database.db.select().from(database.tables.reactions);
+
 		expect(rows.map((row) => [row.rkey, row.emoji]).sort()).toEqual([
 			[FIRST, "👍"],
 			[SECOND, "🎉"],

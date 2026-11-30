@@ -13,17 +13,19 @@ const STALE = "2026-01-01T00:00:00.000Z";
 let database: TestDatabase;
 let views: ActorViews;
 
-const json = (status: number, body: unknown) =>
-	new Response(JSON.stringify(body), {
+const json = (status: number, body: unknown) => {
+	return new Response(JSON.stringify(body), {
 		status,
 		headers: { "content-type": "application/json" },
 	});
+};
 
 const respondWith = (handler: (collection: string) => Response) => {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async (input: string | URL | Request) => {
 			const url = new URL(input instanceof Request ? input.url : input.toString());
+
 			return handler(url.searchParams.get("collection") ?? "");
 		}),
 	);
@@ -34,11 +36,13 @@ const cachedRow = async () => {
 		.select()
 		.from(database.tables.profileCache)
 		.where(eq(database.tables.profileCache.did, ACTOR));
+
 	return rows[0];
 };
 
 beforeEach(async () => {
 	database = await openTestDatabase();
+
 	const ctx = {
 		database,
 		log: { warn: () => {} },
@@ -48,6 +52,7 @@ beforeEach(async () => {
 			resolveVerifiedHandles: async () => new Map([[ACTOR, "alice.test"]]),
 		},
 	} as unknown as AppContext;
+
 	views = new ActorViews(ctx);
 
 	await database.db.insert(database.tables.profileCache).values({
@@ -67,10 +72,11 @@ afterEach(async () => {
 	await database.destroy();
 });
 
-const forgetCachedRow = () =>
-	database.db
+const forgetCachedRow = () => {
+	return database.db
 		.delete(database.tables.profileCache)
 		.where(eq(database.tables.profileCache.did, ACTOR));
+};
 
 describe("ActorViews.hydrate", () => {
 	it("keeps the cached profile when the PDS fetch fails", async () => {
@@ -86,14 +92,18 @@ describe("ActorViews.hydrate", () => {
 
 	it("serves a stale profile at once and refreshes it in the background", async () => {
 		let release: () => void = () => {};
+
 		const held = new Promise<void>((resolve) => {
 			release = resolve;
 		});
+
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async (input: string | URL | Request) => {
 				await held;
+
 				const url = new URL(input instanceof Request ? input.url : input.toString());
+
 				return url.searchParams.get("collection") === COLLECTIONS.profile
 					? json(200, { value: { displayName: "Alice Updated", syncBluesky: false } })
 					: json(400, { error: "RecordNotFound", message: "not found" });
@@ -113,6 +123,7 @@ describe("ActorViews.hydrate", () => {
 
 	it("treats a missing record as an empty profile and caches it", async () => {
 		await forgetCachedRow();
+
 		respondWith((collection) =>
 			collection === COLLECTIONS.profile
 				? json(200, { value: { displayName: "Alice Updated", syncBluesky: false } })
@@ -123,7 +134,9 @@ describe("ActorViews.hydrate", () => {
 
 		expect(profile.displayName).toBe("Alice Updated");
 		expect(profile.avatar).toBeUndefined();
+
 		const row = await cachedRow();
+
 		expect(row?.fetchedAt).not.toBe(STALE);
 		expect(row?.bsky).toBeNull();
 	});
@@ -161,8 +174,10 @@ describe("ActorViews.hydrate", () => {
 		},
 	])("$name", async ({ colibri, bsky, expected }) => {
 		await forgetCachedRow();
+
 		respondWith((collection) => {
 			const value = collection === COLLECTIONS.profile ? colibri : bsky;
+
 			return value
 				? json(200, { value })
 				: json(400, { error: "RecordNotFound", message: "not found" });
@@ -178,6 +193,7 @@ describe("resolveMessageAuthor", () => {
 	const COMMUNITY = "did:plc:communityxxxxxxxxxxxxxxxxxxx";
 	const SPACE = `at://${COMMUNITY}/social.colibri.beta.channel.text/3lkchannelaaaa`;
 	const VIEWER = "did:plc:viewerxxxxxxxxxxxxxxxxxxxxxx";
+
 	const community = {
 		did: COMMUNITY,
 		handle: "community.test",
@@ -185,6 +201,7 @@ describe("resolveMessageAuthor", () => {
 		isBot: false,
 		syncBluesky: false,
 	} as never;
+
 	const bridged = {
 		registration: "3lkbridgeaaaa",
 		platform: "chat",
@@ -192,10 +209,12 @@ describe("resolveMessageAuthor", () => {
 		name: "Remote Ruth",
 		avatar: { $type: "blob", ref: { $link: AVATAR_CID }, mimeType: "image/png", size: 1 },
 	};
-	const resolver = () =>
-		new ActorViews({
+
+	const resolver = () => {
+		return new ActorViews({
 			config: { PUBLIC_URL: "https://appview.test", SIGNING_KEY: "c".repeat(64) },
 		} as unknown as AppContext);
+	};
 
 	it("swaps in the remote author with an avatar signed for the viewer", () => {
 		const author = resolver().resolveMessageAuthor(
@@ -207,7 +226,9 @@ describe("resolveMessageAuthor", () => {
 
 		expect(author?.displayName).toBe("Remote Ruth");
 		expect(author?.bridge?.remoteId).toBe("ruth-1");
+
 		const avatar = new URL(author?.avatar ?? "");
+
 		expect(avatar.searchParams.get("did")).toBe(COMMUNITY);
 		expect(avatar.searchParams.get("space")).toBe(SPACE);
 		expect(avatar.searchParams.get("viewer")).toBe(VIEWER);

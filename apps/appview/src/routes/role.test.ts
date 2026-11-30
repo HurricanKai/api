@@ -45,6 +45,7 @@ type BadgeRecord =
 
 const badgeRow = (badge: BadgeRecord | undefined) => {
 	if (!badge) return null;
+
 	if (badge.$type === "social.colibri.beta.role#iconBadge") {
 		return {
 			kind: "icon" as const,
@@ -52,11 +53,13 @@ const badgeRow = (badge: BadgeRecord | undefined) => {
 			...(badge.color ? { color: badge.color } : {}),
 		};
 	}
+
 	if (badge.$type === "social.colibri.beta.role#emojiBadge") {
 		return badge.customEmoji
 			? { kind: "customEmoji" as const, ...badge.customEmoji }
 			: { kind: "emoji" as const, emoji: badge.emoji ?? "" };
 	}
+
 	return {
 		kind: "image" as const,
 		cid: badge.image.ref.$link,
@@ -77,6 +80,7 @@ const fakeWriter = (): CommunityWriter => {
 		spaces: (community: string) => communitySpaces(community),
 		put: async (community: string, write: RecordWrite) => {
 			writes.push({ community, write });
+
 			const rkey = write.rkey ?? `generated-${writes.length}`;
 
 			if (write.collection === COLLECTIONS.role) {
@@ -92,6 +96,7 @@ const fakeWriter = (): CommunityWriter => {
 					channelOverrides?: Array<{ channel: string; allow: string[]; deny: string[] }>;
 					badge?: BadgeRecord;
 				};
+
 				const row = {
 					community,
 					rkey,
@@ -106,6 +111,7 @@ const fakeWriter = (): CommunityWriter => {
 					isDefault: record.default ?? false,
 					channelOverrides: record.channelOverrides ?? [],
 				};
+
 				await database.db
 					.insert(database.tables.roles)
 					.values(row)
@@ -122,6 +128,7 @@ const fakeWriter = (): CommunityWriter => {
 					joinedAt: string;
 					nickname?: string;
 				};
+
 				await database.db
 					.insert(database.tables.members)
 					.values({
@@ -144,6 +151,7 @@ const fakeWriter = (): CommunityWriter => {
 			params: { space: string; collection: string; rkey: string },
 		) => {
 			removals.push({ community, collection: params.collection, rkey: params.rkey });
+
 			if (params.collection === COLLECTIONS.role) {
 				await database.db
 					.delete(database.tables.roles)
@@ -164,11 +172,13 @@ const fakeWriter = (): CommunityWriter => {
 		createSpaceFor: async () => ({ space: "at://space" }),
 		deleteSpaceFor: async () => undefined,
 	};
+
 	return writer as unknown as CommunityWriter;
 };
 
 const addCommunity = () => {
 	const spaces = communitySpaces(COMMUNITY);
+
 	return database.db.insert(database.tables.communities).values({
 		did: COMMUNITY,
 		name: "Test",
@@ -183,8 +193,13 @@ const addCommunity = () => {
 	});
 };
 
-const addRole = (rkey: string, position: number, isProtected = false, permissions: string[] = []) =>
-	database.db.insert(database.tables.roles).values({
+const addRole = (
+	rkey: string,
+	position: number,
+	isProtected = false,
+	permissions: string[] = [],
+) => {
+	return database.db.insert(database.tables.roles).values({
 		community: COMMUNITY,
 		rkey,
 		name: rkey,
@@ -196,15 +211,17 @@ const addRole = (rkey: string, position: number, isProtected = false, permission
 		protected: isProtected,
 		channelOverrides: [],
 	});
+};
 
-const addMember = (did: string, roles: string[]) =>
-	database.db.insert(database.tables.members).values({
+const addMember = (did: string, roles: string[]) => {
+	return database.db.insert(database.tables.members).values({
 		community: COMMUNITY,
 		did,
 		roles,
 		joinedAt: NOW,
 		nickname: null,
 	});
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -212,7 +229,9 @@ beforeEach(async () => {
 	removals = [];
 
 	const loader = new CommunityLoader({ db: database.db, tables: database.tables });
+
 	announced = [];
+
 	ctx = {
 		announce: {
 			...silentAnnouncer,
@@ -275,6 +294,7 @@ describe("creating a role", () => {
 describe("updating a role", () => {
 	it("refuses moving a role to or above the caller's own position", async () => {
 		await addRole("helper", 10, false, []);
+
 		await expect(
 			handleUpdateRole(ctx, fakeWriter(), communities, COMMUNITY, MOD, "helper", { position: 100 }),
 		).rejects.toMatchObject({ customErrorName: "RoleHierarchy" });
@@ -282,6 +302,7 @@ describe("updating a role", () => {
 
 	it("refuses granting a permission the caller does not hold", async () => {
 		await addRole("helper", 10, false, []);
+
 		await expect(
 			handleUpdateRole(ctx, fakeWriter(), communities, COMMUNITY, MOD, "helper", {
 				permissions: ["member.ban"],
@@ -299,6 +320,7 @@ describe("updating a role", () => {
 
 	it("lets a moderator rename a role below their own position", async () => {
 		await addRole("helper", 10, false, ["role.manage"]);
+
 		const result = await handleUpdateRole(
 			ctx,
 			fakeWriter(),
@@ -310,6 +332,7 @@ describe("updating a role", () => {
 				name: "Helper renamed",
 			},
 		);
+
 		expect(result.role.name).toBe("Helper renamed");
 	});
 });
@@ -330,6 +353,7 @@ describe("the default role", () => {
 		await expect(
 			handleDeleteRole(ctx, fakeWriter(), COMMUNITY, OWNER, "members"),
 		).rejects.toMatchObject({ customErrorName: "RoleDefault" });
+
 		expect(removals).toEqual([]);
 	});
 
@@ -385,6 +409,7 @@ describe("deleting a role", () => {
 
 	it("refuses deleting a role at or above the caller's own position", async () => {
 		await addRole("senior", 500, false, []);
+
 		await expect(
 			handleDeleteRole(ctx, fakeWriter(), COMMUNITY, MOD, "senior"),
 		).rejects.toMatchObject({ customErrorName: "RoleHierarchy" });
@@ -404,10 +429,12 @@ describe("deleting a role", () => {
 
 		const a = rows.find((row) => row.did === "did:plc:helper-holder-a");
 		const b = rows.find((row) => row.did === "did:plc:helper-holder-b");
+
 		expect(a?.roles).toEqual(["mod"]);
 		expect(b?.roles).toEqual([]);
 
 		const mod = rows.find((row) => row.did === MOD);
+
 		expect(mod?.roles).toEqual(["mod"]);
 	});
 });
@@ -423,6 +450,7 @@ describe("announcing role changes", () => {
 		await handleUpdateRole(ctx, fakeWriter(), communities, COMMUNITY, OWNER, role.rkey, {
 			name: "helpers",
 		});
+
 		await handleDeleteRole(ctx, fakeWriter(), COMMUNITY, OWNER, role.rkey);
 
 		expect(
@@ -451,10 +479,11 @@ describe("announcing role changes", () => {
 	});
 });
 
-const roleRecordWrites = () =>
-	writes
+const roleRecordWrites = () => {
+	return writes
 		.filter((entry) => entry.write.collection === COLLECTIONS.role)
 		.map((entry) => entry.write.record as Record<string, unknown>);
+};
 
 describe("role badges", () => {
 	it("creates a role with an icon badge on the record and the view", async () => {
@@ -470,6 +499,7 @@ describe("role badges", () => {
 			icon: "shield-check",
 			color: "#76c4e5",
 		});
+
 		expect(role.badge).toEqual({
 			$type: "social.colibri.beta.community.defs#roleIconBadge",
 			icon: "shield-check",
@@ -510,6 +540,7 @@ describe("role badges", () => {
 			$type: "social.colibri.beta.community.defs#roleIconBadge",
 			icon: "star",
 		});
+
 		expect(roleRecordWrites().at(-1)?.badge).toEqual({
 			$type: "social.colibri.beta.role#iconBadge",
 			icon: "star",
@@ -533,6 +564,7 @@ describe("role badges", () => {
 			role.rkey,
 			{ badge: { icon: "crown" }, removeBadge: true },
 		);
+
 		expect(replaced.role.badge).toMatchObject({ icon: "crown" });
 
 		const removed = await handleUpdateRole(
@@ -544,6 +576,7 @@ describe("role badges", () => {
 			role.rkey,
 			{ removeBadge: true },
 		);
+
 		expect(removed.role.badge).toBeUndefined();
 		expect(roleRecordWrites().at(-1)).not.toHaveProperty("badge");
 	});
@@ -570,8 +603,11 @@ describe("role badges", () => {
 				size: PNG.byteLength,
 			},
 		});
+
 		expect(role.badge?.$type).toBe("social.colibri.beta.community.defs#roleImageBadgeView");
+
 		const url = new URL((role.badge as { image: string }).image);
+
 		expect(url.searchParams.get("cid")).toBe(BADGE_CID);
 		expect(url.searchParams.get("space")).toBe(communitySpaces(COMMUNITY).members);
 		expect(url.searchParams.get("viewer")).toBe(MOD);
@@ -592,6 +628,7 @@ describe("role badges", () => {
 		);
 
 		expect(role.badge?.$type).toBe("social.colibri.beta.community.defs#roleImageBadgeView");
+
 		expect(roleRecordWrites().at(-1)?.badge).toMatchObject({
 			$type: "social.colibri.beta.role#imageBadge",
 			image: { ref: { $link: BADGE_CID } },
@@ -600,6 +637,7 @@ describe("role badges", () => {
 
 	it("refuses a badge image that is not an accepted type", async () => {
 		await addRole("helper", 10, false, []);
+
 		await expect(
 			handlePutRoleBadgeImage(
 				ctx,
@@ -615,8 +653,11 @@ describe("role badges", () => {
 
 	it("refuses a badge image over 256 KB, also while streaming", async () => {
 		await addRole("helper", 10, false, []);
+
 		const oversized = new Uint8Array(256 * 1024 + 1);
+
 		oversized.set(PNG);
+
 		await expect(
 			handlePutRoleBadgeImage(ctx, fakeWriter(), communities, COMMUNITY, MOD, "helper", oversized),
 		).rejects.toMatchObject({ customErrorName: "ImageTooLarge" });
@@ -625,6 +666,7 @@ describe("role badges", () => {
 			yield PNG;
 			yield new Uint8Array(256 * 1024);
 		}
+
 		await expect(
 			handlePutRoleBadgeImage(ctx, fakeWriter(), communities, COMMUNITY, MOD, "helper", stream()),
 		).rejects.toMatchObject({ customErrorName: "ImageTooLarge" });
@@ -634,7 +676,9 @@ describe("role badges", () => {
 		await expect(
 			handlePutRoleBadgeImage(ctx, fakeWriter(), communities, COMMUNITY, OWNER, "owner", PNG),
 		).rejects.toMatchObject({ customErrorName: "RoleProtected" });
+
 		await addRole("senior", 500, false, []);
+
 		await expect(
 			handlePutRoleBadgeImage(ctx, fakeWriter(), communities, COMMUNITY, MOD, "senior", PNG),
 		).rejects.toMatchObject({ customErrorName: "RoleHierarchy" });
@@ -642,6 +686,7 @@ describe("role badges", () => {
 
 	it("refuses a member without role.manage", async () => {
 		await addRole("helper", 10, false, []);
+
 		await expect(
 			handlePutRoleBadgeImage(ctx, fakeWriter(), communities, COMMUNITY, MEMBER, "helper", PNG),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
@@ -659,6 +704,7 @@ describe("role badges", () => {
 			$type: "social.colibri.beta.role#emojiBadge",
 			emoji: "🦜",
 		});
+
 		expect(role.badge).toEqual({
 			$type: "social.colibri.beta.community.defs#roleEmojiBadgeView",
 			emoji: "🦜",
@@ -672,6 +718,7 @@ describe("role badges", () => {
 			position: 10,
 			emojiBadge: { emoji: "🏳️‍🌈" },
 		});
+
 		expect(role.badge).toMatchObject({ emoji: "🏳️‍🌈" });
 	});
 
@@ -722,6 +769,7 @@ describe("role badges", () => {
 			},
 			indexedAt: NOW,
 		});
+
 		const { role } = await handleCreateRole(ctx, fakeWriter(), communities, COMMUNITY, MOD, {
 			name: "Helper",
 			permissions: [],
@@ -743,13 +791,16 @@ describe("role badges", () => {
 			$type: "social.colibri.beta.role#emojiBadge",
 			customEmoji: { uri: CUSTOM_EMOJI, cid: "cid-parrot" },
 		});
+
 		expect(updated.role.badge).toEqual({
 			$type: "social.colibri.beta.community.defs#roleEmojiBadgeView",
 			customEmoji: { uri: CUSTOM_EMOJI, cid: "cid-parrot" },
 			name: "parrot",
 			image: `https://appview.test/xrpc/social.colibri.beta.blob.get?did=${encodeURIComponent(COMMUNITY)}&cid=${BADGE_CID}`,
 		});
+
 		const listed = await communities.roles(COMMUNITY, MOD);
+
 		expect(listed.find((entry) => entry.rkey === role.rkey)?.badge).toMatchObject({
 			name: "parrot",
 		});
@@ -762,6 +813,7 @@ describe("role badges", () => {
 			position: 10,
 			emojiBadge: { customEmoji: { uri: CUSTOM_EMOJI } },
 		});
+
 		expect(role.badge).toEqual({
 			$type: "social.colibri.beta.community.defs#roleEmojiBadgeView",
 			customEmoji: { uri: CUSTOM_EMOJI },

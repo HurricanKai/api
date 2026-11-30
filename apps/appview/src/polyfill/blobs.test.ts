@@ -24,8 +24,10 @@ import {
 const AUTHOR = "did:plc:author";
 const STRANGER = "did:plc:stranger";
 const COMMUNITY = "did:plc:2hnjxkqm6bpuvvpjbztkxxxx";
+
 const SPACE =
 	"at://did:plc:2hnjxkqm6bpuvvpjbztkxxxx/social.colibri.beta.channel.text/3lkabcdefgh2k";
+
 const NOW = new Date("2026-11-14T12:00:00.000Z");
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -87,6 +89,7 @@ describe("polyfill uploadBlob", () => {
 		expect(blobCid(blob)).toBe(expected);
 		expect(blob).toMatchObject({ mimeType: "image/png", size: PNG.byteLength });
 		expect(bucket.has(blobBucketKey(AUTHOR, expected))).toBe(true);
+
 		expect(await index.find(AUTHOR, expected)).toMatchObject({
 			mime: "image/png",
 			size: PNG.byteLength,
@@ -106,6 +109,7 @@ describe("polyfill uploadBlob", () => {
 			yield PNG.subarray(0, 20);
 			yield PNG.subarray(20);
 		})();
+
 		const { blob } = await handleUploadPolyfillBlob(deps(), AUTHOR, body);
 
 		expect(blob).toMatchObject({ size: PNG.byteLength });
@@ -132,6 +136,7 @@ describe("polyfill uploadBlob", () => {
 		await expect(handleUploadPolyfillBlob(deps(), AUTHOR, new Uint8Array())).rejects.toMatchObject({
 			code: "InvalidRequest",
 		});
+
 		await expect(handleUploadPolyfillBlob(deps(), AUTHOR, oversized)).rejects.toMatchObject({
 			code: "BlobTooLarge",
 		});
@@ -160,6 +165,7 @@ describe("polyfill getBlob", () => {
 describe("polyfill blob serving", () => {
 	it("serves a held blob to other members from the bucket", async () => {
 		const cid = await upload();
+
 		const service = new BlobService({
 			spaceClient: {
 				getBlob: async () => {
@@ -208,6 +214,7 @@ describe("polyfill blob serving", () => {
 describe("polyfill blob references and sweep", () => {
 	it("finds every blob ref in a record", async () => {
 		const cid = await upload();
+
 		const record = {
 			text: "hi",
 			attachments: [{ blob: { $type: "blob", ref: { $link: cid }, mimeType: "image/png" } }],
@@ -223,6 +230,7 @@ describe("polyfill blob references and sweep", () => {
 		const fresh = await upload(new Uint8Array([8, 8, 8]));
 
 		await markReferenced(index, AUTHOR, [kept], NOW);
+
 		await index.record({
 			cid: fresh,
 			author: AUTHOR,

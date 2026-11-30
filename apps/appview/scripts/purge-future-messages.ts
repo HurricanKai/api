@@ -8,6 +8,7 @@ const log = createLogger({
 });
 
 const url = process.env.DATABASE_URL;
+
 if (!url) {
 	log.error("purge.missingDatabaseUrl");
 	process.exit(1);

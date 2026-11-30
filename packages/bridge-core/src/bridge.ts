@@ -166,16 +166,20 @@ const timeReference = (feature: Record<string, unknown>): RemoteReference | null
 	};
 };
 
-const skeyOf = (space: string): string => space.split("/").at(-1) ?? space;
+const skeyOf = (space: string): string => {
+	return space.split("/").at(-1) ?? space;
+};
 
-const threadName = (name: string): string =>
-	[...name.trim()].slice(0, MAX_THREAD_NAME).join("") || FALLBACK_THREAD_NAME;
+const threadName = (name: string): string => {
+	return [...name.trim()].slice(0, MAX_THREAD_NAME).join("") || FALLBACK_THREAD_NAME;
+};
 
-const quoted = (markdown: string): string =>
-	markdown
+const quoted = (markdown: string): string => {
+	return markdown
 		.split("\n")
 		.map((line) => `> ${line}`)
 		.join("\n");
+};
 
 const silentLogger: BridgeLogger = {
 	debug: () => {},
@@ -184,19 +188,23 @@ const silentLogger: BridgeLogger = {
 	error: () => {},
 };
 
-export const registrationKey = (community: string, registration: string): string =>
-	`${community} ${registration}`;
+export const registrationKey = (community: string, registration: string): string => {
+	return `${community} ${registration}`;
+};
 
-export const colibriRecordKey = (key: ColibriRecordKey): string =>
-	`${key.channel} ${key.did} ${key.rkey}`;
+export const colibriRecordKey = (key: ColibriRecordKey): string => {
+	return `${key.channel} ${key.did} ${key.rkey}`;
+};
 
 export const parseColibriRecordKey = (value: string): ColibriRecordKey | null => {
 	const [channel, did, rkey] = value.split(" ");
+
 	return channel && did && rkey ? { channel, did, rkey } : null;
 };
 
-const remoteLocationKey = (remoteSpace: string, remoteRoom: string): string =>
-	`${remoteSpace} ${remoteRoom}`;
+const remoteLocationKey = (remoteSpace: string, remoteRoom: string): string => {
+	return `${remoteSpace} ${remoteRoom}`;
+};
 
 class BackfillStopped extends Error {}
 
@@ -206,10 +214,13 @@ class SerialQueues {
 	run(key: string, task: () => Promise<void>): Promise<void> {
 		const next = (this.tails.get(key) ?? Promise.resolve()).then(task, task);
 		const settled = next.catch(() => undefined);
+
 		this.tails.set(key, settled);
+
 		void settled.then(() => {
 			if (this.tails.get(key) === settled) this.tails.delete(key);
 		});
+
 		return settled;
 	}
 
@@ -251,6 +262,7 @@ export class Bridge {
 
 		this.log = options.log ?? silentLogger;
 		this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+
 		const streamOptions: EventStreamOptions = {
 			client: options.client,
 			onFrame: (frame) => this.onFrame(frame),
@@ -258,6 +270,7 @@ export class Bridge {
 			onClose: (reason) => this.log.warn({ reason }, "bridge.stream.closed"),
 			onMove: (move) => this.log.info(move, "bridge.stream.moving"),
 		};
+
 		this.stream = options.createEventStream
 			? options.createEventStream(streamOptions)
 			: new EventStream(streamOptions);
@@ -321,13 +334,16 @@ export class Bridge {
 		for (let attempt = 0; !this.stopped; attempt++) {
 			try {
 				await this.refresh();
+
 				return;
 			} catch (error) {
 				const delay = Math.min(1000 * 2 ** attempt, 30_000);
+
 				this.log.warn(
 					{ error: error instanceof Error ? error.message : String(error), retryInMs: delay },
 					"bridge.configuration.unavailable",
 				);
+
 				await this.sleep(delay);
 			}
 		}
@@ -335,11 +351,13 @@ export class Bridge {
 
 	private onStreamOpen(): void {
 		this.log.info({}, "bridge.stream.open");
+
 		if (this.streamOpened) {
 			void this.refresh().catch((error) =>
 				this.log.warn({ error: String(error) }, "bridge.refreshFailed"),
 			);
 		}
+
 		this.streamOpened = true;
 	}
 
@@ -347,20 +365,26 @@ export class Bridge {
 		this.refreshing ??= this.loadConfiguration().finally(() => {
 			this.refreshing = null;
 		});
+
 		return this.refreshing;
 	}
 
 	private async loadConfiguration(): Promise<void> {
 		const all = await this.options.client.getConfiguration();
+
 		this.registrations = all.filter((registration) => registration.platform === this.platform);
 		await this.purgeRevoked(all);
+
 		const relaying = canRelay(this.options.connector);
 		const byChannel = new Map<string, Portal[]>();
 		const byRemote = new Map<string, Portal[]>();
+
 		for (const registration of this.registrations) {
 			if (!registration.enabled || !relaying) continue;
+
 			for (const link of registration.links) {
 				const channel = canonicalSpaceRefs(link.channel);
+
 				const portal: Portal = {
 					key: `${registrationKey(registration.community, registration.id)} ${channel}`,
 					community: registration.community,
@@ -382,29 +406,39 @@ export class Bridge {
 							}
 						: {}),
 				};
+
 				byChannel.set(channel, [...(byChannel.get(channel) ?? []), portal]);
+
 				const remote = remoteLocationKey(registration.remoteSpace, link.remoteRoom);
+
 				byRemote.set(remote, [...(byRemote.get(remote) ?? []), portal]);
 			}
 		}
+
 		const threads = new Map<string, Portal[]>();
+
 		for (const registration of this.registrations) {
 			if (!registration.enabled || !relaying) continue;
+
 			const mappings = await this.options.store.list({
 				registration: registrationKey(registration.community, registration.id),
 				kind: "thread",
 			});
+
 			for (const mapping of mappings) {
 				const parent = byChannel
 					.get(mapping.channel)
 					?.find((portal) => portal.registration === registration.id);
+
 				if (!parent) continue;
+
 				threads.set(mapping.rkey, [
 					...(threads.get(mapping.rkey) ?? []),
 					this.threadPortal(parent, mapping.rkey, mapping.remoteId),
 				]);
 			}
 		}
+
 		this.byChannel = byChannel;
 		this.byRemote = byRemote;
 		this.threads = threads;
@@ -413,8 +447,10 @@ export class Bridge {
 		this.subscribe();
 		this.announceOpenChannels();
 		this.startBackfills();
+
 		for (const registration of this.registrations) {
 			if (!relaying) break;
+
 			await this.pushRooms(registration).catch((error) =>
 				this.log.warn(
 					{ registration: registration.id, error: String(error) },
@@ -422,6 +458,7 @@ export class Bridge {
 				),
 			);
 		}
+
 		this.log.info(
 			{ registrations: this.registrations.length, channels: byChannel.size },
 			"bridge.configured",
@@ -432,8 +469,10 @@ export class Bridge {
 		const held = new Set(
 			registrations.map((registration) => registrationKey(registration.community, registration.id)),
 		);
+
 		for (const registration of await this.options.store.registrations()) {
 			if (held.has(registration)) continue;
+
 			await this.options.store.purge(registration);
 			this.log.info({ registration }, "bridge.registration.purged");
 		}
@@ -455,6 +494,7 @@ export class Bridge {
 				registration.remoteSpace === remoteSpace &&
 				(community === undefined || registration.community === community),
 		);
+
 		for (const registration of leaving) {
 			try {
 				await this.options.client.leave({
@@ -466,12 +506,15 @@ export class Bridge {
 					throw error;
 				}
 			}
+
 			this.log.info(
 				{ community: registration.community, registration: registration.id },
 				"bridge.registration.left",
 			);
 		}
+
 		if (leaving.length > 0) await this.refresh();
+
 		return leaving.length;
 	}
 
@@ -481,6 +524,7 @@ export class Bridge {
 		if (!canRelay(connector)) return;
 
 		const rooms = await connector.listRooms(registration.remoteSpace);
+
 		await this.options.client.putRemoteRooms(
 			{ community: registration.community, registration: registration.id },
 			rooms.map((room) => ({
@@ -510,6 +554,7 @@ export class Bridge {
 
 		for (const registration of this.registrations) {
 			if (!registration.enabled) continue;
+
 			for (const channel of new Set(registration.channels ?? [])) {
 				const entry = {
 					community: registration.community,
@@ -561,6 +606,7 @@ export class Bridge {
 				}
 
 				cursor = page.threads.length > 0 ? page.cursor : undefined;
+
 				if (cursor && seen.has(cursor)) break;
 				if (cursor) seen.add(cursor);
 			} while (cursor);
@@ -579,6 +625,7 @@ export class Bridge {
 
 		for (const registration of this.registrations) {
 			if (!registration.enabled) continue;
+
 			next.set(registrationKey(registration.community, registration.id), {
 				community: registration.community,
 				registration: registration.id,
@@ -598,6 +645,7 @@ export class Bridge {
 		for (const [key, current] of next) {
 			const before = previous.get(key);
 			const added = current.channels.filter((channel) => !before?.channels.includes(channel));
+
 			const removed = (before?.channels ?? []).filter(
 				(channel) => !current.channels.includes(channel),
 			);
@@ -616,6 +664,7 @@ export class Bridge {
 
 		for (const [key, before] of previous) {
 			if (next.has(key)) continue;
+
 			changes.push({
 				community: before.community,
 				registration: before.registration,
@@ -735,9 +784,11 @@ export class Bridge {
 
 				if (!subject || !canOpenDelete(connector)) continue;
 				if (this.openDeleted.has(this.echoKey(target, subject.did, subject.rkey))) continue;
+
 				this.openTask(target, "message.delete", () =>
 					connector.openDeleteMessage({ ...this.openRef(target), ...subject }),
 				);
+
 				continue;
 			}
 
@@ -795,6 +846,7 @@ export class Bridge {
 
 		for (const target of this.openTargets(space)) {
 			if (this.openHidden.has(this.echoKey(target, subject.did, subject.rkey))) continue;
+
 			this.openTask(target, "label.hidden", () =>
 				connector.openRemoveMessage({ ...this.openRef(target), ...subject }),
 			);
@@ -819,6 +871,7 @@ export class Bridge {
 
 		if (rest.length > 0) this.openThreads.set(space, rest);
 		else this.openThreads.delete(space);
+
 		this.subscribe();
 	}
 
@@ -838,8 +891,10 @@ export class Bridge {
 
 			for (const target of this.openThreads.get(space) ?? []) {
 				this.untrackOpenThread(target, space);
+
 				if (this.openThreadEchoes.has(this.echoKey(target, "delete", space))) continue;
 				if (!canOpenThread(connector)) continue;
+
 				this.openTask(target, "thread.delete", () =>
 					connector.openDeleteThread({ ...this.openRef(target), thread: space }),
 				);
@@ -858,6 +913,7 @@ export class Bridge {
 			const target: OpenTarget = { ...open, channel: thread.channel };
 			const tracked = this.trackOpenThread(target, thread.space);
 			const create = frame.event === "create" || tracked;
+
 			const echo = create
 				? this.openThreadEchoes.has(this.echoKey(target, "create", thread.space)) ||
 					(thread.createdBy === target.community &&
@@ -920,6 +976,7 @@ export class Bridge {
 			channel: target.channel,
 			did: message.author.did,
 		});
+
 		const parent = message.parent as { author?: { did?: string }; rkey?: string } | undefined;
 		const forward = message.forward;
 
@@ -960,6 +1017,7 @@ export class Bridge {
 
 	private async openLookup(ref: OpenChannelInfo): Promise<OpenChannelMessage | null> {
 		const target = this.openTargetFor(ref);
+
 		const { messages } = await this.retrying(
 			() =>
 				this.options.client.listMessages(target.thread ?? target.channel, {
@@ -968,6 +1026,7 @@ export class Bridge {
 				}),
 			this.emitRetries,
 		);
+
 		const found = messages.find(
 			(message) => message.rkey === ref.rkey && message.author.did === ref.did,
 		);
@@ -978,12 +1037,19 @@ export class Bridge {
 	private async openHistory(request: OpenHistoryRequest): Promise<OpenChannelMessage[]> {
 		const target = this.openTargetFor(request);
 		const space = target.thread ?? target.channel;
+
 		const limit = Math.min(
 			Math.max(request.limit ?? OPEN_HISTORY_LIMIT, 1),
 			MAX_OPEN_HISTORY_LIMIT,
 		);
-		const list = (options: ListMessagesOptions) =>
-			this.retrying(() => this.options.client.listMessages(space, options), this.emitRetries);
+
+		const list = (options: ListMessagesOptions) => {
+			return this.retrying(
+				() => this.options.client.listMessages(space, options),
+				this.emitRetries,
+			);
+		};
+
 		const before = request.before;
 		let page = await list(before ? { around: before, limit } : { limit });
 		const collected = before ? olderThan(page.messages, before) : [...page.messages];
@@ -1013,7 +1079,10 @@ export class Bridge {
 		const ref = { community: target.community, registration: target.registration };
 		const space = target.thread ?? target.channel;
 		const client = this.options.client;
-		const call = <T>(work: () => Promise<T>) => this.retrying(work, this.emitRetries);
+
+		const call = <T>(work: () => Promise<T>) => {
+			return this.retrying(work, this.emitRetries);
+		};
 
 		switch (event.type) {
 			case "message":
@@ -1046,6 +1115,7 @@ export class Bridge {
 				}
 
 				this.openHidden.add(this.echoKey(target, event.did, event.rkey));
+
 				await call(() =>
 					client.hideMessage({
 						...ref,
@@ -1119,9 +1189,11 @@ export class Bridge {
 	): Promise<OpenEmitResult> {
 		const ref = { community: target.community, registration: target.registration };
 		const forwarded = event.forward ? await this.openForward(ref, event.forward) : null;
+
 		const markdown = [event.markdown, forwarded?.quote]
 			.filter((part): part is string => Boolean(part?.trim()))
 			.join("\n\n");
+
 		const { text, facets } = markdownToColibri(markdown);
 		const own = await this.attachmentsFor(ref, event.attachments);
 		const attachments = [...own.attachments, ...(forwarded?.attachments ?? [])];
@@ -1131,6 +1203,7 @@ export class Bridge {
 		if (text.trim().length === 0 && attachments.length === 0 && !forward) return { dropped };
 
 		const avatar = await this.avatarFor(ref, event.author);
+
 		const { rkey } = await this.retrying(
 			() =>
 				this.options.client.postMessage({
@@ -1194,17 +1267,23 @@ export class Bridge {
 	private addThread(parent: Portal, space: string, remoteThread: string): Portal {
 		const held = this.threads.get(space) ?? [];
 		const existing = held.find((portal) => portal.key === parent.key);
+
 		if (existing) return existing;
+
 		const portal = this.threadPortal(parent, space, remoteThread);
+
 		this.threads.set(space, [...held, portal]);
 		this.subscribe();
+
 		return portal;
 	}
 
 	private dropThread(space: string, portal: Portal): void {
 		const rest = (this.threads.get(space) ?? []).filter((held) => held.key !== portal.key);
+
 		if (rest.length > 0) this.threads.set(space, rest);
 		else this.threads.delete(space);
+
 		this.subscribe();
 	}
 
@@ -1225,10 +1304,13 @@ export class Bridge {
 	private resolver(portal: Portal): (reference: RemoteReference) => Feature | null {
 		return (reference) => {
 			if (reference.kind === "time") return timeFeature(reference.id);
+
 			if (reference.kind === "room") {
 				const link = portal.links.find((held) => held.remoteRoom === reference.id);
+
 				return link ? ({ $type: CHANNEL_FEATURE, channel: skeyOf(link.channel) } as Feature) : null;
 			}
+
 			return {
 				$type: BRIDGED_MENTION_FEATURE,
 				registration: portal.registration,
@@ -1241,29 +1323,38 @@ export class Bridge {
 	private referrer(portal: Portal): (feature: Feature) => RemoteReference | null {
 		return (feature) => {
 			const value = feature as Feature & Record<string, unknown>;
+
 			if (value.$type === TIME_FEATURE) return timeReference(value);
+
 			if (value.$type === CHANNEL_FEATURE) {
 				const link = portal.links.find((held) => skeyOf(held.channel) === value.channel);
+
 				return link ? { kind: "room", id: link.remoteRoom } : null;
 			}
+
 			if (value.$type === BRIDGED_MENTION_FEATURE && value.registration === portal.registration) {
 				return { kind: "user", id: String(value.remoteId) };
 			}
+
 			return null;
 		};
 	}
 
 	emit(event: InboundEvent): void {
 		if (!canRelay(this.options.connector)) return;
+
 		if (event.type === "roomsChanged") {
 			for (const registration of this.registrations) {
 				if (registration.remoteSpace !== event.remoteSpace) continue;
+
 				void this.pushRooms(registration).catch((error) =>
 					this.log.warn({ error: String(error) }, "bridge.rooms.pushFailed"),
 				);
 			}
+
 			return;
 		}
+
 		if (event.type === "spaceLeft") {
 			void this.leave(event.remoteSpace).catch((error) =>
 				this.log.warn(
@@ -1271,8 +1362,10 @@ export class Bridge {
 					"bridge.registration.leaveFailed",
 				),
 			);
+
 			return;
 		}
+
 		for (const portal of this.byRemote.get(
 			remoteLocationKey(event.remoteSpace, event.remoteRoom),
 		) ?? []) {
@@ -1288,21 +1381,27 @@ export class Bridge {
 				void this.refresh().catch((error) =>
 					this.log.warn({ error: String(error) }, "bridge.refreshFailed"),
 				);
+
 				return;
 			case "messageEvent":
 				this.onMessageFrame(frame);
+
 				return;
 			case "reactionEvent":
 				this.onReactionFrame(frame);
+
 				return;
 			case "threadEvent":
 				this.onThreadFrame(frame);
+
 				return;
 			case "labelEvent":
 				this.onLabelFrame(frame);
+
 				return;
 			case "error":
 				this.log.warn({ frame }, "bridge.stream.error");
+
 				return;
 			default:
 				return;
@@ -1311,16 +1410,22 @@ export class Bridge {
 
 	private onMessageFrame(frame: ServerFrame): void {
 		if (frame.imported === true) return;
+
 		const channel = frame.channel as string;
+
 		this.onOpenMessageFrame(frame);
+
 		for (const portal of this.portalsFor(channel)) {
 			void this.queues.run(portal.key, () =>
 				this.guard(portal, `colibri.message.${String(frame.event)}`, async () => {
 					if (frame.event === "delete") {
 						const subject = frame.subject as { did: string; rkey: string };
+
 						await this.outboundDelete(portal, subject);
+
 						return;
 					}
+
 					await this.outboundMessage(
 						portal,
 						frame.message as MessageView,
@@ -1333,7 +1438,9 @@ export class Bridge {
 
 	private onReactionFrame(frame: ServerFrame): void {
 		const channel = frame.channel as string;
+
 		this.onOpenReactionFrame(frame);
+
 		for (const portal of this.portalsFor(channel)) {
 			void this.queues.run(portal.key, () =>
 				this.guard(portal, `colibri.reaction.${String(frame.event)}`, () =>
@@ -1345,19 +1452,27 @@ export class Bridge {
 
 	private onThreadFrame(frame: ServerFrame): void {
 		this.onOpenThreadFrame(frame);
+
 		const action = `colibri.thread.${String(frame.event)}`;
+
 		if (frame.event === "create" || frame.event === "update") {
 			const thread = frame.thread as ThreadView | undefined;
+
 			if (!thread) return;
+
 			for (const parent of this.byChannel.get(thread.channel) ?? []) {
 				void this.queues.run(parent.key, () =>
 					this.guard(parent, action, () => this.outboundThread(parent, thread)),
 				);
 			}
+
 			return;
 		}
+
 		if (frame.event !== "delete" || typeof frame.space !== "string") return;
+
 		const space = frame.space;
+
 		for (const portal of this.threads.get(space) ?? []) {
 			void this.queues.run(portal.key, () =>
 				this.guard(portal, action, () => this.outboundThreadDelete(space, portal)),
@@ -1367,12 +1482,17 @@ export class Bridge {
 
 	private onLabelFrame(frame: ServerFrame): void {
 		if (frame.event !== "create" || frame.val !== "hidden") return;
+
 		const subject = frame.subject as { did?: string; collection?: string; rkey?: string };
+
 		if (subject.collection !== "social.colibri.beta.message" || !subject.did || !subject.rkey) {
 			return;
 		}
+
 		const target = { did: subject.did, rkey: subject.rkey };
+
 		this.onOpenLabelFrame(frame.space as string, target);
+
 		for (const portal of this.portalsFor(frame.space as string)) {
 			void this.queues.run(portal.key, () =>
 				this.guard(portal, "colibri.label.hidden", () => this.outboundHide(portal, target)),
@@ -1382,17 +1502,22 @@ export class Bridge {
 
 	private async guard(portal: Portal, action: string, work: () => Promise<void>): Promise<void> {
 		const attempts = (this.options.maxRetries ?? 3) + 1;
+
 		for (let attempt = 1; attempt <= attempts; attempt++) {
 			try {
 				await work();
+
 				return;
 			} catch (error) {
 				const retryable =
 					error instanceof ColibriRequestError && (error.status === 429 || error.status >= 500);
+
 				if (retryable && attempt < attempts) {
 					await this.sleep((error.retryAfterSeconds ?? 2 ** attempt) * 1000);
+
 					continue;
 				}
+
 				this.log.warn(
 					{
 						action,
@@ -1403,6 +1528,7 @@ export class Bridge {
 					},
 					"bridge.action.failed",
 				);
+
 				return;
 			}
 		}
@@ -1420,12 +1546,15 @@ export class Bridge {
 		switch (event.type) {
 			case "threadCreate":
 				await this.ensureThread(parent, event, event.author);
+
 				return;
 			case "threadUpdate":
 				await this.inboundThreadUpdate(parent, event.id, event.name);
+
 				return;
 			case "threadDelete":
 				await this.inboundThreadDelete(parent, event.id);
+
 				return;
 			case "roomsChanged":
 			case "spaceLeft":
@@ -1433,29 +1562,38 @@ export class Bridge {
 			default:
 				break;
 		}
+
 		const thread = event.type === "message" ? event.thread : undefined;
 		const remoteThread = thread?.id ?? event.remoteThread;
+
 		const portal = !remoteThread
 			? parent
 			: thread && event.type === "message"
 				? await this.ensureThread(parent, thread, event.author)
 				: await this.knownThread(parent, remoteThread);
+
 		if (!portal) return;
+
 		switch (event.type) {
 			case "message":
 				await this.inboundMessage(portal, event);
+
 				return;
 			case "messageEdit":
 				await this.inboundEdit(portal, event.id, event.markdown);
+
 				return;
 			case "messageDelete":
 				await this.inboundDelete(portal, event.id);
+
 				return;
 			case "reactionAdd":
 				await this.inboundReactionAdd(portal, event.messageId, event.author, event.emoji);
+
 				return;
 			case "reactionRemove":
 				await this.inboundReactionRemove(portal, event.messageId, event.authorId, event.emoji);
+
 				return;
 			default:
 				return;
@@ -1469,28 +1607,37 @@ export class Bridge {
 		const { store } = this.options;
 		const registration = this.mappingRegistration(owner);
 		const cached = await store.avatar(registration, author.id);
+
 		if (cached && cached.url === author.avatarUrl) return cached.blob;
+
 		if (!author.avatarUrl) {
 			if (cached) {
 				await store.removeAvatar(registration, author.id);
 				this.replaceAvatar(owner, author.id);
 			}
+
 			return undefined;
 		}
+
 		try {
 			const { bytes, mimeType } = await this.options.client.fetchBytes(author.avatarUrl);
 			const blob = await this.options.client.uploadBlob(this.ref(owner), bytes, mimeType);
+
 			await store.putAvatar(registration, author.id, { url: author.avatarUrl, blob });
+
 			if (cached) this.replaceAvatar(owner, author.id, blob);
+
 			return blob;
 		} catch (error) {
 			this.log.debug({ error: String(error) }, "bridge.avatar.failed");
+
 			return undefined;
 		}
 	}
 
 	private replaceAvatar(owner: RegistrationRef, remoteId: string, avatar?: BlobRef): void {
 		const registration = this.mappingRegistration(owner);
+
 		void this.queues.run(`${registration} avatars`, async () => {
 			try {
 				const updated = await this.options.client.replaceAvatar({
@@ -1498,6 +1645,7 @@ export class Bridge {
 					remoteId,
 					...(avatar ? { avatar } : {}),
 				});
+
 				this.log.debug({ registration, remoteId, updated }, "bridge.avatar.replaced");
 			} catch (error) {
 				this.log.warn(
@@ -1515,8 +1663,10 @@ export class Bridge {
 		const out: AttachmentInput[] = [];
 		const dropped: DroppedAttachment[] = [];
 		const limit = this.options.maxAttachmentBytes ?? DEFAULT_MAX_ATTACHMENT_BYTES;
+
 		const drop = (attachment: RemoteAttachment, reason: DroppedAttachment["reason"]) => {
 			dropped.push({ ...attachment, reason });
+
 			this.log.warn(
 				{ registration: owner.registration, url: attachment.url, reason },
 				"bridge.attachment.dropped",
@@ -1526,6 +1676,7 @@ export class Bridge {
 		for (const attachment of attachments) {
 			if (attachment.size !== undefined && attachment.size > limit) {
 				drop(attachment, "tooLarge");
+
 				continue;
 			}
 
@@ -1535,11 +1686,13 @@ export class Bridge {
 				fetched = await this.options.client.fetchBytes(attachment.url);
 			} catch {
 				drop(attachment, "fetchFailed");
+
 				continue;
 			}
 
 			if (fetched.bytes.byteLength > limit) {
 				drop(attachment, "tooLarge");
+
 				continue;
 			}
 
@@ -1571,11 +1724,13 @@ export class Bridge {
 		createdAt?: string,
 	): Promise<Portal | null> {
 		const registration = this.mappingRegistration(parent);
+
 		const known = await this.options.store.byRemote({
 			registration,
 			kind: "thread",
 			remoteId: thread.id,
 		});
+
 		if (known) return this.addThread(parent, known.rkey, thread.id);
 
 		const anchorMapping = thread.anchor
@@ -1585,6 +1740,7 @@ export class Bridge {
 					remoteId: thread.anchor,
 				})
 			: null;
+
 		const anchorKey = anchorMapping ? parseColibriRecordKey(anchorMapping.rkey) : null;
 		const anchor = anchorKey?.channel === parent.channel ? anchorKey : null;
 		const avatar = await this.avatarFor(parent, author);
@@ -1598,6 +1754,7 @@ export class Bridge {
 			remoteThread: thread.id,
 			...(createdAt ? { createdAt } : {}),
 		});
+
 		await this.options.store.put({
 			registration,
 			channel: parent.channel,
@@ -1606,6 +1763,7 @@ export class Bridge {
 			rkey: space,
 			origin: "remote",
 		});
+
 		return this.addThread(parent, space, thread.id);
 	}
 
@@ -1615,6 +1773,7 @@ export class Bridge {
 			kind: "thread",
 			remoteId: remoteThread,
 		});
+
 		return mapping ? this.addThread(parent, mapping.rkey, remoteThread) : null;
 	}
 
@@ -1624,7 +1783,9 @@ export class Bridge {
 			kind: "thread",
 			remoteId: id,
 		});
+
 		if (mapping?.origin !== "remote") return;
+
 		await this.options.client.updateThread({
 			...this.ref(parent),
 			thread: mapping.rkey,
@@ -1634,15 +1795,19 @@ export class Bridge {
 
 	private async inboundThreadDelete(parent: Portal, id: string): Promise<void> {
 		const registration = this.mappingRegistration(parent);
+
 		const mapping = await this.options.store.byRemote({
 			registration,
 			kind: "thread",
 			remoteId: id,
 		});
+
 		if (!mapping) return;
+
 		if (mapping.origin === "remote") {
 			await this.options.client.deleteThread({ ...this.ref(parent), thread: mapping.rkey });
 		}
+
 		await this.options.store.remove({ registration, kind: "thread", rkey: mapping.rkey });
 		this.dropThread(mapping.rkey, parent);
 	}
@@ -1652,6 +1817,7 @@ export class Bridge {
 		forward: NonNullable<Extract<InboundEvent, { type: "message" }>["forward"]>,
 	): Promise<{ forward?: ForwardInput; quote?: string; attachments: AttachmentInput[] }> {
 		const { attachments } = await this.attachmentsFor(portal, forward.attachments);
+
 		const source = forward.remoteMessage
 			? await this.options.store.byRemote({
 					registration: this.mappingRegistration(portal),
@@ -1659,14 +1825,18 @@ export class Bridge {
 					remoteId: forward.remoteMessage,
 				})
 			: null;
+
 		const key = source ? parseColibriRecordKey(source.rkey) : null;
+
 		if (!key) {
 			return {
 				...(forward.markdown.trim() ? { quote: quoted(forward.markdown) } : {}),
 				attachments,
 			};
 		}
+
 		const { text, facets } = markdownToColibri(forward.markdown, this.resolver(portal));
+
 		return {
 			forward: {
 				source: { space: key.channel, did: key.did, rkey: key.rkey },
@@ -1682,15 +1852,20 @@ export class Bridge {
 	private async prepared(portal: Portal, message: InboundMessage): Promise<PreparedMessage | null> {
 		const registration = this.mappingRegistration(portal);
 		const forwarded = message.forward ? await this.forwardFor(portal, message.forward) : null;
+
 		const markdown = [message.markdown, forwarded?.quote]
 			.filter((part): part is string => Boolean(part?.trim()))
 			.join("\n\n");
+
 		const { text, facets } = markdownToColibri(markdown, this.resolver(portal));
+
 		const attachments = [
 			...(await this.attachmentsFor(portal, message.attachments)).attachments,
 			...(forwarded?.attachments ?? []),
 		];
+
 		const forward = forwarded?.forward;
+
 		if (text.trim().length === 0 && attachments.length === 0 && !forward) return null;
 
 		const parentMapping = message.replyTo
@@ -1700,8 +1875,10 @@ export class Bridge {
 					remoteId: message.replyTo,
 				})
 			: null;
+
 		const parent = parentMapping ? parseColibriRecordKey(parentMapping.rkey) : null;
 		const avatar = await this.avatarFor(portal, message.author);
+
 		return {
 			author: {
 				id: message.author.id,
@@ -1736,10 +1913,13 @@ export class Bridge {
 			kind: "message",
 			remoteId: event.id,
 		});
+
 		if (existing) return;
 
 		const message = await this.prepared(portal, event);
+
 		if (!message) return;
+
 		const { rkey } = await this.options.client.postMessage({
 			...this.ref(portal),
 			channel: portal.channel,
@@ -1747,28 +1927,40 @@ export class Bridge {
 			remoteMessage: event.id,
 			...(event.createdAt ? { createdAt: event.createdAt } : {}),
 		});
+
 		await this.mapMessage(portal, event.id, rkey);
 	}
 
 	private startBackfills(): void {
 		const connector = this.options.connector;
+
 		if (!canImportHistory(connector)) return;
+
 		for (const portal of [...this.byChannel.values()].flat()) {
 			const request = portal.backfill;
+
 			if (!request) continue;
+
 			const key = `${portal.key} ${request.requestedAt}`;
+
 			if (this.backfills.has(key)) continue;
+
 			const run = this.backfill(connector, portal, key).finally(() => this.backfills.delete(key));
+
 			this.backfills.set(key, run);
 		}
 	}
 
 	private async backfill(connector: HistoryConnector, parent: Portal, key: string): Promise<void> {
 		const request = parent.backfill;
+
 		if (!request) return;
+
 		const store = this.options.store;
 		const stored = await store.backfill(key);
+
 		if (stored && stored.state !== "running") return;
+
 		const job: BackfillJob = {
 			connector,
 			parent,
@@ -1784,6 +1976,7 @@ export class Bridge {
 			},
 			reportedAt: 0,
 		};
+
 		try {
 			if (!stored) {
 				if (!request.since) {
@@ -1791,14 +1984,18 @@ export class Bridge {
 						connector.roomCreatedAt(this.location(parent)),
 					);
 				}
+
 				await store.putBackfill(key, job.progress);
 			}
+
 			await this.report(job, true);
 			await this.backfillRoom(job);
 			job.progress.state = "done";
 		} catch (error) {
 			if (error instanceof BackfillStopped) return;
+
 			job.progress.state = "failed";
+
 			this.log.warn(
 				{
 					channel: parent.channel,
@@ -1809,12 +2006,14 @@ export class Bridge {
 				"bridge.backfill.failed",
 			);
 		}
+
 		await store.putBackfill(key, job.progress);
 		await this.report(job, true);
 	}
 
 	private async backfillRoom(job: BackfillJob): Promise<void> {
 		const { connector, parent, progress } = job;
+
 		const threads = (
 			await this.retrying(() =>
 				connector.listThreads({
@@ -1838,20 +2037,26 @@ export class Bridge {
 			before: async (message, flush) => {
 				while (threads[0] && threads[0].createdAt <= message.createdAt) {
 					await flush();
+
 					const thread = threads.shift();
+
 					if (thread) await this.backfillThread(job, thread);
 				}
 			},
 		});
+
 		for (const thread of threads) await this.backfillThread(job, thread);
 	}
 
 	private async backfillThread(job: BackfillJob, thread: HistoryThread): Promise<void> {
 		const { parent, progress } = job;
+
 		if (progress.thread?.id !== thread.id) progress.thread = { id: thread.id };
+
 		const portal = await this.onQueue(parent.key, () =>
 			this.retrying(() => this.ensureThread(parent, thread, thread.author, thread.createdAt)),
 		);
+
 		if (portal) {
 			await this.walk(job, portal, {
 				cursor: () => progress.thread?.cursor,
@@ -1860,6 +2065,7 @@ export class Bridge {
 				},
 			});
 		}
+
 		progress.threadsDone.push(thread.id);
 		delete progress.thread;
 		await this.options.store.putBackfill(job.key, progress);
@@ -1876,13 +2082,17 @@ export class Bridge {
 	): Promise<void> {
 		const size = this.options.backfillBatchSize ?? DEFAULT_BACKFILL_BATCH_SIZE;
 		let batch: HistoryMessage[] = [];
+
 		const flush = async () => {
 			const held = batch;
+
 			batch = [];
 			await this.importBatch(job, portal, held, steps.advance);
 		};
+
 		for (;;) {
 			const after = steps.cursor();
+
 			const page = await this.retrying(() =>
 				job.connector.fetchHistory({
 					...this.location(portal),
@@ -1891,18 +2101,27 @@ export class Bridge {
 					...(after ? { after } : {}),
 				}),
 			);
+
 			const due = page.filter((message) => message.createdAt <= job.until);
+
 			if (due.length === 0) return;
+
 			for (const message of due) {
 				if (this.stopped) throw new BackfillStopped();
+
 				await steps.before?.(message, flush);
+
 				const needsEarlier = batch.some(
 					(held) => held.id === message.replyTo || held.id === message.forward?.remoteMessage,
 				);
+
 				if (batch.length >= size || needsEarlier) await flush();
+
 				batch.push(message);
 			}
+
 			await flush();
+
 			if (due.length < page.length) return;
 		}
 	}
@@ -1914,23 +2133,30 @@ export class Bridge {
 		advance: (last: HistoryMessage) => void,
 	): Promise<void> {
 		const last = batch.at(-1);
+
 		if (!last) return;
 		if (this.stopped || !this.requested(job)) throw new BackfillStopped();
+
 		await this.onQueue(portal.key, async () => {
 			const registration = this.mappingRegistration(portal);
 			const messages: ImportedMessageInput[] = [];
+
 			for (const message of batch) {
 				const known = await this.options.store.byRemote({
 					registration,
 					kind: "message",
 					remoteId: message.id,
 				});
+
 				if (known) continue;
+
 				const prepared = await this.retrying(() => this.prepared(portal, message));
+
 				if (prepared) {
 					messages.push({ ...prepared, remoteMessage: message.id, createdAt: message.createdAt });
 				}
 			}
+
 			if (messages.length > 0) {
 				const results = await this.retrying(() =>
 					this.options.client.importMessages({
@@ -1939,22 +2165,31 @@ export class Bridge {
 						messages,
 					}),
 				);
-				for (const result of results)
+
+				for (const result of results) {
 					await this.mapMessage(portal, result.remoteMessage, result.rkey);
+				}
+
 				job.progress.imported += results.length;
 			}
+
 			advance(last);
 			await this.options.store.putBackfill(job.key, job.progress);
 		});
+
 		await this.report(job, false);
 	}
 
 	private async report(job: BackfillJob, force: boolean): Promise<void> {
 		const now = Date.now();
 		const interval = this.options.backfillReportIntervalMs ?? DEFAULT_BACKFILL_REPORT_INTERVAL_MS;
+
 		if (!force && now - job.reportedAt < interval) return;
+
 		job.reportedAt = now;
+
 		const { progress, parent } = job;
+
 		await this.options.client
 			.reportBackfill({
 				...this.ref(parent),
@@ -1988,7 +2223,9 @@ export class Bridge {
 			} catch (error) {
 				const retryable =
 					error instanceof ColibriRequestError && (error.status === 429 || error.status >= 500);
+
 				if (!retryable || attempt > retries || this.stopped) throw error;
+
 				await this.sleep((error.retryAfterSeconds ?? Math.min(2 ** attempt, 60)) * 1000);
 			}
 		}
@@ -2000,9 +2237,13 @@ export class Bridge {
 			kind: "message",
 			remoteId: id,
 		});
+
 		const target = mapping?.origin === "remote" ? parseColibriRecordKey(mapping.rkey) : null;
+
 		if (!target) return;
+
 		const { text, facets } = markdownToColibri(markdown, this.resolver(portal));
+
 		await this.options.client.editMessage({
 			...this.ref(portal),
 			channel: portal.channel,
@@ -2014,13 +2255,17 @@ export class Bridge {
 
 	private async inboundDelete(portal: Portal, id: string): Promise<void> {
 		const registration = this.mappingRegistration(portal);
+
 		const mapping = await this.options.store.byRemote({
 			registration,
 			kind: "message",
 			remoteId: id,
 		});
+
 		if (!mapping) return;
+
 		const target = parseColibriRecordKey(mapping.rkey);
+
 		if (mapping.origin === "remote" && target) {
 			await this.options.client.deleteMessage({
 				...this.ref(portal),
@@ -2028,6 +2273,7 @@ export class Bridge {
 				rkey: target.rkey,
 			});
 		}
+
 		if (mapping.origin === "colibri" && target && portal.mirrorModeration) {
 			await this.options.client.hideMessage({
 				...this.ref(portal),
@@ -2036,6 +2282,7 @@ export class Bridge {
 				reason: `Removed by a moderator on ${this.platform}`,
 			});
 		}
+
 		await this.options.store.remove({ registration, kind: "message", rkey: mapping.rkey });
 	}
 
@@ -2046,17 +2293,23 @@ export class Bridge {
 		emoji: string,
 	): Promise<void> {
 		const registration = this.mappingRegistration(portal);
+
 		const message = await this.options.store.byRemote({
 			registration,
 			kind: "message",
 			remoteId: messageId,
 		});
+
 		const target = message ? parseColibriRecordKey(message.rkey) : null;
+
 		if (!target) return;
+
 		const remoteId = `${messageId} ${author.id} ${emoji}`;
+
 		if (await this.options.store.byRemote({ registration, kind: "reaction", remoteId })) return;
 
 		let rkey: string;
+
 		try {
 			({ rkey } = await this.options.client.addReaction({
 				...this.ref(portal),
@@ -2067,8 +2320,10 @@ export class Bridge {
 			}));
 		} catch (error) {
 			if (error instanceof ColibriRequestError && error.error === "AlreadyReacted") return;
+
 			throw error;
 		}
+
 		await this.options.store.put({
 			registration,
 			channel: portal.channel,
@@ -2086,18 +2341,23 @@ export class Bridge {
 		emoji: string,
 	): Promise<void> {
 		const registration = this.mappingRegistration(portal);
+
 		const mapping = await this.options.store.byRemote({
 			registration,
 			kind: "reaction",
 			remoteId: `${messageId} ${authorId} ${emoji}`,
 		});
+
 		const target = mapping ? parseColibriRecordKey(mapping.rkey) : null;
+
 		if (!mapping || !target) return;
+
 		await this.options.client.removeReaction({
 			...this.ref(portal),
 			channel: portal.channel,
 			rkey: target.rkey,
 		});
+
 		await this.options.store.remove({ registration, kind: "reaction", rkey: mapping.rkey });
 	}
 
@@ -2113,6 +2373,7 @@ export class Bridge {
 		const connector = this.options.connector;
 
 		if (!canRelay(connector)) return;
+
 		if (
 			this.isOwnEcho(portal, {
 				did: message.author.did,
@@ -2123,16 +2384,19 @@ export class Bridge {
 		}
 
 		const registration = this.mappingRegistration(portal);
+
 		const key = colibriRecordKey({
 			channel: portal.channel,
 			did: message.author.did,
 			rkey: message.rkey,
 		});
+
 		const existing = await this.options.store.byColibri({
 			registration,
 			kind: "message",
 			rkey: key,
 		});
+
 		const author = colibriAuthor(message.author);
 		const markdown = colibriToMarkdown(message.text, message.facets ?? [], this.referrer(portal));
 		const embeds = outboundEmbeds(message);
@@ -2140,6 +2404,7 @@ export class Bridge {
 		if (existing) {
 			if (!message.updatedAt || existing.origin !== "colibri") return;
 			if (!canEdit(connector)) return;
+
 			await connector.editMessage({
 				...this.location(portal),
 				id: existing.remoteId,
@@ -2147,6 +2412,7 @@ export class Bridge {
 				markdown,
 				embeds,
 			});
+
 			return;
 		}
 
@@ -2162,6 +2428,7 @@ export class Bridge {
 		}
 
 		const parent = message.parent as { author?: { did?: string }; rkey?: string } | undefined;
+
 		const replyMapping =
 			parent?.author?.did && parent.rkey
 				? await this.options.store.byColibri({
@@ -2176,6 +2443,7 @@ export class Bridge {
 				: null;
 
 		const forward = message.forward ? await this.outboundForward(portal, message.forward) : null;
+
 		const remoteId = await connector.sendMessage({
 			...this.location(portal),
 			author,
@@ -2185,6 +2453,7 @@ export class Bridge {
 			embeds,
 			...(forward ? { forward } : {}),
 		});
+
 		await this.options.store.put({
 			registration,
 			channel: portal.channel,
@@ -2198,18 +2467,22 @@ export class Bridge {
 	private async outboundDelete(portal: Portal, subject: { did: string; rkey: string }) {
 		const registration = this.mappingRegistration(portal);
 		const key = colibriRecordKey({ channel: portal.channel, ...subject });
+
 		const mapping = await this.options.store.byColibri({
 			registration,
 			kind: "message",
 			rkey: key,
 		});
+
 		if (!mapping) return;
+
 		if (mapping.origin === "colibri" && canDelete(this.options.connector)) {
 			await this.options.connector.deleteMessage({
 				...this.location(portal),
 				id: mapping.remoteId,
 			});
 		}
+
 		await this.options.store.remove({ registration, kind: "message", rkey: key });
 	}
 
@@ -2218,14 +2491,17 @@ export class Bridge {
 		forward: NonNullable<MessageView["forward"]>,
 	): Promise<OutboundForward> {
 		const source = forward.source;
+
 		const mapping = await this.options.store.byColibri({
 			registration: this.mappingRegistration(portal),
 			kind: "message",
 			rkey: colibriRecordKey({ channel: source.space, did: source.did, rkey: source.rkey }),
 		});
+
 		const sourcePortal = mapping
 			? this.portalsFor(source.space).find((held) => held.registration === portal.registration)
 			: undefined;
+
 		return {
 			markdown: colibriToMarkdown(forward.text, forward.facets ?? [], this.referrer(portal)),
 			...(mapping && sourcePortal
@@ -2238,33 +2514,44 @@ export class Bridge {
 	private async outboundHide(portal: Portal, subject: { did: string; rkey: string }) {
 		const registration = this.mappingRegistration(portal);
 		const key = colibriRecordKey({ channel: portal.channel, ...subject });
+
 		const mapping = await this.options.store.byColibri({
 			registration,
 			kind: "message",
 			rkey: key,
 		});
+
 		if (!mapping) return;
+
 		const connector = this.options.connector;
 		const target = { ...this.location(portal), id: mapping.remoteId };
+
 		if (mapping.origin === "colibri") {
 			if (!canDelete(connector)) return;
+
 			await connector.deleteMessage(target);
 		} else {
 			if (!portal.mirrorModeration || !canModerate(connector)) return;
+
 			await connector.removeMessage(target);
 		}
+
 		await this.options.store.remove({ registration, kind: "message", rkey: key });
 	}
 
 	private async outboundThread(parent: Portal, thread: ThreadView): Promise<void> {
 		const connector = this.options.connector;
+
 		if (!canThread(connector)) return;
+
 		const registration = this.mappingRegistration(parent);
+
 		const mapping = await this.options.store.byColibri({
 			registration,
 			kind: "thread",
 			rkey: thread.space,
 		});
+
 		if (mapping) {
 			await connector.renameThread({
 				...this.location(parent),
@@ -2272,8 +2559,10 @@ export class Bridge {
 				id: mapping.remoteId,
 				name: thread.name,
 			});
+
 			return;
 		}
+
 		if (thread.private) return;
 
 		const anchor =
@@ -2288,11 +2577,13 @@ export class Bridge {
 						}),
 					})
 				: null;
+
 		const id = await connector.createThread({
 			...this.location(parent),
 			name: thread.name,
 			...(anchor ? { anchor: anchor.remoteId } : {}),
 		});
+
 		await this.options.store.put({
 			registration,
 			channel: parent.channel,
@@ -2301,7 +2592,9 @@ export class Bridge {
 			rkey: thread.space,
 			origin: "colibri",
 		});
+
 		const portal = this.addThread(parent, thread.space, id);
+
 		const earlier = await this.options.client
 			.listMessages(thread.space, { reverse: true })
 			.then((page) => page.messages)
@@ -2310,59 +2603,74 @@ export class Bridge {
 					{ thread: thread.space, error: String(error) },
 					"bridge.thread.backlogFailed",
 				);
+
 				return [];
 			});
+
 		for (const message of earlier) await this.outboundMessage(portal, message);
 	}
 
 	private async outboundThreadDelete(space: string, portal: Portal): Promise<void> {
 		const registration = this.mappingRegistration(portal);
+
 		const mapping = await this.options.store.byColibri({
 			registration,
 			kind: "thread",
 			rkey: space,
 		});
+
 		if (!mapping) return;
+
 		if (canThread(this.options.connector)) {
 			await this.options.connector.archiveThread({
 				...this.location(portal),
 				id: mapping.remoteId,
 			});
 		}
+
 		await this.options.store.remove({ registration, kind: "thread", rkey: space });
 		this.dropThread(space, portal);
 	}
 
 	private async outboundReaction(portal: Portal, frame: ServerFrame): Promise<void> {
 		const connector = this.options.connector;
+
 		if (!canReact(connector)) return;
+
 		const actor = frame.actor as string;
 		const bridged = frame.bridged as { registration?: string; remoteId?: string } | undefined;
+
 		if (this.isOwnEcho(portal, { did: actor, bridgeRegistration: bridged?.registration })) return;
 
 		const target = frame.target as { did: string; rkey: string };
 		const emoji = frame.emoji as string;
 		const registration = this.mappingRegistration(portal);
+
 		const message = await this.options.store.byColibri({
 			registration,
 			kind: "message",
 			rkey: colibriRecordKey({ channel: portal.channel, ...target }),
 		});
+
 		if (!message) return;
 
 		const reactionKey = `${registration} ${message.remoteId} ${emoji}`;
 		const reactor = bridged?.remoteId ? `${actor} ${bridged.remoteId}` : actor;
+
 		const reaction = {
 			...this.location(portal),
 			messageId: message.remoteId,
 			emoji,
 		};
+
 		if (frame.event === "delete") {
 			if ((await this.options.store.removeReactor(reactionKey, reactor)) === 0) {
 				await connector.removeReaction(reaction);
 			}
+
 			return;
 		}
+
 		if ((await this.options.store.addReactor(reactionKey, reactor)) === 1) {
 			await connector.addReaction(reaction);
 		}

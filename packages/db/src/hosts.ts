@@ -34,6 +34,7 @@ export const parsePostgresUrl = (url: string): PostgresUrl => {
 	}
 
 	const [, , user = "", password = "", hostList = "", database = "", query = ""] = match;
+
 	const hosts = hostList
 		.split(",")
 		.map((entry) => entry.trim())
@@ -67,6 +68,7 @@ export const formatPostgresUrl = (parts: PostgresUrl): string => {
 	const auth = parts.user
 		? `${encodeURIComponent(parts.user)}${parts.password ? `:${encodeURIComponent(parts.password)}` : ""}@`
 		: "";
+
 	const hosts = parts.hosts
 		.map((entry) => `${entry.host.includes(":") ? `[${entry.host}]` : entry.host}:${entry.port}`)
 		.join(",");
@@ -99,10 +101,12 @@ export const probeHost = async (url: string, timeoutMs = PROBE_TIMEOUT_MS): Prom
 		const status = await client.query<{ recovery: boolean; read_only: string }>(
 			"select pg_is_in_recovery() as recovery, current_setting('default_transaction_read_only') as read_only",
 		);
+
 		const epoch = await client
 			.query<{ epoch: number }>("select epoch from cluster_state where id = 'cluster'")
 			.then((result) => Number(result.rows[0]?.epoch ?? 0))
 			.catch(() => 0);
+
 		const row = status.rows[0];
 
 		return {

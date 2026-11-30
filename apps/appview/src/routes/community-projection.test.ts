@@ -118,6 +118,7 @@ describe("awaitCommunityProjection", () => {
 	it("gives up after the timeout and logs the pending community", async () => {
 		await expect(wait()).resolves.toBe(false);
 		expect(slept).toHaveLength(10);
+
 		expect(logged).toEqual([
 			{ detail: { community: COMMUNITY }, event: "community.projectionPending" },
 		]);

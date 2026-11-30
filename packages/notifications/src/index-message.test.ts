@@ -96,31 +96,38 @@ const viewing = async (did: string, channel: string, seenAt: string = NOW) => {
 	});
 };
 
-const rowsFor = async (recipient: string) =>
-	database.db
+const rowsFor = async (recipient: string) => {
+	return database.db
 		.select()
 		.from(database.tables.notifications)
 		.where(and(eq(database.tables.notifications.recipient, recipient)));
+};
 
-const mentionFacet = (did: string) => ({
-	index: { byteStart: 0, byteEnd: 1 },
-	features: [{ $type: "social.colibri.beta.richtext.facet#mention", did }],
-});
+const mentionFacet = (did: string) => {
+	return {
+		index: { byteStart: 0, byteEnd: 1 },
+		features: [{ $type: "social.colibri.beta.richtext.facet#mention", did }],
+	};
+};
 
-const roleFacet = (roleKey: string) => ({
-	index: { byteStart: 0, byteEnd: 1 },
-	features: [{ $type: "social.colibri.beta.richtext.facet#role", role: roleKey }],
-});
+const roleFacet = (roleKey: string) => {
+	return {
+		index: { byteStart: 0, byteEnd: 1 },
+		features: [{ $type: "social.colibri.beta.richtext.facet#role", role: roleKey }],
+	};
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
 	readable = null;
+
 	deps = {
 		db: database.db,
 		tables: database.tables,
 		now: () => NOW,
 		mayRead: async (_space, did) => readable === null || readable.has(did),
 	};
+
 	await member(AUTHOR);
 });
 
@@ -131,6 +138,7 @@ afterEach(async () => {
 describe("indexMessage", () => {
 	it("notifies a directly mentioned member", async () => {
 		const recipient = "did:plc:recipient000000000000000";
+
 		await member(recipient);
 
 		await indexMessage(deps, {
@@ -144,12 +152,14 @@ describe("indexMessage", () => {
 		});
 
 		const rows = await rowsFor(recipient);
+
 		expect(rows).toHaveLength(1);
 		expect(rows[0]?.kind).toBe("mention");
 	});
 
 	it("does not notify a member who may not read the space", async () => {
 		const recipient = "did:plc:recipient000000000000000";
+
 		await member(recipient);
 		readable = new Set([AUTHOR]);
 
@@ -168,6 +178,7 @@ describe("indexMessage", () => {
 
 	it("does not notify a reply's author when they lost access to the space", async () => {
 		const recipient = "did:plc:recipient000000000000000";
+
 		await member(recipient);
 		readable = new Set([AUTHOR]);
 
@@ -186,6 +197,7 @@ describe("indexMessage", () => {
 
 	it("notifies the parent author as a reply", async () => {
 		const recipient = "did:plc:recipient000000000000000";
+
 		await member(recipient);
 
 		await indexMessage(deps, {
@@ -199,12 +211,14 @@ describe("indexMessage", () => {
 		});
 
 		const rows = await rowsFor(recipient);
+
 		expect(rows).toHaveLength(1);
 		expect(rows[0]?.kind).toBe("reply");
 	});
 
 	it("notifies every other member with a plain message notification", async () => {
 		const recipient = "did:plc:recipient000000000000000";
+
 		await member(recipient);
 
 		await indexMessage(deps, {
@@ -218,6 +232,7 @@ describe("indexMessage", () => {
 		});
 
 		const rows = await rowsFor(recipient);
+
 		expect(rows).toHaveLength(1);
 		expect(rows[0]?.kind).toBe("message");
 	});
@@ -274,6 +289,7 @@ describe("indexMessage", () => {
 			});
 
 			const rows = await rowsFor(recipient);
+
 			expect(rows).toHaveLength(1);
 			expect(rows[0]?.kind).toBe("mention");
 		});
@@ -282,6 +298,7 @@ describe("indexMessage", () => {
 	it("skips the plain message audience for an edit but keeps a new mention", async () => {
 		const plain = "did:plc:plain00000000000000000000";
 		const mentioned = "did:plc:mentioned0000000000000000";
+
 		await member(plain);
 		await member(mentioned);
 
@@ -304,8 +321,8 @@ describe("indexMessage", () => {
 		const THREAD = threadSpace(COMMUNITY, "3lkthread2");
 		const outsider = "did:plc:outsider0000000000000000";
 
-		const sendInThread = (rkey: string, facets: unknown[] | null = null) =>
-			indexMessage(deps, {
+		const sendInThread = (rkey: string, facets: unknown[] | null = null) => {
+			return indexMessage(deps, {
 				space: THREAD,
 				community: COMMUNITY,
 				author: AUTHOR,
@@ -314,6 +331,7 @@ describe("indexMessage", () => {
 				parentAuthor: null,
 				parentRkey: null,
 			});
+		};
 
 		const posted = async (did: string, rkey: string) => {
 			await database.db.insert(database.tables.messages).values({
@@ -337,7 +355,9 @@ describe("indexMessage", () => {
 
 		it("notifies a follower with a plain message notification", async () => {
 			const follower = "did:plc:follower0000000000000000";
+
 			await member(follower);
+
 			await database.db
 				.insert(database.tables.threadFollows)
 				.values({ space: THREAD, did: follower, createdAt: NOW });
@@ -345,18 +365,21 @@ describe("indexMessage", () => {
 			await sendInThread("3lkthreadmsg2");
 
 			const rows = await rowsFor(follower);
+
 			expect(rows).toHaveLength(1);
 			expect(rows[0]?.kind).toBe("message");
 		});
 
 		it("notifies a member who posted in it earlier", async () => {
 			const poster = "did:plc:poster00000000000000000";
+
 			await member(poster);
 			await posted(poster, "3lkthreadmsg3");
 
 			await sendInThread("3lkthreadmsg4");
 
 			const rows = await rowsFor(poster);
+
 			expect(rows).toHaveLength(1);
 			expect(rows[0]?.kind).toBe("message");
 		});
@@ -367,6 +390,7 @@ describe("indexMessage", () => {
 			await sendInThread("3lkthreadmsg5", [mentionFacet(outsider)]);
 
 			const rows = await rowsFor(outsider);
+
 			expect(rows).toHaveLength(1);
 			expect(rows[0]?.kind).toBe("mention");
 		});
@@ -380,11 +404,12 @@ describe("indexMessage", () => {
 					.values({ did, space: THREAD, leftAt: NOW });
 			};
 
-			const leftRows = () =>
-				database.db
+			const leftRows = () => {
+				return database.db
 					.select()
 					.from(database.tables.leftThreads)
 					.where(eq(database.tables.leftThreads.did, leaver));
+			};
 
 			beforeEach(async () => {
 				await member(leaver);
@@ -413,6 +438,7 @@ describe("indexMessage", () => {
 				await sendInThread("3lkleftmsg04", [mentionFacet(leaver)]);
 
 				const rows = await rowsFor(leaver);
+
 				expect(rows).toHaveLength(1);
 				expect(rows[0]?.kind).toBe("mention");
 				expect(await leftRows()).toHaveLength(0);
@@ -458,6 +484,7 @@ describe("indexMessage", () => {
 
 	it("prefers a mention over a plain message and inserts only one row", async () => {
 		const recipient = "did:plc:recipient000000000000000";
+
 		await member(recipient);
 
 		await indexMessage(deps, {
@@ -471,6 +498,7 @@ describe("indexMessage", () => {
 		});
 
 		const rows = await rowsFor(recipient);
+
 		expect(rows).toHaveLength(1);
 		expect(rows[0]?.kind).toBe("mention");
 	});
@@ -487,6 +515,7 @@ describe("indexMessage", () => {
 		});
 
 		const rows = await rowsFor(AUTHOR);
+
 		expect(rows).toHaveLength(0);
 	});
 
@@ -494,6 +523,7 @@ describe("indexMessage", () => {
 		const mentioned = "did:plc:mentioned0000000000000000";
 		const replied = "did:plc:replied00000000000000000";
 		const plain = "did:plc:plain0000000000000000000";
+
 		await member(mentioned);
 		await member(replied);
 		await member(plain);
@@ -518,6 +548,7 @@ describe("indexMessage", () => {
 
 	it("suppresses a notification for a recipient who muted the author", async () => {
 		const recipient = "did:plc:recipient000000000000000";
+
 		await member(recipient);
 		await mute(recipient, AUTHOR);
 
@@ -566,6 +597,7 @@ describe("indexMessage", () => {
 				parentAuthor: recipient,
 				parentRkey: "3lkparent1",
 			});
+
 			await indexMessage(deps, {
 				space: CHANNEL,
 				community: COMMUNITY,
@@ -581,6 +613,7 @@ describe("indexMessage", () => {
 
 		it("still notifies someone else who did not block them", async () => {
 			const other = "did:plc:other000000000000000000";
+
 			await member(other);
 
 			await indexMessage(deps, {
@@ -600,6 +633,7 @@ describe("indexMessage", () => {
 
 	it("suppresses a notification for a recipient who muted the community", async () => {
 		const recipient = "did:plc:recipient000000000000000";
+
 		await member(recipient);
 		await mute(recipient, COMMUNITY);
 
@@ -635,6 +669,7 @@ describe("indexMessage", () => {
 	describe("role mentions", () => {
 		it("notifies role holders when the role is mentionable", async () => {
 			const holder = "did:plc:holder0000000000000000000";
+
 			await role("3lkrole1", { name: "Moderators", mentionable: true });
 			await member(holder, ["3lkrole1"]);
 
@@ -649,6 +684,7 @@ describe("indexMessage", () => {
 			});
 
 			const rows = await rowsFor(holder);
+
 			expect(rows).toHaveLength(1);
 			expect(rows[0]?.kind).toBe("mention");
 			expect(rows[0]?.mentionRole).toBe("Moderators");
@@ -656,9 +692,11 @@ describe("indexMessage", () => {
 
 		it("notifies role holders when a non-mentionable role is pinged by someone holding mention.roles", async () => {
 			const holder = "did:plc:holder0000000000000000000";
+
 			await role("3lkrole1", { name: "Moderators", mentionable: false });
 			await role("3lkrole2", { name: "Staff", mentionable: false, permissions: ["mention.roles"] });
 			await member(holder, ["3lkrole1"]);
+
 			await database.db
 				.update(database.tables.members)
 				.set({ roles: ["3lkrole2"] })
@@ -680,16 +718,19 @@ describe("indexMessage", () => {
 			});
 
 			const rows = await rowsFor(holder);
+
 			expect(rows).toHaveLength(1);
 			expect(rows[0]?.kind).toBe("mention");
 		});
 
 		it("never notifies holders of the default role, even when it claims to be mentionable", async () => {
 			const holder = "did:plc:holder0000000000000000000";
+
 			await role("3lkmembers", { name: "Members", mentionable: true, isDefault: true });
 			await role("3lkrole2", { name: "Staff", permissions: ["mention.roles"] });
 			await member(holder, ["3lkmembers"]);
 			await notificationLevel(holder, "mentionsAndReplies");
+
 			await database.db
 				.update(database.tables.members)
 				.set({ roles: ["3lkrole2"] })
@@ -715,6 +756,7 @@ describe("indexMessage", () => {
 
 		it("does not notify role holders for a non-mentionable role when the author lacks mention.roles", async () => {
 			const holder = "did:plc:holder0000000000000000000";
+
 			await role("3lkrole1", { name: "Moderators", mentionable: false });
 			await member(holder, ["3lkrole1"]);
 			await notificationLevel(holder, "mentionsAndReplies");
@@ -865,8 +907,8 @@ describe("muted channels", () => {
 describe("notification levels", () => {
 	const reader = "did:plc:levels000000000000000000000";
 
-	const send = (rkey: string, facets: unknown[] = [], space = CHANNEL) =>
-		indexMessage(deps, {
+	const send = (rkey: string, facets: unknown[] = [], space = CHANNEL) => {
+		return indexMessage(deps, {
 			space,
 			community: COMMUNITY,
 			author: AUTHOR,
@@ -875,6 +917,7 @@ describe("notification levels", () => {
 			parentAuthor: null,
 			parentRkey: null,
 		});
+	};
 
 	it("drops every notification on the nothing level, mentions included", async () => {
 		await member(reader);
@@ -906,6 +949,7 @@ describe("notification levels", () => {
 
 	it("keeps mentions but drops plain messages in a Space on mentionsAndReplies", async () => {
 		const plain = "did:plc:plainlevel00000000000000000";
+
 		await member(reader);
 		await member(plain);
 		await spaceLevel(reader, COMMUNITY, "mentionsAndReplies");
@@ -928,6 +972,7 @@ describe("notification levels", () => {
 
 	it("skips a mention in a thread the recipient muted", async () => {
 		const thread = threadSpace(COMMUNITY, "3lkthread1");
+
 		await member(reader);
 		await mute(reader, thread);
 

@@ -44,6 +44,7 @@ describe("createFencing", () => {
 	it("fences its own stale primary and rebuilds it from the other hosts", async () => {
 		const fence = vi.fn(async () => {});
 		const rejoin = vi.fn(async () => true);
+
 		const fencing = createFencing({
 			nodeId: "hel-1",
 			localUrl: "postgres://u:p@postgres:5432/db",
@@ -66,6 +67,7 @@ describe("createFencing", () => {
 
 	it("leaves a healthy standby alone", async () => {
 		const rejoin = vi.fn(async () => true);
+
 		const fencing = createFencing({
 			nodeId: "fsn-1",
 			localUrl: "postgres://u:p@postgres:5432/db",
@@ -85,6 +87,7 @@ describe("createFencing", () => {
 	it("rebuilds another node's stale primary from the main node", async () => {
 		const rejoin = vi.fn(async () => true);
 		const fence = vi.fn(async () => {});
+
 		const fencing = createFencing({
 			nodeId: "hel-1",
 			localUrl: "postgres://u:p@postgres:5432/db",

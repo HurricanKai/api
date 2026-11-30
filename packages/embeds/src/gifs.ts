@@ -14,17 +14,21 @@ const PREVIEW_SIZES = ["sm", "xs", "md", "hd"] as const;
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
-const asObject = (value: Json | undefined): Record<string, Json> | undefined =>
-	value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+const asObject = (value: Json | undefined): Record<string, Json> | undefined => {
+	return value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+};
 
-const asArray = (value: Json | undefined): Json[] | undefined =>
-	Array.isArray(value) ? value : undefined;
+const asArray = (value: Json | undefined): Json[] | undefined => {
+	return Array.isArray(value) ? value : undefined;
+};
 
-const asString = (value: Json | undefined): string | undefined =>
-	typeof value === "string" ? value : undefined;
+const asString = (value: Json | undefined): string | undefined => {
+	return typeof value === "string" ? value : undefined;
+};
 
-const asNumber = (value: Json | undefined): number | undefined =>
-	typeof value === "number" ? value : undefined;
+const asNumber = (value: Json | undefined): number | undefined => {
+	return typeof value === "number" ? value : undefined;
+};
 
 type MediaVariant = { url: string; width?: number; height?: number };
 
@@ -34,27 +38,34 @@ function pickVariant(
 	format: string,
 ): MediaVariant | undefined {
 	const fileObject = asObject(file);
+
 	if (!fileObject) return undefined;
 
 	for (const size of sizes) {
 		const node = asObject(asObject(fileObject[size])?.[format]);
 		const url = asString(node?.url);
+
 		if (url) return { url, width: asNumber(node?.width), height: asNumber(node?.height) };
 	}
+
 	return undefined;
 }
 
 function normalizeItem(item: Json): GifView | undefined {
 	const obj = asObject(item);
+
 	if (!obj) return undefined;
 
 	const rawId = asString(obj.slug) ?? asString(obj.id) ?? asNumber(obj.id);
+
 	if (rawId === undefined) return undefined;
+
 	const id = String(rawId);
 
 	const file = obj.file;
 	const media = pickVariant(file, MEDIA_SIZES, "gif") ?? pickVariant(file, MEDIA_SIZES, "webp");
 	const mediaUrl = media?.url ?? asString(obj.url);
+
 	if (!mediaUrl) return undefined;
 
 	if (media?.width === undefined || media?.height === undefined) return undefined;
@@ -63,6 +74,7 @@ function normalizeItem(item: Json): GifView | undefined {
 		pickVariant(file, PREVIEW_SIZES, "webp") ??
 		pickVariant(file, PREVIEW_SIZES, "gif") ??
 		pickVariant(file, PREVIEW_SIZES, "jpg");
+
 	const previewUrl = preview?.url ?? mediaUrl;
 
 	const title = asString(obj.title)?.trim();
@@ -80,7 +92,9 @@ function normalizeItem(item: Json): GifView | undefined {
 function itemsArray(body: Json): Json[] {
 	const data = asObject(body)?.data;
 	const nested = asArray(asObject(data)?.data);
+
 	if (nested) return nested;
+
 	return asArray(data) ?? [];
 }
 
@@ -89,8 +103,10 @@ function normalizePage(
 	requestedPage: number,
 ): { items: GifView[]; page: number; hasNext: boolean } {
 	const items: GifView[] = [];
+
 	for (const raw of itemsArray(body)) {
 		const item = normalizeItem(raw);
+
 		if (item) items.push(item);
 	}
 
@@ -107,12 +123,15 @@ function normalizeCategories(body: Json): GifCategory[] {
 
 	for (const raw of categories) {
 		const obj = asObject(raw);
+
 		if (!obj) continue;
 
 		const name = asString(obj.category) ?? asString(obj.name) ?? asString(obj.title);
+
 		if (!name) continue;
 
 		const previewUrl = asString(obj.preview_url) ?? asString(obj.image);
+
 		result.push(previewUrl ? { name, previewUrl } : { name });
 	}
 
@@ -131,14 +150,17 @@ async function getJson(
 	options: { timeoutMs: number; dispatcher?: Dispatcher },
 ): Promise<Json> {
 	let url: URL;
+
 	try {
 		url = new URL(`${KLIPY_BASE}/${apiKey}/${resource}/${path}`);
 	} catch (cause) {
 		throw upstreamFailure("could not build the klipy request url", cause);
 	}
+
 	for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
 
 	let response: Dispatcher.ResponseData;
+
 	try {
 		response = await request(url, {
 			method: "GET",
@@ -151,6 +173,7 @@ async function getJson(
 
 	if (response.statusCode < 200 || response.statusCode >= 300) {
 		response.body.destroy();
+
 		throw upstreamFailure(`klipy returned status ${response.statusCode}`);
 	}
 
@@ -181,23 +204,29 @@ export type GifsClientOptions = {
 	categoryCache?: TtlCache<GifCategory[]> | null;
 };
 
-const clampLimit = (limit: number | undefined): number =>
-	Math.min(Math.max(limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
+const clampLimit = (limit: number | undefined): number => {
+	return Math.min(Math.max(limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
+};
 
 const parseCursor = (cursor: string | undefined): number => {
 	if (!cursor) return 1;
+
 	const page = Number.parseInt(cursor, 10);
+
 	return Number.isFinite(page) && page > 0 ? page : 1;
 };
 
 export function createGifsClient(options: GifsClientOptions = {}): GifsClient | null {
 	const apiKey = options.apiKey?.trim();
+
 	if (!apiKey) return null;
 
 	const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 	const dispatcher = options.dispatcher;
+
 	const pageCache =
 		options.pageCache === null ? undefined : (options.pageCache ?? createGifCache<GifPage>());
+
 	const categoryCache =
 		options.categoryCache === null
 			? undefined
@@ -209,6 +238,7 @@ export function createGifsClient(options: GifsClientOptions = {}): GifsClient | 
 		const cacheKey = `search:${query}:${page}:${limit}`;
 
 		const cached = pageCache?.get(cacheKey);
+
 		if (cached) return cached;
 
 		const body = await getJson(
@@ -218,8 +248,11 @@ export function createGifsClient(options: GifsClientOptions = {}): GifsClient | 
 			{ q: query, page: String(page), per_page: String(limit) },
 			{ timeoutMs, dispatcher },
 		);
+
 		const result = toGifPage(normalizePage(body, page));
+
 		pageCache?.set(cacheKey, result);
+
 		return result;
 	};
 
@@ -229,6 +262,7 @@ export function createGifsClient(options: GifsClientOptions = {}): GifsClient | 
 		const cacheKey = `trending:${page}:${limit}`;
 
 		const cached = pageCache?.get(cacheKey);
+
 		if (cached) return cached;
 
 		const body = await getJson(
@@ -238,24 +272,31 @@ export function createGifsClient(options: GifsClientOptions = {}): GifsClient | 
 			{ page: String(page), per_page: String(limit) },
 			{ timeoutMs, dispatcher },
 		);
+
 		const result = toGifPage(normalizePage(body, page));
+
 		pageCache?.set(cacheKey, result);
+
 		return result;
 	};
 
 	const gifCategories = async (): Promise<GifCategory[]> => {
 		const cacheKey = "categories";
 		const cached = categoryCache?.get(cacheKey);
+
 		if (cached) return cached;
 
 		const body = await getJson(apiKey, "gifs", "categories", {}, { timeoutMs, dispatcher });
 		const result = normalizeCategories(body);
+
 		categoryCache?.set(cacheKey, result);
+
 		return result;
 	};
 
 	const gifBySlug = async (slug: string): Promise<GifView | undefined> => {
 		const body = await getJson(apiKey, "gifs", "items", { slugs: slug }, { timeoutMs, dispatcher });
+
 		const items = itemsArray(body)
 			.map(normalizeItem)
 			.filter((item): item is GifView => item !== undefined);

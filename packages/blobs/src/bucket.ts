@@ -68,6 +68,7 @@ export class S3BlobBucket implements BlobBucket {
 
 	constructor(config: BlobBucketConfig, client?: BlobBucketClient) {
 		this.bucket = config.bucket;
+
 		this.client =
 			client ??
 			new S3Client({
@@ -123,6 +124,7 @@ export class S3BlobBucket implements BlobBucket {
 					...(range ? { Range: `bytes=${range.start}-${range.end}` } : {}),
 				}),
 			);
+
 			const body = output.Body;
 
 			return {
@@ -172,6 +174,7 @@ export class S3BlobBucket implements BlobBucket {
 					Delete: { Objects: keys.map((key) => ({ Key: key })), Quiet: true },
 				}),
 			);
+
 			const failed = output.Errors ?? [];
 
 			if (failed.length > 0) {

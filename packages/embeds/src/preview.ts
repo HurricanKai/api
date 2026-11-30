@@ -43,6 +43,7 @@ let defaultPreviewCache: TtlCache<LinkEmbed> | undefined;
 
 function resolveDefaultPreviewCache(): TtlCache<LinkEmbed> {
 	defaultPreviewCache ??= createPreviewCache<LinkEmbed>();
+
 	return defaultPreviewCache;
 }
 
@@ -58,6 +59,7 @@ export type LinkPreviewOptions = {
 
 function resolveUrl(raw: string | undefined, base: URL): URL | undefined {
 	if (!raw) return undefined;
+
 	try {
 		return new URL(raw, base);
 	} catch {
@@ -67,7 +69,9 @@ function resolveUrl(raw: string | undefined, base: URL): URL | undefined {
 
 function parsePositiveInt(raw: string | undefined): number | undefined {
 	if (!raw) return undefined;
+
 	const parsed = Number.parseInt(raw.trim(), 10);
+
 	return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
@@ -84,33 +88,43 @@ const LAYOUTS: Record<string, EmbedLayout> = {
 
 export function parseThemeColor(raw: string | undefined): string | undefined {
 	const value = raw?.trim();
+
 	if (!value || !HEX_COLOR.test(value)) return undefined;
+
 	const hex = value.slice(1).toLowerCase();
+
 	if (hex.length === 6) return `#${hex}`;
+
 	return `#${[...hex].map((digit) => digit + digit).join("")}`;
 }
 
 function parsePublishedAt(raw: string | undefined): string | undefined {
 	if (!raw) return undefined;
+
 	const time = Date.parse(raw);
+
 	return Number.isNaN(time) ? undefined : new Date(time).toISOString();
 }
 
 const iconSize = (sizes: string | undefined): number | undefined => {
 	if (!sizes) return undefined;
+
 	const sides = sizes
 		.split(/\s+/)
 		.map((entry) => Number.parseInt(entry.split("x")[0] ?? "", 10))
 		.filter((side) => Number.isFinite(side));
+
 	return sides.length > 0 ? Math.max(...sides) : undefined;
 };
 
 export function pickIconUrl(links: readonly LinkTag[], base: URL): string | undefined {
 	const raster = (link: LinkTag): URL | undefined => {
 		const url = resolveUrl(link.href, base);
+
 		if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) return undefined;
 		if (link.type === "image/svg+xml" || link.type === "image/x-icon") return undefined;
 		if (link.type?.startsWith("image/")) return url;
+
 		return RASTER_ICON.test(url.pathname) ? url : undefined;
 	};
 
@@ -122,18 +136,26 @@ export function pickIconUrl(links: readonly LinkTag[], base: URL): string | unde
 	const sized = icons
 		.filter((entry) => (entry.size ?? 0) >= MIN_ICON_SIZE)
 		.sort((a, b) => (a.size ?? 0) - (b.size ?? 0));
+
 	const chosen = sized[0] ?? icons.find((entry) => entry.size === undefined);
+
 	if (chosen) return chosen.url.href;
 
 	const touch = links.find((link) => link.rel.includes("apple-touch-icon"));
+
 	return touch ? raster({ ...touch, type: touch.type ?? "image/png" })?.href : undefined;
 }
 
 export function extractLinkMetadata(uri: string, html: string, base: URL): LinkEmbed {
 	const metas = extractMetaTags(html);
-	const get = (key: string): string | undefined => metas.get(key);
-	const declaredDimension = (primaryKey: string, fallbackKey: string): number | undefined =>
-		parsePositiveInt(get(primaryKey) ?? get(fallbackKey));
+
+	const get = (key: string): string | undefined => {
+		return metas.get(key);
+	};
+
+	const declaredDimension = (primaryKey: string, fallbackKey: string): number | undefined => {
+		return parsePositiveInt(get(primaryKey) ?? get(fallbackKey));
+	};
 
 	const title = get("og:title") ?? get("twitter:title") ?? extractTitleTag(html);
 	const description = get("og:description") ?? get("twitter:description") ?? get("description");
@@ -174,12 +196,15 @@ export function extractLinkMetadata(uri: string, html: string, base: URL): LinkE
 		.find((value): value is PlayableVideoType => value !== undefined);
 
 	let video: EmbedVideo | undefined;
+
 	for (const key of ["og:video:secure_url", "og:video:url", "og:video", "twitter:player:stream"]) {
 		const candidate = resolveUrl(get(key), base);
+
 		if (!candidate) continue;
 		if (candidate.href === pageUrl.href || candidate.href === base.href) continue;
 
 		const mimeType = videoTypeFromExtension(candidate) ?? declaredVideoType;
+
 		if (!mimeType) continue;
 
 		const width = declaredDimension("og:video:width", "twitter:player:width");
@@ -193,6 +218,7 @@ export function extractLinkMetadata(uri: string, html: string, base: URL): LinkE
 			...(height !== undefined ? { height } : {}),
 			...(duration !== undefined ? { duration } : {}),
 		};
+
 		break;
 	}
 
@@ -209,6 +235,7 @@ export function extractLinkMetadata(uri: string, html: string, base: URL): LinkE
 				.map((candidate) => candidate.href),
 		),
 	].slice(0, MAX_GALLERY_IMAGES);
+
 	const media: EmbedMedia[] | undefined =
 		galleryUrls.length > 1
 			? galleryUrls.map((url, index) =>
@@ -220,6 +247,7 @@ export function extractLinkMetadata(uri: string, html: string, base: URL): LinkE
 	const layout = LAYOUTS[get("twitter:card")?.toLowerCase() ?? ""];
 	const publishedAt = parsePublishedAt(get("article:published_time"));
 	const icon = pickIconUrl(extractLinkTags(html), base);
+
 	const provider: EmbedProvider | undefined =
 		icon && siteName ? { name: siteName, icon } : undefined;
 
@@ -245,19 +273,23 @@ async function enrichFromLinks(
 	options: LinkPreviewOptions,
 ): Promise<LinkEmbed> {
 	const links = extractLinkTags(html);
+
 	const fetchOptions = {
 		timeoutMs: options.timeoutMs,
 		dispatcher: options.dispatcher,
 		resolveHost: options.resolveHost,
 	};
+
 	const oEmbedUrl = findOEmbedUrl(links, base);
 	const statusUrl = findStatusApiUrl(links, base);
+
 	const [oEmbed, activity] = await Promise.all([
 		oEmbedUrl ? fetchOEmbed(oEmbedUrl, fetchOptions) : undefined,
 		statusUrl ? fetchActivityPost(statusUrl, fetchOptions) : undefined,
 	]);
 
 	let enriched = embed;
+
 	if (oEmbed) {
 		const provider = oEmbed.provider
 			? {
@@ -265,6 +297,7 @@ async function enrichFromLinks(
 					...(embed.provider?.icon ? { icon: embed.provider.icon } : {}),
 				}
 			: embed.provider;
+
 		enriched = {
 			...enriched,
 			...(provider ? { provider } : {}),
@@ -272,6 +305,7 @@ async function enrichFromLinks(
 			...(oEmbed.text && !embed.description ? { description: oEmbed.text } : {}),
 		};
 	}
+
 	if (activity) {
 		enriched = {
 			...enriched,
@@ -280,12 +314,15 @@ async function enrichFromLinks(
 			...(activity.publishedAt ? { publishedAt: activity.publishedAt } : {}),
 			...(activity.media.length > 0 ? { media: activity.media } : {}),
 		};
+
 		delete enriched.description;
+
 		if (activity.media.length > 0) {
 			delete enriched.image;
 			delete enriched.video;
 		}
 	}
+
 	return enriched;
 }
 
@@ -294,22 +331,27 @@ async function withMeasuredImage(
 	measureImage: ImageMeasurer | undefined,
 ): Promise<LinkEmbed> {
 	const image = embed.image;
+
 	if (!measureImage || !image) return embed;
 	if (image.width !== undefined && image.height !== undefined) return embed;
 
 	let measured: MeasuredImage | undefined;
+
 	try {
 		measured = await measureImage(image.url);
 	} catch {
 		return embed;
 	}
+
 	if (!measured) return embed;
 
 	const size = { width: measured.width, height: measured.height };
+
 	const media =
 		embed.media?.length === 1 && embed.media[0]?.url === image.url
 			? [{ ...embed.media[0], ...size }]
 			: embed.media;
+
 	return {
 		...embed,
 		image: { ...image, ...size },
@@ -336,6 +378,7 @@ async function fetchOpenGraphPreview(
 	options: LinkPreviewOptions,
 ): Promise<{ embed: LinkEmbed; finalUrl: URL; html: string }> {
 	let result: GuardedFetchResult;
+
 	try {
 		result = await guardedFetch(page.pageUrl, {
 			headers: { accept: HTML_ACCEPT, ...page.headers },
@@ -348,6 +391,7 @@ async function fetchOpenGraphPreview(
 		});
 	} catch (cause) {
 		if (isEmbedError(cause)) throw cause;
+
 		throw notFetchable(`fetching '${rawUrl}' failed`, cause);
 	}
 
@@ -356,11 +400,13 @@ async function fetchOpenGraphPreview(
 	}
 
 	const imageType = linkedImageType(result.headers["content-type"]);
+
 	if (imageType) {
 		return { embed: imageLinkEmbed(rawUrl, result.url, imageType), finalUrl: result.url, html: "" };
 	}
 
 	const html = result.body.toString("utf8");
+
 	return { embed: extractLinkMetadata(rawUrl, html, result.url), finalUrl: result.url, html };
 }
 
@@ -370,6 +416,7 @@ async function fetchYouTubePreview(
 	options: LinkPreviewOptions,
 ): Promise<LinkEmbed> {
 	const fromOEmbed = await fetchYouTubeOEmbed(rawUrl, link, options);
+
 	if (fromOEmbed) return fromOEmbed;
 
 	const { embed, finalUrl } = await fetchOpenGraphPreview(
@@ -377,9 +424,11 @@ async function fetchYouTubePreview(
 		{ pageUrl: youtubeFallbackPageUrl(link), headers: { cookie: YOUTUBE_CONSENT_COOKIE } },
 		options,
 	);
+
 	if (isYouTubeConsentPage(embed, finalUrl)) {
 		throw upstreamFailure("YouTube answered with its consent page");
 	}
+
 	return { ...embed, siteName: YOUTUBE_SITE_NAME };
 }
 
@@ -388,15 +437,19 @@ async function fetchGenericPreview(
 	options: LinkPreviewOptions,
 ): Promise<LinkEmbed> {
 	const xStatus = parseXStatusUrl(rawUrl);
+
 	if (xStatus) {
 		const embed = await fetchXStatusPreview(rawUrl, xStatus, options);
+
 		if (embed) return embed;
 	}
+
 	const { embed, finalUrl, html } = await fetchOpenGraphPreview(
 		rawUrl,
 		{ pageUrl: rawUrl },
 		options,
 	);
+
 	return enrichFromLinks(embed, html, finalUrl, options);
 }
 
@@ -406,19 +459,24 @@ export async function fetchLinkPreview(
 ): Promise<LinkEmbed> {
 	const cache =
 		options.cache === null ? undefined : (options.cache ?? resolveDefaultPreviewCache());
+
 	const cacheKey = cache ? normalizeUrlCacheKey(rawUrl) : undefined;
 
 	if (cache && cacheKey) {
 		const cached = cache.get(cacheKey);
+
 		if (cached) return cached;
 	}
 
 	const youtube = parseYouTubeUrl(rawUrl);
+
 	const extracted = youtube
 		? await fetchYouTubePreview(rawUrl, youtube, options)
 		: await fetchGenericPreview(rawUrl, options);
+
 	const embed = await withMeasuredImage(extracted, options.measureImage);
 
 	if (cache && cacheKey) cache.set(cacheKey, embed);
+
 	return embed;
 }

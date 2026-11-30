@@ -23,16 +23,19 @@ const fill = async (state: "maintenance" | "active") => {
 		registeredAt: AT,
 		heartbeatAt: AT,
 	});
+
 	await primary.insert(tables.clusterState).values({
 		id: "cluster",
 		mainNodeId: "hel-1",
 		networkParked: true,
 		updatedAt: AT,
 	});
+
 	await primary.insert(tables.serviceState).values([
 		{ key: MONITORING_FINGERPRINT_KEY, value: "fingerprint", updatedAt: AT },
 		{ key: "jetstream.cursor", value: "1764158400000000", updatedAt: AT },
 	]);
+
 	await primary.insert(tables.messages).values(
 		Array.from({ length: 3 }, (_, index) => ({
 			space: "at://did:plc:space/social.colibri.beta.channel.text/a",
@@ -98,9 +101,11 @@ describe("db wipe", () => {
 		expect(bucket.deleted).toEqual([POLYFILL_PREFIX]);
 		expect(await countRows(database, tables.messages)).toBe(0);
 		expect(await countRows(database, tables.nodes)).toBe(1);
+
 		expect(await primary.select().from(tables.clusterState)).toEqual([
 			expect.objectContaining({ mainNodeId: "hel-1", networkParked: true }),
 		]);
+
 		expect(
 			await primary.select({ key: tables.serviceState.key }).from(tables.serviceState),
 		).toEqual([{ key: MONITORING_FINGERPRINT_KEY }]);
@@ -147,6 +152,7 @@ describe("db wipe", () => {
 				print: () => {},
 			}),
 		).rejects.toThrow("Cancelled");
+
 		expect(await countRows(database, database.tables.messages)).toBe(3);
 	});
 });

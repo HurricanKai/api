@@ -26,6 +26,7 @@ const enqueue = (did: string, work: () => Promise<void>): Promise<void> => {
 	const settled = next.catch(() => undefined);
 
 	queues.set(did, settled);
+
 	void settled.then(() => {
 		if (queues.get(did) === settled) queues.delete(did);
 	});
@@ -36,19 +37,25 @@ const enqueue = (did: string, work: () => Promise<void>): Promise<void> => {
 const sameTrack = (
 	left: Pick<ActivityDraft, "title" | "subtitle" | "detail">,
 	right: Pick<ActivityDraft, "title" | "subtitle" | "detail">,
-): boolean =>
-	left.title === right.title && left.subtitle === right.subtitle && left.detail === right.detail;
+): boolean => {
+	return (
+		left.title === right.title && left.subtitle === right.subtitle && left.detail === right.detail
+	);
+};
 
 const extendsWindow = (stored: string | null, incoming: string | null): boolean => {
 	const next = incoming ? Date.parse(incoming) : Number.NaN;
+
 	if (Number.isNaN(next)) return false;
 
 	const known = stored ? Date.parse(stored) : Number.NaN;
+
 	return Number.isNaN(known) || next > known;
 };
 
-const startedFirst = (left: ActivityDraft, right: ActivityDraft): number =>
-	Date.parse(right.startedAt ?? "") - Date.parse(left.startedAt ?? "");
+const startedFirst = (left: ActivityDraft, right: ActivityDraft): number => {
+	return Date.parse(right.startedAt ?? "") - Date.parse(left.startedAt ?? "");
+};
 
 export const sharesActivity = async (ctx: AppContext, did: string): Promise<boolean> => {
 	const [row] = await ctx.database.db
@@ -56,6 +63,7 @@ export const sharesActivity = async (ctx: AppContext, did: string): Promise<bool
 		.from(ctx.database.tables.actorSettings)
 		.where(eq(ctx.database.tables.actorSettings.did, did))
 		.limit(1);
+
 	return row?.shareActivity === true;
 };
 
@@ -70,6 +78,7 @@ const storedActivity = async (ctx: AppContext, did: string, source: string) => {
 			),
 		)
 		.limit(1);
+
 	return row;
 };
 
@@ -80,6 +89,7 @@ const sameTrackElsewhere = async (ctx: AppContext, did: string, draft: ActivityD
 		.where(eq(ctx.database.tables.actorActivity.did, did));
 
 	const now = Date.now();
+
 	return rows.find(
 		(row) => row.source !== draft.source && activityIsCurrent(row, now) && sameTrack(row, draft),
 	);
@@ -90,6 +100,7 @@ const storedSources = async (ctx: AppContext, did: string): Promise<string[]> =>
 		.select({ source: ctx.database.tables.actorActivity.source })
 		.from(ctx.database.tables.actorActivity)
 		.where(eq(ctx.database.tables.actorActivity.did, did));
+
 	return rows.map((row) => row.source);
 };
 
@@ -101,6 +112,7 @@ export const announceActivity = async (ctx: AppContext, did: string): Promise<vo
 		.limit(1);
 
 	const activities = await loadActorActivities(ctx, did);
+
 	const view = presenceOf(
 		presence ?? {
 			derivedState: "offline",
@@ -114,11 +126,13 @@ export const announceActivity = async (ctx: AppContext, did: string): Promise<vo
 		activities,
 		await loadVoiceState(ctx, did),
 	);
+
 	await announceToCommunities(ctx, did, presenceEvent(did, view));
 };
 
 const removeActivity = async (ctx: AppContext, did: string, source?: string): Promise<boolean> => {
 	const { db, tables } = ctx.database;
+
 	const removed = await db
 		.delete(tables.actorActivity)
 		.where(
@@ -127,6 +141,7 @@ const removeActivity = async (ctx: AppContext, did: string, source?: string): Pr
 				: eq(tables.actorActivity.did, did),
 		)
 		.returning();
+
 	return removed.length > 0;
 };
 
@@ -137,6 +152,7 @@ const enrich = async (ctx: AppContext, draft: ActivityDraft): Promise<ActivityDr
 		{ cache: ctx.games, identity: ctx.identity, log: ctx.log },
 		draft.gameUri,
 	);
+
 	return {
 		...draft,
 		title: game.title ?? draft.title,
@@ -150,11 +166,14 @@ const writeDraft = async (
 	incoming: ActivityDraft,
 ): Promise<boolean> => {
 	const draft = await enrich(ctx, incoming);
+
 	if (!draft.title) return false;
 
 	const existing =
 		(await storedActivity(ctx, did, draft.source)) ?? (await sameTrackElsewhere(ctx, did, draft));
+
 	const continues = existing !== undefined && sameTrack(existing, draft);
+
 	if (continues && !extendsWindow(existing.endsAt, draft.endsAt)) return false;
 
 	const imageUrl =
@@ -206,6 +225,7 @@ const currentRecord = async (
 		const page = await client
 			.listPublicRecords<unknown>(did, provider.collection, { limit: 1 })
 			.catch(() => null);
+
 		return page?.records[0]?.value ?? null;
 	}
 
@@ -217,6 +237,7 @@ const currentRecord = async (
 
 const refill = async (ctx: AppContext, did: string, skipSource?: string): Promise<boolean> => {
 	const pds = (await ctx.identity.resolveDid(did).catch(() => null))?.pds;
+
 	if (!pds) return false;
 
 	const client = new PdsClient({ service: pds });
@@ -227,9 +248,11 @@ const refill = async (ctx: AppContext, did: string, skipSource?: string): Promis
 		if (provider.source === skipSource) continue;
 
 		const record = await currentRecord(client, did, provider);
+
 		if (!record) continue;
 
 		const draft = provider.read(record, now);
+
 		if (draft) drafts.push(draft);
 	}
 
@@ -238,7 +261,9 @@ const refill = async (ctx: AppContext, did: string, skipSource?: string): Promis
 
 	for (const draft of drafts.sort(startedFirst)) {
 		if (filled.has(draft.source)) continue;
+
 		filled.add(draft.source);
+
 		if (await writeDraft(ctx, did, draft)) changed = true;
 	}
 
@@ -250,46 +275,56 @@ const refill = async (ctx: AppContext, did: string, skipSource?: string): Promis
 	return changed;
 };
 
-export const clearActivity = (ctx: AppContext, did: string): Promise<void> =>
-	enqueue(did, async () => {
+export const clearActivity = (ctx: AppContext, did: string): Promise<void> => {
+	return enqueue(did, async () => {
 		if (!(await removeActivity(ctx, did))) return;
+
 		await announceActivity(ctx, did);
 	});
+};
 
-export const clearActivityFrom = (ctx: AppContext, did: string, source: string): Promise<void> =>
-	enqueue(did, async () => {
+export const clearActivityFrom = (ctx: AppContext, did: string, source: string): Promise<void> => {
+	return enqueue(did, async () => {
 		if (!(await removeActivity(ctx, did, source))) return;
+
 		await refill(ctx, did, source);
 		await announceActivity(ctx, did);
 	});
+};
 
 export const applyActivityRecord = (
 	ctx: AppContext,
 	did: string,
 	collection: string,
 	record: unknown,
-): Promise<void> =>
-	enqueue(did, async () => {
+): Promise<void> => {
+	return enqueue(did, async () => {
 		const provider = activityProviderFor(collection);
+
 		if (!provider) return;
 		if (!(await sharesActivity(ctx, did))) return;
 
 		const draft = provider.read(record, Date.now());
+
 		if (!draft) {
 			if (!(await removeActivity(ctx, did, provider.source))) return;
+
 			await refill(ctx, did, provider.source);
 			await announceActivity(ctx, did);
+
 			return;
 		}
 
 		if (await writeDraft(ctx, did, draft)) await announceActivity(ctx, did);
 	});
+};
 
-export const backfillActivity = (ctx: AppContext, did: string): Promise<void> =>
-	enqueue(did, async () => {
+export const backfillActivity = (ctx: AppContext, did: string): Promise<void> => {
+	return enqueue(did, async () => {
 		if (!(await sharesActivity(ctx, did))) return;
 		if (await refill(ctx, did)) await announceActivity(ctx, did);
 	});
+};
 
 export const setActivitySharing = async (
 	ctx: AppContext,
@@ -298,31 +333,40 @@ export const setActivitySharing = async (
 ): Promise<void> => {
 	if (!sharing) {
 		await clearActivity(ctx, did);
+
 		return;
 	}
+
 	await backfillActivity(ctx, did);
 };
 
-const removeLapsed = (ctx: AppContext, did: string, now: string): Promise<void> =>
-	enqueue(did, async () => {
+const removeLapsed = (ctx: AppContext, did: string, now: string): Promise<void> => {
+	return enqueue(did, async () => {
 		const { db, tables } = ctx.database;
+
 		const removed = await db
 			.delete(tables.actorActivity)
 			.where(and(eq(tables.actorActivity.did, did), lte(tables.actorActivity.endsAt, now)))
 			.returning();
+
 		if (removed.length === 0) return;
+
 		await announceActivity(ctx, did);
 	});
+};
 
 export const sweepLapsedActivities = async (ctx: AppContext): Promise<number> => {
 	const now = new Date().toISOString();
+
 	const lapsed = await ctx.database.db
 		.select({ did: ctx.database.tables.actorActivity.did })
 		.from(ctx.database.tables.actorActivity)
 		.where(lte(ctx.database.tables.actorActivity.endsAt, now));
 
 	const dids = [...new Set(lapsed.map((row) => row.did))];
+
 	for (const did of dids) await removeLapsed(ctx, did, now);
+
 	return dids.length;
 };
 
@@ -336,16 +380,19 @@ export class ActivitySweeper {
 
 	start(): void {
 		if (this.timer) return;
+
 		this.timer = setInterval(() => {
 			void sweepLapsedActivities(this.ctx).catch((error: unknown) =>
 				this.ctx.log.warn({ err: error }, "activity.sweepFailed"),
 			);
 		}, this.intervalMs);
+
 		this.timer.unref?.();
 	}
 
 	stop(): void {
 		if (!this.timer) return;
+
 		clearInterval(this.timer);
 		this.timer = null;
 	}

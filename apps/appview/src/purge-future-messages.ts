@@ -29,11 +29,13 @@ export type PurgeReport = {
 	threads: ThreadActivity[];
 };
 
-const latestOf = (times: string[]): string =>
-	times.reduce((newest, at) => (Date.parse(at) > Date.parse(newest) ? at : newest));
+const latestOf = (times: string[]): string => {
+	return times.reduce((newest, at) => (Date.parse(at) > Date.parse(newest) ? at : newest));
+};
 
-const earlierOf = (first: string, second: string) =>
-	Date.parse(first) <= Date.parse(second) ? first : second;
+const earlierOf = (first: string, second: string) => {
+	return Date.parse(first) <= Date.parse(second) ? first : second;
+};
 
 export const purgeFutureMessages = async (
 	database: Database,
@@ -52,12 +54,15 @@ export const purgeFutureMessages = async (
 		})
 		.from(tables.messages)
 		.where(gt(tables.messages.rkey, firstTidAt(cutoff)));
+
 	const messages = candidates.filter((row) => {
 		const keyTime = tidTime(row.rkey);
+
 		return keyTime !== null && keyTime > cutoff;
 	});
 
 	const touchedSpaces = [...new Set(messages.map((row) => row.space))];
+
 	const threadRows = await db
 		.select({
 			space: tables.threads.space,
@@ -76,6 +81,7 @@ export const purgeFutureMessages = async (
 
 	const purged = new Set(messages.map((row) => `${row.space} ${row.author} ${row.rkey}`));
 	const threads: ThreadActivity[] = [];
+
 	for (const thread of threadRows) {
 		const remaining = await db
 			.select({
@@ -87,13 +93,16 @@ export const purgeFutureMessages = async (
 			.where(eq(tables.messages.space, thread.space))
 			.orderBy(desc(tables.messages.rkey))
 			.limit(purged.size + 1);
+
 		const latest = remaining.find(
 			(row) => !purged.has(`${thread.space} ${row.author} ${row.rkey}`),
 		);
+
 		const to = earlierOf(
 			latestOf([thread.createdAt, ...(latest ? [latest.createdAt] : [])]),
 			nowIso,
 		);
+
 		if (to !== thread.lastActivityAt) {
 			threads.push({ space: thread.space, from: thread.lastActivityAt, to });
 		}
@@ -102,6 +111,7 @@ export const purgeFutureMessages = async (
 	for (const row of messages) {
 		options.log.info({ ...row, apply: options.apply }, "purge.futureMessage");
 	}
+
 	for (const thread of threads) {
 		options.log.info({ ...thread, apply: options.apply }, "purge.threadActivity");
 	}
@@ -129,6 +139,7 @@ export const purgeFutureMessages = async (
 						),
 					);
 			}
+
 			for (const thread of threads) {
 				await tx
 					.update(tables.threads)
@@ -142,5 +153,6 @@ export const purgeFutureMessages = async (
 		{ messages: messages.length, threads: threads.length, apply: options.apply },
 		options.apply ? "purge.applied" : "purge.dryRun",
 	);
+
 	return { applied: options.apply, messages, threads };
 };

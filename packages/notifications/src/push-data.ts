@@ -35,13 +35,16 @@ export type PushPayload = {
 	data: PushData;
 };
 
-export const isAlertPush = (payload: Pick<PushPayload, "type">): boolean =>
-	payload.type === "message";
+export const isAlertPush = (payload: Pick<PushPayload, "type">): boolean => {
+	return payload.type === "message";
+};
 
 export const pushDataStrings = (data: PushData): Record<string, string> => {
 	const out: Record<string, string> = {};
+
 	for (const [key, value] of Object.entries(data)) {
 		if (typeof value === "string") out[key] = value;
 	}
+
 	return out;
 };

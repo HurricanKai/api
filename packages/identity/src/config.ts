@@ -31,7 +31,10 @@ export const identityConfigSchema = z.object({
 
 export type IdentityConfig = z.infer<typeof identityConfigSchema>;
 
-export const hostFromDidWeb = (did: string): string =>
-	decodeURIComponent(did.slice("did:web:".length)).replaceAll(":", "/");
+export const hostFromDidWeb = (did: string): string => {
+	return decodeURIComponent(did.slice("did:web:".length)).replaceAll(":", "/");
+};
 
-export const serviceId = (did: string, fragment: string) => `${did}#${fragment}`;
+export const serviceId = (did: string, fragment: string) => {
+	return `${did}#${fragment}`;
+};

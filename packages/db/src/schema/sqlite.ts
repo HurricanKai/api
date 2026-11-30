@@ -7,24 +7,35 @@ import {
 	uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
-const timestamp = (name: string) => text(name);
-const json = <T>(name: string) => text(name, { mode: "json" }).$type<T>();
-const flag = (name: string) => integer(name, { mode: "boolean" });
+const timestamp = (name: string) => {
+	return text(name);
+};
+
+const json = <T>(name: string) => {
+	return text(name, { mode: "json" }).$type<T>();
+};
+
+const flag = (name: string) => {
+	return integer(name, { mode: "boolean" });
+};
 
 export type SpaceRepoState = "pending" | "active" | "diverged" | "error" | "gone";
 export type PolyfillHostMode = "polyfill" | "migrating" | "native";
 export type RoleChannelOverride = { channel: string; allow: string[]; deny: string[] };
+
 export type PermissionOverride = {
 	role?: string;
 	member?: string;
 	allow: string[];
 	deny: string[];
 };
+
 export type RoleBadge =
 	| { kind: "icon"; icon: string; color?: string }
 	| { kind: "image"; cid: string; mimeType: string; size: number }
 	| { kind: "emoji"; emoji: string }
 	| { kind: "customEmoji"; uri: string; cid?: string };
+
 export type ModerationAction = "ban" | "unban" | "kick";
 export type NotificationKind = "mention" | "reply" | "message";
 export type NotificationLevel = "all" | "mentionsAndReplies" | "nothing";
@@ -39,20 +50,25 @@ export type NodeRole = "main" | "failover" | "api" | "live" | "voice";
 export type NodeState = "joining" | "active" | "draining" | "maintenance" | "retired" | "down";
 export type WriteMode = "normal" | "queued" | "readOnly";
 export type HostAuthorizationStatus = "pending" | "done" | "failed";
+
 export type HostAuthorizationInput = {
 	name?: string;
 	description?: string;
 	requiresApprovalToJoin?: boolean;
 };
+
 export type BridgeBackfillRequest = { since?: string; requestedAt: string };
+
 export type BridgeLink = {
 	channel: string;
 	remoteRoom: string;
 	remoteName: string;
 	backfill?: BridgeBackfillRequest;
 };
+
 export type BridgeBackfillState = "running" | "done" | "failed";
 export type ReactionEmojiRef = { uri: string; cid?: string };
+
 export type BridgedAttribution = {
 	registration: string;
 	platform: string;
@@ -62,6 +78,7 @@ export type BridgedAttribution = {
 	remoteMessage?: string;
 	imported?: boolean;
 };
+
 export type GifFavorite = {
 	id: string;
 	url: string;
@@ -72,23 +89,27 @@ export type GifFavorite = {
 	videoUrl?: string;
 	mimeType?: string;
 };
+
 export type StoredControls = {
 	swipeLeftAction?: string;
 	doubleTapEnabled?: boolean;
 	doubleTapAction?: string;
 	doubleTapReactionEmoji?: string;
 };
+
 export type StoredVoiceView = {
 	confirmJoin?: boolean;
 	showNonVideoParticipants?: boolean;
 	showOwnCamera?: boolean;
 };
+
 export type StoredSoundVolumes = {
 	ping?: number;
 	presence?: number;
 	mic?: number;
 	video?: number;
 };
+
 export type ClientPreferences = {
 	controls?: StoredControls;
 	theme?: string;
@@ -108,7 +129,9 @@ export type ClientPreferences = {
 	experiments?: string[];
 	dismissedLegacyCommunities?: string[];
 };
+
 export type EmojiUse = { emoji: string; count: number; lastUsed: string };
+
 export type ComposerState = {
 	emojiUsage?: EmojiUse[];
 	skinTone?: number;

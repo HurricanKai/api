@@ -26,23 +26,33 @@ export const createReadFanout = (options: ReadFanoutOptions): ReadFanout => {
 	const remember = (key: string, through: string): void => {
 		sent.delete(key);
 		sent.set(key, through);
+
 		if (sent.size <= REMEMBERED_LIMIT) return;
+
 		const oldest = sent.keys().next().value;
+
 		if (oldest !== undefined) sent.delete(oldest);
 	};
 
 	const fire = (key: string): void => {
 		const entry = pending.get(key);
+
 		if (!entry) return;
+
 		pending.delete(key);
 		clearTimeout(entry.timer);
+
 		const last = sent.get(key);
+
 		if (last !== undefined && entry.target.through <= last) return;
+
 		remember(key, entry.target.through);
+
 		const run = options
 			.deliver(entry.did, entry.target)
 			.catch((error: unknown) => options.onError?.(error))
 			.finally(() => running.delete(run));
+
 		running.add(run);
 	};
 
@@ -50,23 +60,31 @@ export const createReadFanout = (options: ReadFanoutOptions): ReadFanout => {
 		schedule: (did, target) => {
 			const key = `${did} ${target.thread ?? target.channel}`;
 			const last = sent.get(key);
+
 			if (last !== undefined && target.through <= last) return;
+
 			const existing = pending.get(key);
+
 			if (existing) clearTimeout(existing.timer);
+
 			const through =
 				existing && existing.target.through > target.through
 					? existing.target.through
 					: target.through;
+
 			const timer = setTimeout(() => fire(key), delayMs);
+
 			timer.unref?.();
 			pending.set(key, { did, target: { ...target, through }, timer });
 		},
 		flush: async () => {
 			for (const key of [...pending.keys()]) fire(key);
+
 			await Promise.all([...running]);
 		},
 		close: () => {
 			for (const entry of pending.values()) clearTimeout(entry.timer);
+
 			pending.clear();
 		},
 	};

@@ -33,11 +33,15 @@ export class KeyedWorkQueue {
 
 	push(key: string): void {
 		if (this.stopped) return;
+
 		if (this.running.has(key)) {
 			this.dirty.add(key);
+
 			return;
 		}
+
 		if (this.queued.has(key)) return;
+
 		this.enqueue(key);
 		this.drain();
 	}
@@ -48,6 +52,7 @@ export class KeyedWorkQueue {
 
 	async onIdle(): Promise<void> {
 		if (this.isIdle()) return;
+
 		await new Promise<void>((resolve) => this.idleWaiters.push(resolve));
 	}
 
@@ -74,12 +79,15 @@ export class KeyedWorkQueue {
 
 	private settleIfIdle(): void {
 		if (!this.isIdle()) return;
+
 		while (this.idleWaiters.length) this.idleWaiters.pop()?.();
 	}
 
 	private drain(): void {
 		if (this.draining) return;
+
 		this.draining = true;
+
 		queueMicrotask(() => {
 			this.draining = false;
 			this.fill();
@@ -89,10 +97,12 @@ export class KeyedWorkQueue {
 	private fill(): void {
 		while (this.running.size < this.options.concurrency && this.waiting.length > 0) {
 			const key = this.waiting.shift() as string;
+
 			this.queued.delete(key);
 			this.running.add(key);
 			void this.execute(key);
 		}
+
 		this.settleIfIdle();
 	}
 
@@ -103,6 +113,7 @@ export class KeyedWorkQueue {
 			this.options.onError?.(key, error);
 		} finally {
 			if (this.dirty.delete(key) && !this.stopped) this.enqueue(key);
+
 			this.running.delete(key);
 			this.fill();
 		}

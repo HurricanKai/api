@@ -3,12 +3,13 @@ import type { ErrorRequestHandler } from "express";
 import type { Logger } from "./logger.js";
 import { reportFailure } from "./sentry.js";
 
-export const respondWithError =
-	(log: Pick<Logger, "error">): ErrorRequestHandler =>
-	(error: unknown, _req, res, next) => {
+export const respondWithError = (log: Pick<Logger, "error">): ErrorRequestHandler => {
+	return (error: unknown, _req, res, next) => {
 		const xrpcError = XRPCError.fromError(error);
+
 		if (xrpcError.statusCode >= 500) {
 			reportFailure(error, { stage: "route", status: xrpcError.statusCode });
+
 			log.error(
 				{
 					name: error instanceof Error ? error.name : typeof error,
@@ -26,7 +27,10 @@ export const respondWithError =
 
 		if (res.headersSent) {
 			next(error);
+
 			return;
 		}
+
 		res.status(xrpcError.statusCode).json(xrpcError.payload);
 	};
+};

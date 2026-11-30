@@ -15,6 +15,7 @@ describe("sendOrder", () => {
 					t: "clusterOrderResult",
 					result: { id: "other", ok: false, message: "not this one" },
 				});
+
 				bus.publish({
 					t: "clusterOrderResult",
 					result: { id: message.order.id, ok: true, message: "eu-2 is draining" },

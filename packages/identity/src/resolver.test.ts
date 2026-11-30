@@ -11,28 +11,33 @@ const OTHER = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
 const store = (rows: CachedIdentity[]) => {
 	const saved: CachedIdentity[][] = [];
 	const byDid = new Map(rows.map((row) => [row.did, row]));
+
 	const impl: IdentityStore = {
 		load: async (dids) => new Map([...byDid].filter(([did]) => dids.includes(did))),
 		save: async (entries) => {
 			saved.push([...entries]);
+
 			for (const entry of entries) byDid.set(entry.did, entry);
 		},
 	};
+
 	return { store: impl, saved };
 };
 
-const cached = (overrides: Partial<CachedIdentity> = {}): CachedIdentity => ({
-	did: DID,
-	handle: "alice.test",
-	handleVerified: true,
-	pds: "https://pds.test",
-	signingKey: null,
-	fetchedAt: new Date(),
-	...overrides,
-});
+const cached = (overrides: Partial<CachedIdentity> = {}): CachedIdentity => {
+	return {
+		did: DID,
+		handle: "alice.test",
+		handleVerified: true,
+		pds: "https://pds.test",
+		signingKey: null,
+		fetchedAt: new Date(),
+		...overrides,
+	};
+};
 
-const resolver = (identityStore: IdentityStore) =>
-	new IdentityResolver({
+const resolver = (identityStore: IdentityStore) => {
+	return new IdentityResolver({
 		plcUrl: "http://plc.invalid",
 		fetch: globalThis.fetch,
 		staleSeconds: 3600,
@@ -41,6 +46,7 @@ const resolver = (identityStore: IdentityStore) =>
 		handleTtlSeconds: 3600,
 		negativeHandleTtlSeconds: 300,
 	});
+};
 
 describe("resolveVerifiedHandles", () => {
 	it("serves a fresh verified handle from the store without resolving", async () => {
@@ -116,6 +122,7 @@ describe("resolveVerifiedHandles", () => {
 
 	it("returns an empty map for no DIDs", async () => {
 		const { store: impl } = store([]);
+
 		expect((await resolver(impl).resolveVerifiedHandles([])).size).toBe(0);
 	});
 
@@ -141,8 +148,11 @@ describe("signingKeyFor", () => {
 			res.writeHead(200, { "content-type": "application/json" });
 			res.end(JSON.stringify(document(did)));
 		});
+
 		await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", () => resolve()));
+
 		const did = `did:web:localhost%3A${(server.address() as AddressInfo).port}`;
+
 		return did;
 	};
 
@@ -247,6 +257,7 @@ describe("signingKeyFor", () => {
 		const failure = await resolver(store([]).store)
 			.resolveDid(did)
 			.catch((error: unknown) => error);
+
 		expect(failure).toBeInstanceOf(IdentityResolutionError);
 		expect(failure).not.toBeInstanceOf(MissingPdsError);
 	});
@@ -259,6 +270,7 @@ describe("signingKeyFor", () => {
 
 	it("resolves the #atproto_kem key apart from the signing key", async () => {
 		const kem = (await P256Keypair.create()).did();
+
 		const did = await serveDocument((id) => ({
 			id,
 			verificationMethod: [
@@ -288,14 +300,17 @@ describe("signingKeyFor", () => {
 				{ id: `${id}#colibri_notifs`, type: "Notifs", serviceEndpoint: "https://b.example" },
 			],
 		}));
+
 		const resolve = resolver(store([]).store);
 
 		await expect(resolve.serviceEndpointFor(did, "colibri_appview")).resolves.toBe(
 			"https://a.example",
 		);
+
 		await expect(resolve.serviceEndpointFor(did, "colibri_notifs")).resolves.toBe(
 			"https://b.example",
 		);
+
 		await expect(resolve.serviceEndpointFor(did, "atproto_pds")).resolves.toBeUndefined();
 	});
 

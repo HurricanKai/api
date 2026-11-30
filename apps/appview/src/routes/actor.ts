@@ -13,12 +13,15 @@ import type { RouteDeps } from "./types.js";
 type Preferences = social.colibri.beta.actor.defs.Preferences;
 type ProfileView = social.colibri.beta.actor.defs.ProfileView;
 
-const actorNotFound = () =>
-	new InvalidRequestError("no user matches the given DID or handle", "ActorNotFound");
+const actorNotFound = () => {
+	return new InvalidRequestError("no user matches the given DID or handle", "ActorNotFound");
+};
 
 const resolveActorDid = async (ctx: AppContext, identifier: string): Promise<string | null> => {
 	if (identifier.startsWith("did:")) return identifier;
+
 	const identity = await ctx.identity.resolveAtIdentifier(identifier).catch(() => null);
+
 	return identity?.did ?? null;
 };
 
@@ -29,8 +32,11 @@ export const handleGetProfile = async (
 	callerDid?: string,
 ): Promise<{ profile: ProfileView }> => {
 	const did = await resolveActorDid(ctx, identifier);
+
 	if (!did) throw actorNotFound();
+
 	const refresh = did === callerDid ? new Set([did]) : undefined;
+
 	return { profile: await actors.one(did, { refresh }) };
 };
 
@@ -120,14 +126,17 @@ export const loadPreferences = async (ctx: AppContext, callerDid: string): Promi
 export const handleGetPreferences = async (
 	ctx: AppContext,
 	callerDid: string,
-): Promise<{ preferences: Preferences }> => ({
-	preferences: await loadPreferences(ctx, callerDid),
-});
+): Promise<{ preferences: Preferences }> => {
+	return {
+		preferences: await loadPreferences(ctx, callerDid),
+	};
+};
 
 const clientPreferencesView = (
 	stored: ClientPreferences | undefined,
 ): social.colibri.beta.actor.defs.ClientPreferences => {
 	const { dismissedLegacyCommunities, ...rest } = stored ?? {};
+
 	return {
 		...rest,
 		...(dismissedLegacyCommunities
@@ -144,12 +153,14 @@ export const handleListCommunities = async (
 	callerDid: string,
 ): Promise<{ communities: CommunityView[]; unavailable?: UnavailableCommunity[] }> => {
 	const tables = ctx.database.tables;
+
 	const memberships = await ctx.database.db
 		.select({ community: tables.members.community, joinedAt: tables.members.joinedAt })
 		.from(tables.members)
 		.where(eq(tables.members.did, callerDid));
 
 	const joined = new Set(memberships.map((row) => row.community));
+
 	const remoteRows = (
 		await ctx.database.db
 			.select({
@@ -172,6 +183,7 @@ export const handleListCommunities = async (
 	const known = new Set(everyJoin.map((row) => row.community));
 
 	const ordered = order.filter((did) => known.has(did));
+
 	const remaining = everyJoin
 		.filter((row) => !order.includes(row.community))
 		.sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
@@ -179,6 +191,7 @@ export const handleListCommunities = async (
 
 	const candidates = [...ordered, ...remaining];
 	const localCandidates = candidates.filter((did) => joined.has(did));
+
 	const migrating = new Set(
 		localCandidates.length === 0
 			? []
@@ -207,9 +220,12 @@ export const handleListCommunities = async (
 				.filter((did) => !migrating.has(did))
 				.map(async (did) => {
 					const row = await ctx.loader.community(did);
+
 					if (!row) return null;
+
 					const authz = await ctx.loader.authz(did, callerDid);
 					const total = await countMembers(ctx, did);
+
 					return await communities.community(row, authz, total);
 				}),
 		),
@@ -223,6 +239,7 @@ export const handleListCommunities = async (
 
 	for (const result of remoteResults) {
 		if (result.kind === "view") views.set(result.view.did, result.view);
+
 		if (result.kind === "unavailable") {
 			unavailable.push({ did: asDid(result.did), managingApp: asDid(result.managingApp) });
 		}
@@ -251,6 +268,7 @@ export const findSoleOwnedCommunities = async (
 	for (const membership of memberships) {
 		const roles = await ctx.loader.roles(membership.community);
 		const protectedRoles = new Set(roles.filter((role) => role.protected).map((role) => role.rkey));
+
 		if (protectedRoles.size === 0) continue;
 		if (!membership.roles.some((rkey) => protectedRoles.has(rkey))) continue;
 
@@ -267,6 +285,7 @@ export const findSoleOwnedCommunities = async (
 		const hasOtherProtectedHolder = others.some((other) =>
 			other.roles.some((rkey) => protectedRoles.has(rkey)),
 		);
+
 		if (hasOtherProtectedHolder) continue;
 
 		soleOwned.push(membership.community);
@@ -295,9 +314,12 @@ export const handleGetDeletionStatus = async (
 
 	for (const did of soleOwnedDids) {
 		const row = await ctx.loader.community(did);
+
 		if (!row) continue;
+
 		const authz = await ctx.loader.authz(did, callerDid);
 		const total = await countMembers(ctx, did);
+
 		soleOwned.push(await communities.community(row, authz, total));
 	}
 

@@ -67,6 +67,7 @@ describe("fallbackBlobBucket", () => {
 
 	it("answers null from the direct bucket without asking the main node", async () => {
 		const remote = await storedRemote("from main");
+
 		const bucket = fallbackBlobBucket({
 			direct: new MemoryBlobBucket(),
 			fallback: remote,
@@ -83,6 +84,7 @@ describe("fallbackBlobBucket", () => {
 
 		expect(await readAll(await bucket.get(KEY, { start: 0, end: 3 }))).toBe("from");
 		expect(remote.get).toHaveBeenCalledWith(KEY, { start: 0, end: 3 });
+
 		expect(log.warn).toHaveBeenCalledWith(
 			expect.objectContaining({ code: "BlobStoreUnreachable", key: KEY }),
 			"cluster.blobDirectFailed",
@@ -98,6 +100,7 @@ describe("fallbackBlobBucket", () => {
 		const bucket = fallbackBlobBucket({ direct, fallback: remote, log, timeoutMs: 10 });
 
 		expect(await readAll(await bucket.get(KEY))).toBe("from main");
+
 		expect(log.warn).toHaveBeenCalledWith(
 			expect.objectContaining({ code: "BlobStoreTimeout" }),
 			"cluster.blobDirectFailed",
@@ -108,6 +111,7 @@ describe("fallbackBlobBucket", () => {
 		let now = 1_000;
 		const direct = unreachable();
 		const remote = await storedRemote("from main");
+
 		const bucket = fallbackBlobBucket({
 			direct,
 			fallback: remote,
@@ -130,6 +134,7 @@ describe("fallbackBlobBucket", () => {
 
 	it("passes the main node's error on when both fail", async () => {
 		const unavailable = new ColibriError("BlobStorageUnavailable", "unavailable", 503);
+
 		const bucket = fallbackBlobBucket({
 			direct: unreachable(),
 			fallback: {

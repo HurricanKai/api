@@ -16,8 +16,9 @@ export const toLinkEmbedView = (
 	uri: string = embed.uri,
 ): LinkEmbedView => {
 	const nowSeconds = Math.floor(Date.now() / 1000);
-	const proxied = (kind: EmbedMediaKind, target: string): string =>
-		embedMediaUrl(
+
+	const proxied = (kind: EmbedMediaKind, target: string): string => {
+		return embedMediaUrl(
 			{
 				publicUrl: ctx.config.PUBLIC_URL,
 				signingKey: ctx.config.SIGNING_KEY,
@@ -26,22 +27,29 @@ export const toLinkEmbedView = (
 			kind,
 			target,
 		);
+	};
 
-	const media = (item: EmbedMedia) => ({
-		kind: item.kind,
-		url: asUri(proxied(item.kind === "image" ? "image" : "video", item.url)),
-		previewUrl: item.previewUrl ? asUri(proxied("image", item.previewUrl)) : undefined,
-		mimeType: item.mimeType,
-		width: item.width,
-		height: item.height,
-		alt: item.alt,
-	});
-	const author = (value: EmbedAuthor) => ({
-		name: value.name,
-		handle: value.handle,
-		url: asUriOrUndefined(value.url),
-		avatar: value.avatar ? asUri(proxied("image", value.avatar)) : undefined,
-	});
+	const media = (item: EmbedMedia) => {
+		return {
+			kind: item.kind,
+			url: asUri(proxied(item.kind === "image" ? "image" : "video", item.url)),
+			previewUrl: item.previewUrl ? asUri(proxied("image", item.previewUrl)) : undefined,
+			mimeType: item.mimeType,
+			width: item.width,
+			height: item.height,
+			alt: item.alt,
+		};
+	};
+
+	const author = (value: EmbedAuthor) => {
+		return {
+			name: value.name,
+			handle: value.handle,
+			url: asUriOrUndefined(value.url),
+			avatar: value.avatar ? asUri(proxied("image", value.avatar)) : undefined,
+		};
+	};
+
 	const post = embed.post;
 	const quote = post?.quote;
 
@@ -101,12 +109,14 @@ export const toLinkEmbedView = (
 	};
 };
 
-const richBlock = (block: RichBlock) => ({
-	kind: block.kind,
-	spans: block.spans.map((span) => ({
-		text: span.text.toWellFormed(),
-		bold: span.bold,
-		italic: span.italic,
-		href: asUriOrUndefined(span.href),
-	})),
-});
+const richBlock = (block: RichBlock) => {
+	return {
+		kind: block.kind,
+		spans: block.spans.map((span) => ({
+			text: span.text.toWellFormed(),
+			bold: span.bold,
+			italic: span.italic,
+			href: asUriOrUndefined(span.href),
+		})),
+	};
+};

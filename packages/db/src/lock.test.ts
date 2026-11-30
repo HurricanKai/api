@@ -36,12 +36,14 @@ describe("holdLock", () => {
 		vi.useFakeTimers();
 
 		let free = false;
+
 		const lock: AdvisoryLock = {
 			held: false,
 			tryAcquire: async () => free,
 			release: async () => {},
 			onLost: () => () => {},
 		};
+
 		const onAcquired = vi.fn();
 		const holder = holdLock({ lock, retryMs: 1_000, onAcquired, onLost: vi.fn() });
 
@@ -62,6 +64,7 @@ describe("holdLock", () => {
 		vi.useFakeTimers();
 
 		let calls = 0;
+
 		const lock: AdvisoryLock = {
 			held: false,
 			tryAcquire: async () => {
@@ -76,8 +79,10 @@ describe("holdLock", () => {
 			release: async () => {},
 			onLost: () => () => {},
 		};
+
 		const onAcquired = vi.fn();
 		const onRetryFailed = vi.fn();
+
 		const holder = holdLock({
 			lock,
 			retryMs: 1_000,
@@ -133,10 +138,12 @@ describe.skipIf(!adminUrl)("postgresAdvisoryLock", () => {
 		const admin = new pg.Client({ connectionString: adminUrl });
 
 		await admin.connect();
+
 		await admin.query(
 			"select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and objid = $1",
 			[KEY],
 		);
+
 		await admin.end();
 
 		await vi.waitFor(() => expect(lost).toHaveBeenCalledTimes(1));

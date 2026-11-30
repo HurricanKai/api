@@ -44,6 +44,7 @@ describe("bluemoji", () => {
 			createdAt: "2026-10-18T00:00:00.000Z",
 			newKey: () => "unused",
 		});
+
 		expect(write).toEqual({
 			collection: BLUEMOJI.item,
 			rkey: "wave",
@@ -63,6 +64,7 @@ describe("bluemoji", () => {
 			createdAt: "2026-10-18T00:00:00.000Z",
 			newKey: () => "unused",
 		});
+
 		expect(bluemojiProvider.parseItem(record)).toEqual({
 			name: "wave",
 			createdAt: "2026-10-18T00:00:00.000Z",
@@ -85,6 +87,7 @@ describe("bluemoji", () => {
 			createdAt: "2026-10-18T00:00:00.000Z",
 			formats: { original: { ...image, mimeType: "image/svg+xml" } },
 		});
+
 		expect(parsed?.images).toEqual([
 			{ cid: BLOB, format: "other", animated: false, mimeType: "image/svg+xml", size: 42 },
 		]);
@@ -94,6 +97,7 @@ describe("bluemoji", () => {
 		expect(
 			bluemojiProvider.parseItem({ name: ":x:", createdAt: "2026-10-18", formats: {} }),
 		).toBeNull();
+
 		expect(bluemojiProvider.parseItem("nope")).toBeNull();
 	});
 
@@ -103,6 +107,7 @@ describe("bluemoji", () => {
 			record: { $type: BLUEMOJI.item, name: ":wave:", alt: "a hand", formats: {} },
 			name: "hello",
 		});
+
 		expect(renamed).toEqual({
 			collection: BLUEMOJI.item,
 			rkey: "hello",
@@ -118,20 +123,24 @@ describe("bluemoji", () => {
 describe("registry", () => {
 	it("routes every collection to its provider", () => {
 		const registry = createEmojiRegistry([bluemojiProvider, itemOnly], BLUEMOJI.provider);
+
 		expect(registry.collections).toEqual([
 			BLUEMOJI.item,
 			BLUEMOJI.pack,
 			BLUEMOJI.membership,
 			"test.items.emoji",
 		]);
+
 		expect(registry.forCollection(BLUEMOJI.membership)).toEqual({
 			provider: bluemojiProvider,
 			kind: "membership",
 		});
+
 		expect(registry.forCollection("test.items.emoji")).toEqual({
 			provider: itemOnly,
 			kind: "item",
 		});
+
 		expect(registry.forCollection("app.bsky.feed.post")).toBeUndefined();
 	});
 

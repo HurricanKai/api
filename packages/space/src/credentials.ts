@@ -27,6 +27,7 @@ export type CredentialStorage = {
 
 export const inMemoryCredentialStorage = (): CredentialStorage => {
 	const held = new Map<string, StoredCredential>();
+
 	return {
 		load: async (space) => held.get(space) ?? null,
 		save: async (space, credential) => void held.set(space, credential),
@@ -67,10 +68,13 @@ export class SpaceCredentials {
 
 	async acquire(space: SpaceRefString): Promise<SpaceCredential> {
 		const existing = this.inFlight.get(space);
+
 		if (existing) return existing;
 
 		const pending = this.resolve(space).finally(() => this.inFlight.delete(space));
+
 		this.inFlight.set(space, pending);
+
 		return pending;
 	}
 
@@ -94,14 +98,18 @@ export class SpaceCredentials {
 
 	private async resolve(space: SpaceRefString): Promise<SpaceCredential> {
 		const stored = await this.storage.load(space);
+
 		if (!stored) return this.mint(space);
+
 		if (stored.expiresAt.getTime() - Date.now() > this.renewBeforeMs) {
 			return this.held(stored);
 		}
+
 		try {
 			return await this.mint(space);
 		} catch (error) {
 			if (!this.outlives(stored, error)) throw error;
+
 			return this.held(stored);
 		}
 	}
@@ -118,6 +126,7 @@ export class SpaceCredentials {
 	private outlives(stored: StoredCredential, error: unknown): boolean {
 		if (!(error instanceof SpaceCredentialError)) return false;
 		if (error.reason !== "noDelegationToken") return false;
+
 		return stored.expiresAt.getTime() > Date.now();
 	}
 
@@ -129,7 +138,9 @@ export class SpaceCredentials {
 				delegationToken === undefined &&
 				error instanceof SpaceCredentialError &&
 				error.reason === "invalidDelegationToken";
+
 			if (!replayable) throw error;
+
 			return this.exchange(space);
 		}
 	}
@@ -139,6 +150,7 @@ export class SpaceCredentials {
 		delegationToken?: string,
 	): Promise<SpaceCredential> {
 		const token = delegationToken ?? (await this.options.delegation(space));
+
 		if (!token) {
 			throw new SpaceCredentialError(
 				space,
@@ -171,12 +183,14 @@ export class SpaceCredentials {
 
 		const response = await authorizeAt(host).catch(async (error: unknown) => {
 			const moved = await this.movedHost(authority, host);
+
 			if (!moved) throw error;
 
 			return authorizeAt(moved);
 		});
 
 		const expiresAt = expiryOf(space, response.credential);
+
 		await this.storage.save(space, {
 			credential: response.credential,
 			privateKey: await key.export(),
@@ -223,6 +237,7 @@ const toCredentialError = (space: SpaceRefString, cause: unknown): SpaceCredenti
 				cause,
 			});
 		}
+
 		if (cause.code === "CredentialRevoked") {
 			return new SpaceCredentialError(
 				space,
@@ -231,6 +246,7 @@ const toCredentialError = (space: SpaceRefString, cause: unknown): SpaceCredenti
 				{ cause },
 			);
 		}
+
 		if (cause.code === "BadSpaceSignature" || cause.code === "BadSpaceAudience") {
 			return new SpaceCredentialError(
 				space,
@@ -239,6 +255,7 @@ const toCredentialError = (space: SpaceRefString, cause: unknown): SpaceCredenti
 				{ cause },
 			);
 		}
+
 		if (cause.code === "InvalidDelegationToken") {
 			return new SpaceCredentialError(
 				space,
@@ -247,6 +264,7 @@ const toCredentialError = (space: SpaceRefString, cause: unknown): SpaceCredenti
 				{ cause },
 			);
 		}
+
 		if (
 			cause.code === "SpaceNotFound" ||
 			cause.code === "AccountNotAuthorized" ||
@@ -263,6 +281,7 @@ const toCredentialError = (space: SpaceRefString, cause: unknown): SpaceCredenti
 			);
 		}
 	}
+
 	return new SpaceCredentialError(space, "upstream", `could not obtain a credential for ${space}`, {
 		cause,
 	});

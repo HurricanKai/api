@@ -11,30 +11,33 @@ type Shape = {
 	indexes: Array<{ name: string | undefined; unique: boolean; columns: string[] }>;
 };
 
-const sortByName = <T extends { name: string | undefined }>(entries: T[]): T[] =>
-	[...entries].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
+const sortByName = <T extends { name: string | undefined }>(entries: T[]): T[] => {
+	return [...entries].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
+};
 
 const shapeOf = (
 	config: ReturnType<typeof sqliteTableConfig> | ReturnType<typeof pgTableConfig>,
-): Shape => ({
-	table: config.name,
-	columns: sortByName(
-		config.columns.map((column) => ({
-			name: column.name,
-			notNull: column.notNull,
-			primary: column.primary,
-			hasDefault: column.hasDefault,
-		})),
-	),
-	primaryKeys: config.primaryKeys.map((key) => key.columns.map((column) => column.name).sort()),
-	indexes: sortByName(
-		config.indexes.map((entry) => ({
-			name: entry.config.name,
-			unique: entry.config.unique,
-			columns: (entry.config.columns as Array<{ name?: string }>).map((c) => c.name ?? "?"),
-		})),
-	),
-});
+): Shape => {
+	return {
+		table: config.name,
+		columns: sortByName(
+			config.columns.map((column) => ({
+				name: column.name,
+				notNull: column.notNull,
+				primary: column.primary,
+				hasDefault: column.hasDefault,
+			})),
+		),
+		primaryKeys: config.primaryKeys.map((key) => key.columns.map((column) => column.name).sort()),
+		indexes: sortByName(
+			config.indexes.map((entry) => ({
+				name: entry.config.name,
+				unique: entry.config.unique,
+				columns: (entry.config.columns as Array<{ name?: string }>).map((c) => c.name ?? "?"),
+			})),
+		),
+	};
+};
 
 describe("schema parity", () => {
 	it("defines the same tables in both dialects", () => {
@@ -45,6 +48,7 @@ describe("schema parity", () => {
 		it(`${key} has the same shape in both dialects`, () => {
 			const sqlite = shapeOf(sqliteTableConfig(sqliteSchema[key]));
 			const postgres = shapeOf(pgTableConfig(pgSchema[key]));
+
 			expect(postgres).toEqual(sqlite);
 		});
 	}

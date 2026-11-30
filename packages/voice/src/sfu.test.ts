@@ -16,6 +16,7 @@ function fakeWorkerPool(): WorkerPoolLike & { createRouter: ReturnType<typeof vi
 async function createSfu(overrides: Partial<Parameters<typeof VoiceSfu.create>[0]> = {}) {
 	const workerPool = fakeWorkerPool();
 	const sfu = await VoiceSfu.create({ roomGraceMs: 1_000, ...overrides }, { workerPool });
+
 	return { sfu, workerPool };
 }
 
@@ -40,12 +41,14 @@ describe("VoiceSfu room lifecycle", () => {
 
 	it("does not create a router until it is actually asked for", async () => {
 		const { workerPool } = await createSfu();
+
 		expect(workerPool.createRouter).not.toHaveBeenCalled();
 	});
 
 	it("emits room-created the first time a channel is touched", async () => {
 		const { sfu } = await createSfu();
 		const created: unknown[] = [];
+
 		sfu.on("room-created", (event) => created.push(event));
 
 		await sfu.rtpCapabilities(CHANNEL_A);
@@ -58,6 +61,7 @@ describe("VoiceSfu room lifecycle", () => {
 describe("VoiceSfu one room per did", () => {
 	it("tracks which channel a did is present in", async () => {
 		const { sfu } = await createSfu();
+
 		expect(sfu.presenceOf("did:plc:a")).toBeUndefined();
 
 		await sfu.createTransport(CHANNEL_A, "did:plc:a", "send");
@@ -68,7 +72,9 @@ describe("VoiceSfu one room per did", () => {
 		const { sfu } = await createSfu();
 
 		await sfu.createTransport(CHANNEL_A, "did:plc:a", "send");
+
 		const left: unknown[] = [];
+
 		sfu.on("participant-left", (event) => left.push(event));
 
 		await sfu.createTransport(CHANNEL_B, "did:plc:a", "send");
@@ -81,7 +87,9 @@ describe("VoiceSfu one room per did", () => {
 		const { sfu } = await createSfu();
 
 		await sfu.createTransport(CHANNEL_A, "did:plc:a", "send");
+
 		const left: unknown[] = [];
+
 		sfu.on("participant-left", (event) => left.push(event));
 
 		await sfu.createTransport(CHANNEL_A, "did:plc:a", "recv");
@@ -95,10 +103,13 @@ describe("VoiceSfu worker death", () => {
 	it("discards a room whose router died, so presence and the roster let go", async () => {
 		const workerPool = fakeWorkerPool();
 		const router = createFakeRouter();
+
 		workerPool.createRouter.mockResolvedValue({ router: asRouter(router) });
+
 		const sfu = await VoiceSfu.create({ roomGraceMs: 1_000 }, { workerPool });
 
 		const closed: unknown[] = [];
+
 		sfu.on("room-closed", (event) => closed.push(event));
 
 		await sfu.createTransport(CHANNEL_A, "did:plc:a", "send");
@@ -116,9 +127,11 @@ describe("VoiceSfu event forwarding", () => {
 	it("forwards room events tagged with the channel", async () => {
 		const { sfu } = await createSfu();
 		const producerAdded: unknown[] = [];
+
 		sfu.on("producer-added", (event) => producerAdded.push(event));
 
 		const transport = await sfu.createTransport(CHANNEL_A, "did:plc:a", "send");
+
 		const producer = await sfu.produce(CHANNEL_A, "did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -142,16 +155,20 @@ describe("VoiceSfu consumer preferences", () => {
 	async function shareScreen() {
 		const { sfu } = await createSfu();
 		const sendTransport = await sfu.createTransport(CHANNEL_A, "did:plc:sharer", "send");
+
 		const producer = await sfu.produce(CHANNEL_A, "did:plc:sharer", sendTransport.id, {
 			kind: "video",
 			rtpParameters: {} as never,
 			source: "screen",
 		});
+
 		const recvTransport = await sfu.createTransport(CHANNEL_A, "did:plc:viewer", "recv");
+
 		const consumer = await sfu.consume(CHANNEL_A, "did:plc:viewer", recvTransport.id, {
 			producerId: producer.id,
 			rtpCapabilities: {},
 		});
+
 		return { sfu, consumer: consumer as unknown as ReturnType<typeof createFakeConsumer> };
 	}
 
@@ -176,6 +193,7 @@ describe("VoiceSfu consumer preferences", () => {
 				paused: true,
 			}),
 		).rejects.toThrow(/no consumer/);
+
 		expect(consumer.pause).not.toHaveBeenCalled();
 	});
 
@@ -203,6 +221,7 @@ describe("VoiceSfu grace period teardown", () => {
 	it("tears an empty room down after the grace period", async () => {
 		const { sfu, workerPool } = await createSfu();
 		const closed: unknown[] = [];
+
 		sfu.on("room-closed", (event) => closed.push(event));
 
 		await sfu.createTransport(CHANNEL_A, "did:plc:a", "send");
@@ -221,6 +240,7 @@ describe("VoiceSfu grace period teardown", () => {
 	it("cancels the grace teardown if a participant rejoins in time", async () => {
 		const { sfu, workerPool } = await createSfu();
 		const closed: unknown[] = [];
+
 		sfu.on("room-closed", (event) => closed.push(event));
 
 		await sfu.createTransport(CHANNEL_A, "did:plc:a", "send");
@@ -272,6 +292,7 @@ describe("VoiceSfu permission restrictions", () => {
 			serverMuted: true,
 			serverDeafened: true,
 		});
+
 		expect(sfu.moderationOf(CHANNEL_A, "did:plc:a")).toEqual({
 			serverMuted: false,
 			serverDeafened: false,
@@ -281,6 +302,7 @@ describe("VoiceSfu permission restrictions", () => {
 	it("updates a participant already in the call", async () => {
 		const { sfu } = await createSfu();
 		const changes: unknown[] = [];
+
 		sfu.on("voice-state-changed", (event) => changes.push(event));
 
 		await sfu.join(CHANNEL_A, "did:plc:a");
@@ -288,6 +310,7 @@ describe("VoiceSfu permission restrictions", () => {
 		await sfu.setRestriction(CHANNEL_A, "did:plc:a", { muted: true, deafened: false });
 
 		expect(sfu.restrictionOf(CHANNEL_A, "did:plc:a")).toEqual({ muted: true, deafened: false });
+
 		expect(changes).toEqual([
 			{
 				channel: CHANNEL_A,
@@ -313,6 +336,7 @@ describe("VoiceSfu permission restrictions", () => {
 			serverMuted: false,
 			serverDeafened: false,
 		});
+
 		expect(sfu.getVoiceState(CHANNEL_A, "did:plc:a")).toMatchObject({
 			muted: true,
 			serverMuted: true,
@@ -326,6 +350,7 @@ describe("VoiceSfu stats", () => {
 			...fakeWorkerPool(),
 			usage: vi.fn(async () => [{ worker: 0, cpuSeconds: 2 }]),
 		};
+
 		const sfu = await VoiceSfu.create({ roomGraceMs: 1_000 }, { workerPool });
 
 		await sfu.createTransport(CHANNEL_A, "did:plc:a", "send");

@@ -15,6 +15,7 @@ const lockServer = () => {
 			},
 			tryAcquire: async () => {
 				if (owner && owner !== me) return false;
+
 				owner = me;
 
 				return true;
@@ -80,6 +81,7 @@ describe("createMainRole", () => {
 
 		expect(await fsn.yieldTo("hel-1")).toBe(true);
 		expect(hel.held).toBe(true);
+
 		expect(events).toEqual([
 			"hel-1 acquired",
 			"hel-1 released",
@@ -141,6 +143,7 @@ describe("createMainRole on Postgres", () => {
 		}
 
 		let main: string | null = null;
+
 		const make = (id: string) => {
 			return createMainRole({
 				lock: () => database.advisoryLock(0x636f_6cff),
@@ -157,6 +160,7 @@ describe("createMainRole on Postgres", () => {
 				timeoutMs: 2_000,
 			});
 		};
+
 		const hel = make("hel-1");
 		const fsn = make("fsn-1");
 
@@ -185,6 +189,7 @@ describe("createMainRole priority", () => {
 		const events: string[] = [];
 		let allowed = false;
 		const hel = role(server, "hel-1", events);
+
 		const fsn = createMainRole({
 			lock: server.lock,
 			canContend: () => true,
@@ -199,9 +204,11 @@ describe("createMainRole priority", () => {
 			log: { info: vi.fn(), warn: vi.fn() },
 			retryMs: 10,
 		});
+
 		const invite = vi.fn((target: string) => {
 			if (target === "fsn-1") allowed = true;
 		});
+
 		const helWithInvite = createMainRole({
 			lock: server.lock,
 			canContend: () => true,

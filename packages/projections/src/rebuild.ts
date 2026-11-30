@@ -50,6 +50,7 @@ export const rebuildProjections = async (
 			.orderBy(asc(deps.tables.records.author), asc(deps.tables.records.rkey));
 
 		const byAuthor = new Map<string, SpaceChange>();
+
 		for (const row of rows) {
 			const change = byAuthor.get(row.author) ?? {
 				space: space.uri,
@@ -57,16 +58,19 @@ export const rebuildProjections = async (
 				puts: [],
 				deletes: [],
 			};
+
 			change.puts.push({
 				collection: row.collection,
 				rkey: row.rkey,
 				cid: row.cid,
 				value: row.value,
 			});
+
 			byAuthor.set(row.author, change);
 		}
 
 		for (const change of byAuthor.values()) await applyChange(deps, change);
+
 		onProgress?.({ space: space.uri, records: rows.length });
 	}
 };

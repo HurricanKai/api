@@ -23,11 +23,13 @@ export function baseContentType(raw: string | undefined): string {
 
 export function proxyableImageType(raw: string | undefined): ProxyableImageType | undefined {
 	const base = baseContentType(raw);
+
 	return PROXYABLE_IMAGE_TYPES.find((known) => known === base);
 }
 
 export function linkedImageType(raw: string | undefined): LinkedImageType | undefined {
 	const base = baseContentType(raw);
+
 	return LINKED_IMAGE_TYPES.find((known) => known === base);
 }
 
@@ -52,10 +54,12 @@ export function createImageMeasurer(options: ImageMeasurerOptions): ImageMeasure
 	return async (url) => {
 		const miss = (reason: string): undefined => {
 			options.onMiss?.(reason);
+
 			return undefined;
 		};
 
 		let result: Awaited<ReturnType<typeof guardedFetch>>;
+
 		try {
 			result = await guardedFetch(url, {
 				headers: { accept: "image/*" },
@@ -73,6 +77,7 @@ export function createImageMeasurer(options: ImageMeasurerOptions): ImageMeasure
 		}
 
 		const mimeType = proxyableImageType(result.headers["content-type"]);
+
 		if (!mimeType) {
 			return miss(
 				`the origin served ${baseContentType(result.headers["content-type"]) || "no content type"}`,
@@ -80,6 +85,7 @@ export function createImageMeasurer(options: ImageMeasurerOptions): ImageMeasure
 		}
 
 		const decoded = await options.decode(result.body);
+
 		if (!decoded) return miss(`the ${mimeType} header could not be decoded`);
 
 		return decoded;

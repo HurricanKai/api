@@ -71,52 +71,69 @@ export type ActivityFetchOptions = {
 
 const httpUrl = (raw: string | null | undefined, base?: URL): string | undefined => {
 	if (!raw) return undefined;
+
 	try {
 		const url = new URL(raw.trim(), base);
+
 		return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined;
 	} catch {
 		return undefined;
 	}
 };
 
-const count = (value: number | null | undefined): number | undefined =>
-	value !== null && value !== undefined && Number.isFinite(value) && value >= 0
+const count = (value: number | null | undefined): number | undefined => {
+	return value !== null && value !== undefined && Number.isFinite(value) && value >= 0
 		? Math.floor(value)
 		: undefined;
+};
 
-const positive = (value: number | null | undefined): number | undefined =>
-	value !== null && value !== undefined && Number.isFinite(value) && value > 0
+const positive = (value: number | null | undefined): number | undefined => {
+	return value !== null && value !== undefined && Number.isFinite(value) && value > 0
 		? Math.round(value)
 		: undefined;
+};
 
 export function findStatusApiUrl(links: readonly LinkTag[], base: URL): string | undefined {
 	for (const link of links) {
 		if (!link.rel.includes("alternate") || link.type !== ACTIVITY_TYPE) continue;
+
 		const href = httpUrl(link.href, base);
+
 		if (!href) continue;
+
 		const url = new URL(href);
 		const id = STATUS_PATH.exec(url.pathname)?.[1];
+
 		if (id) return new URL(`/api/v1/statuses/${id}`, url.origin).href;
 	}
+
 	return undefined;
 }
 
 const toMedia = (attachment: z.infer<typeof attachmentSchema>): EmbedMedia | undefined => {
 	const kind = attachment.type;
+
 	if (kind !== "image" && kind !== "video" && kind !== "gifv") return undefined;
+
 	const url = httpUrl(attachment.url) ?? httpUrl(attachment.remote_url);
+
 	if (!url) return undefined;
+
 	const original = attachment.meta?.original;
 	const width = positive(original?.width);
 	const height = positive(original?.height);
 	const alt = attachment.description?.trim();
+
 	const sized = {
 		...(width !== undefined ? { width } : {}),
 		...(height !== undefined ? { height } : {}),
 		...(alt ? { alt } : {}),
 	};
+
 	if (kind === "image") return { kind, url, ...sized };
+
 	const previewUrl = httpUrl(attachment.preview_url);
+
 	return {
 		kind,
 		url,
@@ -128,7 +145,9 @@ const toMedia = (attachment: z.infer<typeof attachmentSchema>): EmbedMedia | und
 
 const isoDate = (raw: string | null | undefined): string | undefined => {
 	if (!raw) return undefined;
+
 	const time = Date.parse(raw);
+
 	return Number.isNaN(time) ? undefined : new Date(time).toISOString();
 };
 
@@ -136,7 +155,9 @@ const statsOf = (status: z.infer<typeof baseStatusSchema>): EmbedStats | undefin
 	const replies = count(status.replies_count);
 	const reposts = count(status.reblogs_count);
 	const likes = count(status.favourites_count);
+
 	if (replies === undefined && reposts === undefined && likes === undefined) return undefined;
+
 	return {
 		...(replies !== undefined ? { replies } : {}),
 		...(reposts !== undefined ? { reposts } : {}),
@@ -146,7 +167,9 @@ const statsOf = (status: z.infer<typeof baseStatusSchema>): EmbedStats | undefin
 
 export function statusToPost(json: unknown): ActivityPost | undefined {
 	const parsed = statusSchema.safeParse(json);
+
 	if (!parsed.success) return undefined;
+
 	const status = parsed.data.reblog ?? parsed.data;
 	const account = status.account;
 
@@ -154,6 +177,7 @@ export function statusToPost(json: unknown): ActivityPost | undefined {
 	const profile = httpUrl(account.url);
 	const acct = (account.acct ?? account.username).replace(/^@/, "");
 	const handle = acct.includes("@") || !profile ? acct : `${acct}@${new URL(profile).hostname}`;
+
 	const author: EmbedAuthor = {
 		name: account.display_name?.trim() || account.username,
 		...(handle ? { handle } : {}),
@@ -163,6 +187,7 @@ export function statusToPost(json: unknown): ActivityPost | undefined {
 
 	const contentWarning = status.spoiler_text?.trim();
 	const stats = statsOf(status);
+
 	const post: EmbedPost = {
 		body: htmlToRichBlocks(status.content),
 		...(stats ? { stats } : {}),
@@ -176,11 +201,13 @@ export function statusToPost(json: unknown): ActivityPost | undefined {
 		.slice(0, MAX_POST_MEDIA);
 
 	const publishedAt = isoDate(status.created_at);
+
 	return { author, post, media, ...(publishedAt ? { publishedAt } : {}) };
 }
 
 const parseJson = (result: GuardedFetchResult): unknown => {
 	if (result.statusCode < 200 || result.statusCode >= 300 || result.truncated) return undefined;
+
 	try {
 		return JSON.parse(result.body.toString("utf8"));
 	} catch {
@@ -193,6 +220,7 @@ export async function fetchActivityPost(
 	options: ActivityFetchOptions = {},
 ): Promise<ActivityPost | undefined> {
 	let result: GuardedFetchResult;
+
 	try {
 		result = await guardedFetch(url, {
 			headers: { accept: "application/json" },
@@ -204,5 +232,6 @@ export async function fetchActivityPost(
 	} catch {
 		return undefined;
 	}
+
 	return statusToPost(parseJson(result));
 }

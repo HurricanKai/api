@@ -108,8 +108,9 @@ const COMMUNITY_SPACE_TYPES = [
 
 const HANDLE_ATTEMPTS = 5;
 
-const isHandleUnavailable = (error: unknown): boolean =>
-	error instanceof XrpcError && error.code === "HandleNotAvailable";
+const isHandleUnavailable = (error: unknown): boolean => {
+	return error instanceof XrpcError && error.code === "HandleNotAvailable";
+};
 
 export class CommunityProvisioner {
 	private readonly now: () => Date;
@@ -137,6 +138,7 @@ export class CommunityProvisioner {
 		onProgress?: (progress: ProvisionProgress) => void,
 	): Promise<ProvisionedCommunity> {
 		const admin = this.deps.admin;
+
 		if (!admin) {
 			throw new ProvisioningRefused(
 				"adminUnavailable",
@@ -144,10 +146,17 @@ export class CommunityProvisioner {
 			);
 		}
 
-		const report = (step: ProvisionStep, completed: number, community?: string) =>
-			onProgress?.({ step, completed, total: TOTAL_STEPS, ...(community ? { community } : {}) });
+		const report = (step: ProvisionStep, completed: number, community?: string) => {
+			return onProgress?.({
+				step,
+				completed,
+				total: TOTAL_STEPS,
+				...(community ? { community } : {}),
+			});
+		};
 
 		report("creatingAccount", 0);
+
 		const { did, handle, password } = await this.createStoredAccount(admin);
 
 		const session = await this.deps.pds.login({ identifier: handle, password });
@@ -158,13 +167,16 @@ export class CommunityProvisioner {
 
 	async createBareAccount(): Promise<{ did: string; handle: string }> {
 		const admin = this.deps.admin;
+
 		if (!admin) {
 			throw new ProvisioningRefused(
 				"adminUnavailable",
 				"no PDS admin password is configured, so accounts cannot be provisioned here",
 			);
 		}
+
 		const { did, handle } = await this.createStoredAccount(admin);
+
 		return { did, handle };
 	}
 
@@ -172,6 +184,7 @@ export class CommunityProvisioner {
 		admin: PdsAdmin,
 	): Promise<{ did: string; handle: string; password: string }> {
 		const password = generatePassword();
+
 		const inviteCode = this.deps.requiresInviteCode
 			? (await admin.createInviteCode(1)).code
 			: undefined;
@@ -194,10 +207,12 @@ export class CommunityProvisioner {
 		onProgress?: (progress: ProvisionProgress) => void,
 	): Promise<ProvisionedCommunity> {
 		const pds = this.deps.credentials.clientFor(request.pdsEndpoint);
+
 		const session = await pds.login({
 			identifier: request.identifier,
 			password: request.password,
 		});
+
 		return this.adoptWith(
 			{ pds, session },
 			request,
@@ -238,10 +253,17 @@ export class CommunityProvisioner {
 		remember: () => Promise<void>,
 		onProgress?: (progress: ProvisionProgress) => void,
 	): Promise<ProvisionedCommunity> {
-		const report = (step: ProvisionStep, completed: number, community?: string) =>
-			onProgress?.({ step, completed, total: TOTAL_STEPS, ...(community ? { community } : {}) });
+		const report = (step: ProvisionStep, completed: number, community?: string) => {
+			return onProgress?.({
+				step,
+				completed,
+				total: TOTAL_STEPS,
+				...(community ? { community } : {}),
+			});
+		};
 
 		report("verifyingCredentials", 0);
+
 		if (host.session.did !== request.did) {
 			throw new ProvisioningRefused(
 				"identityMismatch",
@@ -252,6 +274,7 @@ export class CommunityProvisioner {
 		const spaces = communitySpaces(request.did);
 		const { spaces: existing } = await host.pds.listSpaces(host.session);
 		const taken = new Set(existing.map((entry) => entry.space));
+
 		if (Object.values(spaces).some((space) => taken.has(space))) {
 			throw new ProvisioningRefused(
 				"alreadyASpaceCommunity",
@@ -262,6 +285,7 @@ export class CommunityProvisioner {
 		await remember();
 
 		const seeded = await this.seed(host, request.did, request, report, 1);
+
 		return { did: request.did, handle: host.session.handle, ...seeded };
 	}
 
@@ -283,12 +307,14 @@ export class CommunityProvisioner {
 		const discoverable = request.discoverable ?? false;
 
 		report("creatingSpaces", completed, community);
+
 		for (const spaceType of COMMUNITY_SPACE_TYPES) {
 			await host.pds.createSpace(host.session, {
 				spaceType,
 				skey: SELF,
 				...this.policiesFor(spaceType, discoverable),
 			});
+
 			await this.deps.spaces.register({
 				uri: spaceUri(community, spaceType, SELF),
 				community,
@@ -297,6 +323,7 @@ export class CommunityProvisioner {
 		}
 
 		report("writingProfile", completed + 1, community);
+
 		await host.pds.putRecord(host.session, {
 			space: spaces.profile,
 			collection: COLLECTIONS.community,
@@ -312,7 +339,9 @@ export class CommunityProvisioner {
 		await writeHostRecord(host, this.appviewDid, this.now());
 
 		report("creatingOwnerRole", completed + 2, community);
+
 		const ownerRole = nextTid();
+
 		await host.pds.putRecord(host.session, {
 			space: spaces.members,
 			collection: COLLECTIONS.role,
@@ -326,13 +355,16 @@ export class CommunityProvisioner {
 				protected: true,
 			},
 		});
+
 		const memberRole = nextTid();
+
 		await host.pds.putRecord(host.session, {
 			space: spaces.members,
 			collection: COLLECTIONS.role,
 			rkey: memberRole,
 			record: defaultRoleRecord(0),
 		});
+
 		await host.pds.putRecord(host.session, {
 			space: spaces.members,
 			collection: COLLECTIONS.member,
@@ -346,12 +378,14 @@ export class CommunityProvisioner {
 		});
 
 		report("creatingStarterChannels", completed + 3, community);
+
 		const channels = await this.seedLayout(host, community, spaces, {
 			requiresApprovalToJoin: request.requiresApprovalToJoin ?? false,
 			overrideUserNameColors: request.overrideUserNameColors ?? false,
 		});
 
 		report("done", TOTAL_STEPS, community);
+
 		return { spaces, ownerRole, memberRole, channels };
 	}
 
@@ -365,8 +399,10 @@ export class CommunityProvisioner {
 		inviteCode: string | undefined,
 	): Promise<{ account: Awaited<ReturnType<PdsAdmin["createAccount"]>>; handle: string }> {
 		let taken: unknown;
+
 		for (let attempt = 0; attempt < HANDLE_ATTEMPTS; attempt++) {
 			const handle = this.handleFor();
+
 			try {
 				const account = await admin.createAccount({
 					handle,
@@ -374,12 +410,15 @@ export class CommunityProvisioner {
 					password,
 					...(inviteCode ? { inviteCode } : {}),
 				});
+
 				return { account, handle };
 			} catch (error) {
 				if (!isHandleUnavailable(error)) throw error;
+
 				taken = error;
 			}
 		}
+
 		throw taken;
 	}
 
@@ -393,6 +432,7 @@ export class CommunityProvisioner {
 			type: SPACE_TYPES.channelText,
 			name: "general",
 		});
+
 		const voice = await this.createChannel(host, community, {
 			type: SPACE_TYPES.channelVoice,
 			name: "General",
@@ -400,6 +440,7 @@ export class CommunityProvisioner {
 
 		const textCategory = nextTid();
 		const voiceCategory = nextTid();
+
 		await host.pds.putRecord(host.session, {
 			space: spaces.configuration,
 			collection: COLLECTIONS.category,
@@ -410,6 +451,7 @@ export class CommunityProvisioner {
 				channelOrder: [skeyOf(text)],
 			},
 		});
+
 		await host.pds.putRecord(host.session, {
 			space: spaces.configuration,
 			collection: COLLECTIONS.category,
@@ -420,6 +462,7 @@ export class CommunityProvisioner {
 				channelOrder: [skeyOf(voice)],
 			},
 		});
+
 		await host.pds.putRecord(host.session, {
 			space: spaces.configuration,
 			collection: COLLECTIONS.communitySettings,
@@ -454,6 +497,7 @@ export class CommunityProvisioner {
 			skey,
 			policy: managedspacePolicy(this.deps.appviewService),
 		});
+
 		await this.deps.spaces.register({ uri: space, community, host: host.pds.service });
 
 		await host.pds.putRecord(host.session, {
@@ -483,6 +527,7 @@ export class CommunityProvisioner {
 			skey,
 			policy: managedspacePolicy(this.deps.appviewService),
 		});
+
 		await this.deps.spaces.register({ uri: space, community, host: host.pds.service });
 
 		return { space, skey };
@@ -506,11 +551,15 @@ export class CommunityProvisioner {
 			await host.pds.deleteSpace(host.session, space).catch(() => undefined);
 			await this.deps.spaces.forget(space);
 		}
+
 		if (this.deps.admin && host.pds.service === this.deps.pds.service) {
 			await this.deps.admin.deleteAccount(community);
 		}
+
 		await this.deps.credentials.forget(community);
 	}
 }
 
-const skeyOf = (space: string): string => space.split("/").pop() as string;
+const skeyOf = (space: string): string => {
+	return space.split("/").pop() as string;
+};

@@ -15,16 +15,19 @@ export type SpaceRecordUri = string;
 
 const asDid = (value: string): DidString => {
 	ensureValidDid(value);
+
 	return value as DidString;
 };
 
 const asNsid = (value: string): NsidString => {
 	ensureValidNsid(value);
+
 	return value as NsidString;
 };
 
 const asRecordKey = (value: string): RecordKeyString => {
 	ensureValidRecordKey(value);
+
 	return value as RecordKeyString;
 };
 
@@ -41,16 +44,19 @@ export type ParsedSpaceRecord = ParsedSpaceRef & {
 	rkey: string;
 };
 
-export const spaceRef = (authority: string, spaceType: string, skey: string): SpaceRefString =>
-	new SpaceRef(asDid(authority), asNsid(spaceType), asRecordKey(skey)).toString();
+export const spaceRef = (authority: string, spaceType: string, skey: string): SpaceRefString => {
+	return new SpaceRef(asDid(authority), asNsid(spaceType), asRecordKey(skey)).toString();
+};
 
 export const parseSpaceRef = (value: string): ParsedSpaceRef => {
 	let parsed: SpaceRef;
+
 	try {
 		parsed = SpaceRef.parse(value);
 	} catch {
 		throw new SpaceRefError(value);
 	}
+
 	return {
 		authority: parsed.spaceDid,
 		spaceType: parsed.spaceType,
@@ -74,6 +80,7 @@ export const spaceRecordUri = (
 	rkey: string,
 ): SpaceRecordUri => {
 	const { authority, spaceType, skey } = parseSpaceRef(space);
+
 	return new SpaceRef(asDid(authority), asNsid(spaceType), asRecordKey(skey))
 		.recordUri(asDid(author), asNsid(collection), asRecordKey(rkey))
 		.toString();
@@ -82,13 +89,16 @@ export const spaceRecordUri = (
 export const parseSpaceRecordUri = (value: string): ParsedSpaceRecord => {
 	let uri: AtUri;
 	let ref: SpaceRef;
+
 	try {
 		uri = new AtUri(value);
 		ref = SpaceRef.for(value);
 	} catch {
 		throw new SpaceRefError(value);
 	}
+
 	if (!uri.authorDid || !uri.collection || !uri.rkey) throw new SpaceRefError(value);
+
 	return {
 		authority: ref.spaceDid,
 		spaceType: ref.spaceType,
@@ -100,7 +110,9 @@ export const parseSpaceRecordUri = (value: string): ParsedSpaceRecord => {
 	};
 };
 
-export const recordPath = (collection: string, rkey: string) => `${collection}/${rkey}`;
+export const recordPath = (collection: string, rkey: string) => {
+	return `${collection}/${rkey}`;
+};
 
 export type SpaceRecordPointer = { did: string; rkey: string };
 
@@ -120,9 +132,11 @@ export const sameSpaceRecordPointer = (
 ): SpaceRecordPointer | null => {
 	const parsed = uri ? tryParseSpaceRecordUri(uri) : null;
 	const expected = tryParseSpaceRef(space);
+
 	if (parsed && expected && parsed.uri === expected.uri && parsed.collection === collection) {
 		return { did: parsed.author, rkey: parsed.rkey };
 	}
+
 	return fallback ? { did: fallback.did, rkey: fallback.rkey } : null;
 };
 

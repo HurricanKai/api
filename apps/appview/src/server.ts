@@ -67,6 +67,7 @@ export const createAppServer = (
 	});
 
 	const app = server.routes;
+
 	app.use((req: Request, res: Response, next: () => void) => {
 		const method = xrpcMethod(req.path);
 
@@ -84,11 +85,14 @@ export const createAppServer = (
 				status: res.statusCode,
 			});
 		});
+
 		next();
 	});
+
 	app.use(logRejectedUploads(ctx.log, ctx.config.NODE_ID ?? null));
 	app.use(nodeHeaderMiddleware(ctx.config.NODE_ID, ctx.config.NODE_REGION));
 	app.use(corsMiddleware(ctx.config.corsOrigins));
+
 	app.use(
 		createFederationRouter({
 			enabled: ctx.config.FEDERATION_ENABLED,
@@ -100,6 +104,7 @@ export const createAppServer = (
 			log: ctx.log,
 		}),
 	);
+
 	app.use((req: Request, res: Response, next: (error?: unknown) => void) => {
 		const proxy = ctx.writeProxy;
 
@@ -111,6 +116,7 @@ export const createAppServer = (
 
 		proxy.handle(req, res).catch(next);
 	});
+
 	app.use((req: Request, res: Response, next: () => void) => {
 		if (!ctx.drain.parked) {
 			next();
@@ -153,13 +159,16 @@ export const createAppServer = (
 				await ctx.database.ping();
 			} catch (error) {
 				ctx.log.error({ err: error }, "health.databaseUnreachable");
+
 				res.status(503).json({
 					status: "degraded",
 					did: ctx.config.APPVIEW_DID,
 					database: "down",
 				});
+
 				return;
 			}
+
 			res.json({ status: "ok", did: ctx.config.APPVIEW_DID, database: "up" });
 		}),
 	);

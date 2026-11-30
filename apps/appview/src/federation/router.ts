@@ -146,8 +146,10 @@ export const createFederationRouter = (deps: RouterDeps) => {
 		}
 
 		const query = new URL(request.url ?? "/", "http://appview.invalid").searchParams;
+
 		const needsBody =
 			request.method === "POST" && isJson(request) && !spaceAuthority(routed, query, undefined);
+
 		const body = needsBody ? await readJsonBody(request) : undefined;
 		const authority = spaceAuthority(routed, query, body);
 
@@ -205,6 +207,7 @@ export const createFederationRouter = (deps: RouterDeps) => {
 
 		const payload =
 			request.method === "POST" ? await bufferBody(request, bodyLimitOf(nsid)) : undefined;
+
 		const forward = {
 			method: request.method ?? "GET",
 			path: request.url ?? "/",

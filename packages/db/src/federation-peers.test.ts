@@ -26,6 +26,7 @@ describe("createPeerStore", () => {
 		await peers.block(PEER, "spam, again");
 
 		await expect(peers.isBlocked(PEER)).resolves.toBe(true);
+
 		await expect(peers.list()).resolves.toEqual([
 			{ did: OTHER, blocked: true, note: null, updatedAt: "2026-11-26T12:00:00.000Z" },
 			{ did: PEER, blocked: true, note: "spam, again", updatedAt: "2026-11-26T12:00:00.000Z" },

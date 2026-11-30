@@ -35,6 +35,7 @@ export const legacyToOverrides = (
 	const draftOf = (target: { role?: string; member?: string }) => {
 		const key = targetKey(target);
 		const existing = drafts.get(key);
+
 		if (existing) return existing.draft;
 
 		const draft = { allow: new Set<string>(), deny: new Set<string>() };
@@ -60,6 +61,7 @@ export const legacyToOverrides = (
 	for (const permission of conversion.postingKeys) {
 		if (scope.ownerOnly) {
 			draftOf({ role: conversion.defaultRole }).deny.add(permission);
+
 			continue;
 		}
 
@@ -111,6 +113,7 @@ export const healPermissionOverrides = async (
 	const { db, tables, loader, writer } = deps;
 	const roles = await loader.roles(community);
 	const defaultRole = roles.find((role) => role.isDefault)?.rkey;
+
 	if (!defaultRole) return null;
 
 	const result = { categories: 0, channels: 0, roles: 0 };
@@ -130,6 +133,7 @@ export const healPermissionOverrides = async (
 			COLLECTIONS.category,
 			row.rkey,
 		);
+
 		if (!current) continue;
 
 		const overrides = legacyToOverrides(toCategoryScope(row), {
@@ -143,6 +147,7 @@ export const healPermissionOverrides = async (
 			rkey: row.rkey,
 			record: { ...withoutLegacy(current), permissionOverrides: overrides },
 		});
+
 		result.categories++;
 	}
 
@@ -155,6 +160,7 @@ export const healPermissionOverrides = async (
 		if (row.permissionOverrides) continue;
 
 		const current = await writer.currentRecord(community, row.space, COLLECTIONS.channel, "self");
+
 		if (!current) continue;
 
 		const roleOverrides = roles.flatMap((role) =>
@@ -162,7 +168,9 @@ export const healPermissionOverrides = async (
 				.filter((override) => override.channel === row.skey)
 				.map((override) => ({ role: role.rkey, override })),
 		);
+
 		const voice = row.spaceType === SPACE_TYPES.channelVoice;
+
 		const overrides = legacyToOverrides(
 			{
 				ownerOnly: row.ownerOnly,
@@ -186,6 +194,7 @@ export const healPermissionOverrides = async (
 			rkey: "self",
 			record: { ...withoutLegacy(current), permissionOverrides: overrides },
 		});
+
 		result.channels++;
 	}
 
@@ -195,6 +204,7 @@ export const healPermissionOverrides = async (
 		if (role.channelOverrides.length === 0) continue;
 
 		const current = await writer.currentRecord(community, members, COLLECTIONS.role, role.rkey);
+
 		if (!current) continue;
 
 		const record = { ...current };
@@ -207,6 +217,7 @@ export const healPermissionOverrides = async (
 			rkey: role.rkey,
 			record,
 		});
+
 		result.roles++;
 	}
 

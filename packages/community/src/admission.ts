@@ -3,15 +3,16 @@ import type { Admit } from "@colibri-social/projections";
 import { decideSpaceAccess } from "./access.js";
 import { CommunityLoader } from "./loader.js";
 
-export const admitCommunityWrites =
-	(tables: Schema): Admit =>
-	async (db, ref) => {
+export const admitCommunityWrites = (tables: Schema): Admit => {
+	return async (db, ref) => {
 		const community = ref.space.community;
+
 		if (!community) return "the space does not belong to a community";
 
 		const loader = new CommunityLoader({ db, tables });
 		const authz = await loader.authz(community, ref.author);
 		const { channel, thread } = await loader.spaceStates(ref.space.uri, ref.space.spaceType);
+
 		const decision = decideSpaceAccess({
 			spaceType: ref.space.spaceType,
 			authz,
@@ -21,5 +22,7 @@ export const admitCommunityWrites =
 			access: "write",
 			collection: ref.collection,
 		});
+
 		return decision.authorized ? null : decision.reason;
 	};
+};

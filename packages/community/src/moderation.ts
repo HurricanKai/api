@@ -59,6 +59,7 @@ export class Moderation {
 		reason?: string,
 	): Promise<LoggedAction> {
 		const createdAt = this.now().toISOString();
+
 		const { rkey } = await this.deps.writer.put(community, {
 			space: this.deps.writer.spaces(community).moderation,
 			collection: COLLECTIONS.moderation,
@@ -71,6 +72,7 @@ export class Moderation {
 				...(reason ? { reason } : {}),
 			},
 		});
+
 		return { rkey, action, createdAt };
 	}
 
@@ -79,6 +81,7 @@ export class Moderation {
 			this.deps.loader.authz(community, actor),
 			this.deps.loader.authz(community, subject),
 		]);
+
 		if (!outranks(acting, target)) {
 			throw new ModerationError("hierarchy", "you do not outrank that member");
 		}
@@ -91,6 +94,7 @@ export class Moderation {
 		reason?: string,
 	): Promise<LoggedAction> {
 		await this.deps.membership.kick(community, actor, subject);
+
 		return this.log(community, "kick", subject, actor, reason);
 	}
 
@@ -103,10 +107,13 @@ export class Moderation {
 		if (await this.deps.loader.isBanned(community, subject)) {
 			throw new ModerationError("alreadyBanned", `${subject} is already banned`);
 		}
+
 		await this.assertOutranks(community, actor, subject);
 
 		const target = await this.deps.loader.authz(community, subject);
+
 		if (target.member) await this.deps.membership.remove(community, subject);
+
 		return this.log(community, "ban", subject, actor, reason);
 	}
 
@@ -119,11 +126,13 @@ export class Moderation {
 		if (!(await this.deps.loader.isBanned(community, subject))) {
 			throw new ModerationError("notBanned", `${subject} is not banned`);
 		}
+
 		return this.log(community, "unban", subject, actor, reason);
 	}
 
 	async listBans(community: string, options: { limit?: number; cursor?: string } = {}) {
 		const limit = options.limit ?? 50;
+
 		const entries = await this.deps.db
 			.select()
 			.from(this.deps.tables.moderationLog)
@@ -131,15 +140,18 @@ export class Moderation {
 			.orderBy(desc(this.deps.tables.moderationLog.rkey));
 
 		const latest = new Map<string, (typeof entries)[number]>();
+
 		for (const entry of entries) {
 			if (entry.action === "kick") continue;
 			if (!latest.has(entry.subject)) latest.set(entry.subject, entry);
 		}
 
 		const banned = [...latest.values()].filter((entry) => entry.action === "ban");
+
 		const start = options.cursor
 			? banned.findIndex((entry) => entry.rkey === options.cursor) + 1
 			: 0;
+
 		const page = banned.slice(start, start + limit);
 
 		return {
@@ -169,6 +181,7 @@ export class Moderation {
 				...(options.batch ? { batch: options.batch } : {}),
 			},
 		});
+
 		return { rkey };
 	}
 

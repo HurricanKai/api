@@ -2,10 +2,13 @@ import type { IncomingHttpHeaders } from "node:http";
 import { describe, expect, it } from "vitest";
 import { AUTH_SUBPROTOCOL, bearerToken, selectSubprotocol } from "./auth.js";
 
-const url = (query = "") => new URL(`http://appview.test/xrpc/whatever${query}`);
+const url = (query = "") => {
+	return new URL(`http://appview.test/xrpc/whatever${query}`);
+};
 
-const headers = (values: Record<string, string>): IncomingHttpHeaders =>
-	values as IncomingHttpHeaders;
+const headers = (values: Record<string, string>): IncomingHttpHeaders => {
+	return values as IncomingHttpHeaders;
+};
 
 describe("websocket bearer token", () => {
 	it("reads the Authorization header", () => {
@@ -14,21 +17,25 @@ describe("websocket bearer token", () => {
 
 	it("reads the token from the auth subprotocol a browser can actually send", () => {
 		const request = headers({ "sec-websocket-protocol": `${AUTH_SUBPROTOCOL}, abc` });
+
 		expect(bearerToken(request, url())).toBe("abc");
 	});
 
 	it("tolerates a subprotocol list without surrounding spaces", () => {
 		const request = headers({ "sec-websocket-protocol": `${AUTH_SUBPROTOCOL},abc` });
+
 		expect(bearerToken(request, url())).toBe("abc");
 	});
 
 	it("ignores a subprotocol offer that carries no token", () => {
 		const request = headers({ "sec-websocket-protocol": AUTH_SUBPROTOCOL });
+
 		expect(bearerToken(request, url())).toBeNull();
 	});
 
 	it("ignores subprotocols that are not ours", () => {
 		const request = headers({ "sec-websocket-protocol": "graphql-ws, abc" });
+
 		expect(bearerToken(request, url())).toBeNull();
 	});
 

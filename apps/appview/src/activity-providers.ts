@@ -106,16 +106,22 @@ type GameStatus = {
 
 export const text = (value: unknown): string | undefined => {
 	if (typeof value !== "string") return undefined;
+
 	const trimmed = value.trim();
+
 	if (trimmed.length === 0) return undefined;
+
 	return trimmed.length > MAX_TEXT ? trimmed.slice(0, MAX_TEXT) : trimmed;
 };
 
 export const httpUrl = (value: unknown): string | undefined => {
 	const raw = text(value);
+
 	if (!raw) return undefined;
+
 	try {
 		const url = new URL(raw);
+
 		return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : undefined;
 	} catch {
 		return undefined;
@@ -124,21 +130,27 @@ export const httpUrl = (value: unknown): string | undefined => {
 
 export const instant = (value: unknown): number | undefined => {
 	const raw = text(value);
+
 	if (!raw) return undefined;
 
 	const parsed = Date.parse(raw);
+
 	if (!Number.isNaN(parsed)) return parsed;
 
 	const epoch = Number(raw);
+
 	if (!Number.isFinite(epoch) || epoch <= 0) return undefined;
+
 	return epoch < EPOCH_SECONDS_LIMIT ? epoch * 1000 : epoch;
 };
 
-const positiveNumber = (value: unknown): number | null =>
-	typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+const positiveNumber = (value: unknown): number | null => {
+	return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+};
 
 const artistNames = (value: unknown): string[] => {
 	if (!Array.isArray(value)) return [];
+
 	return value
 		.map((entry) => text((entry as TealArtist | null)?.artistName))
 		.filter((name): name is string => name !== undefined);
@@ -149,14 +161,17 @@ export const readTealStatus = (record: unknown, nowMs: number): ActivityDraft | 
 	const item = (status.item ?? {}) as TealPlay;
 
 	const title = text(item.trackName);
+
 	if (!title) return null;
 
 	const wroteAt = instant(status.time) ?? nowMs;
 	const startedAt = instant(item.playedTime) ?? wroteAt;
 	const duration = positiveNumber(item.duration);
+
 	const endsAt =
 		instant(status.expiry) ??
 		(duration ? startedAt + duration * 1000 : wroteAt + DEFAULT_WINDOW_MS);
+
 	if (endsAt <= nowMs) return null;
 
 	const artists = artistNames(item.artists);
@@ -182,13 +197,16 @@ export const readRockskyStatus = (record: unknown, nowMs: number): ActivityDraft
 	const track = (status.track ?? {}) as RockskyTrack;
 
 	const title = text(track.name);
+
 	if (!title) return null;
 
 	const startedAt = instant(status.startedAt) ?? nowMs;
 	const durationMs = positiveNumber(track.durationMs);
+
 	const endsAt =
 		instant(status.expiresAt) ??
 		(durationMs ? startedAt + durationMs : startedAt + DEFAULT_WINDOW_MS);
+
 	if (endsAt <= nowMs) return null;
 
 	return {
@@ -212,10 +230,12 @@ export const readAtradioStatus = (record: unknown, nowMs: number): ActivityDraft
 	const station = (status.station ?? {}) as AtradioStation;
 
 	const title = text(station.name);
+
 	if (!title) return null;
 
 	const startedAt = instant(status.playedAt) ?? nowMs;
 	const endsAt = startedAt + ATRADIO_WINDOW_MS;
+
 	if (endsAt <= nowMs) return null;
 
 	return {
@@ -240,10 +260,12 @@ export const readGamesStatus = (record: unknown, nowMs: number): ActivityDraft |
 	const game = text(status.game);
 	const gameUri = game?.startsWith(AT_URI_PREFIX) ? game : null;
 	const title = text(status.embed?.external?.title) ?? null;
+
 	if (!gameUri && !title) return null;
 
 	const startedAt = instant(status.createdAt) ?? nowMs;
 	const endsAt = instant(status.staleAt) ?? startedAt + DEFAULT_WINDOW_MS;
+
 	if (endsAt <= nowMs) return null;
 
 	return {
@@ -307,5 +329,6 @@ export const ACTIVITY_COLLECTIONS = ACTIVITY_PROVIDERS.map((provider) => provide
 
 const byCollection = new Map(ACTIVITY_PROVIDERS.map((provider) => [provider.collection, provider]));
 
-export const activityProviderFor = (collection: string): ActivityProvider | undefined =>
-	byCollection.get(collection);
+export const activityProviderFor = (collection: string): ActivityProvider | undefined => {
+	return byCollection.get(collection);
+};

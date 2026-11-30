@@ -14,11 +14,21 @@ export class ColibriError extends Error {
 	}
 }
 
-export const authRequired = (message: string) => new ColibriError("AuthRequired", message, 401);
-export const forbidden = (permission: string) =>
-	new ColibriError("Forbidden", `this action requires ${permission}`, 403);
-export const notFound = (code: string, message: string) => new ColibriError(code, message, 404);
-export const invalidRequest = (message: string) => new ColibriError("InvalidRequest", message, 400);
+export const authRequired = (message: string) => {
+	return new ColibriError("AuthRequired", message, 401);
+};
+
+export const forbidden = (permission: string) => {
+	return new ColibriError("Forbidden", `this action requires ${permission}`, 403);
+};
+
+export const notFound = (code: string, message: string) => {
+	return new ColibriError(code, message, 404);
+};
+
+export const invalidRequest = (message: string) => {
+	return new ColibriError("InvalidRequest", message, 400);
+};
 
 export const toXrpcError = (error: unknown): Error => {
 	if (error instanceof ColibriError) {
@@ -41,13 +51,16 @@ export const toXrpcError = (error: unknown): Error => {
 		if (error.reason === "spaceDeleted") {
 			return new InvalidRequestError(error.message, "SpaceNotFound");
 		}
+
 		if (error.reason === "refused") return new InvalidRequestError(error.message, "Forbidden");
+
 		return new UpstreamFailureError(error.message, "UpstreamFailure");
 	}
 
 	if (error instanceof XrpcError) {
 		if (error.isNotFound) return new InvalidRequestError(error.message, "NotFound");
 		if (error.isAuthFailure) return new InvalidRequestError(error.message, "Forbidden");
+
 		return new UpstreamFailureError(error.message, "UpstreamFailure");
 	}
 

@@ -5,6 +5,7 @@ import { createPolyfillUsage } from "./usage.js";
 const NOW = "2026-11-27T12:00:00.000Z";
 const POLYFILLED = "did:plc:polyfilledxxxxxxxxxxxxxxx";
 const NATIVE = "did:plc:nativexxxxxxxxxxxxxxxxxxx";
+
 const SPACE =
 	"at:space/did:plc:spacexxxxxxxxxxxxxxxxxxxxx/social.colibri.beta.channel.text/general";
 
@@ -78,6 +79,7 @@ describe("createPolyfillUsage", () => {
 				{ mode: "native", count: 1 },
 			]),
 		);
+
 		expect(usage.blobs).toBe(2);
 		expect(usage.blobBytes).toBe(3_500);
 		expect(usage.recordBytes).toBeGreaterThan(0);

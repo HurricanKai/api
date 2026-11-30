@@ -17,17 +17,19 @@ export type LoaderDeps = {
 	tables: Schema;
 };
 
-const toRole = (row: Schema["roles"]["$inferSelect"]): RoleState => ({
-	rkey: row.rkey,
-	name: row.name,
-	permissions: row.permissions,
-	position: row.position,
-	hoisted: row.hoisted,
-	mentionable: row.mentionable,
-	protected: row.protected,
-	isDefault: row.isDefault,
-	channelOverrides: row.channelOverrides,
-});
+const toRole = (row: Schema["roles"]["$inferSelect"]): RoleState => {
+	return {
+		rkey: row.rkey,
+		name: row.name,
+		permissions: row.permissions,
+		position: row.position,
+		hoisted: row.hoisted,
+		mentionable: row.mentionable,
+		protected: row.protected,
+		isDefault: row.isDefault,
+		channelOverrides: row.channelOverrides,
+	};
+};
 
 export const offeredDefaultsKey = (community: string): string => {
 	return `defaultRolePermissions:${community}`;
@@ -53,41 +55,47 @@ export const toCategoryScope = (
 		| "visibleToMembers"
 		| "permissionOverrides"
 	>,
-): CategoryScope => ({
-	overrides: row.permissionOverrides ?? null,
-	ownerOnly: row.ownerOnly,
-	allowedRoles: row.allowedRoles ?? [],
-	allowedMembers: row.allowedMembers ?? [],
-	visibleToRoles: row.visibleToRoles ?? [],
-	visibleToMembers: row.visibleToMembers ?? [],
-});
+): CategoryScope => {
+	return {
+		overrides: row.permissionOverrides ?? null,
+		ownerOnly: row.ownerOnly,
+		allowedRoles: row.allowedRoles ?? [],
+		allowedMembers: row.allowedMembers ?? [],
+		visibleToRoles: row.visibleToRoles ?? [],
+		visibleToMembers: row.visibleToMembers ?? [],
+	};
+};
 
 export const toChannelState = (
 	row: Schema["channels"]["$inferSelect"],
 	category?: CategoryScope | null,
-): ChannelState => ({
-	space: row.space,
-	skey: row.skey,
-	voice: row.spaceType === SPACE_TYPES.channelVoice,
-	overrides: row.permissionOverrides ?? null,
-	ownerOnly: row.ownerOnly,
-	allowedRoles: row.allowedRoles,
-	allowedMembers: row.allowedMembers,
-	visibleToRoles: row.visibleToRoles,
-	visibleToMembers: row.visibleToMembers,
-	category: category ?? null,
-});
+): ChannelState => {
+	return {
+		space: row.space,
+		skey: row.skey,
+		voice: row.spaceType === SPACE_TYPES.channelVoice,
+		overrides: row.permissionOverrides ?? null,
+		ownerOnly: row.ownerOnly,
+		allowedRoles: row.allowedRoles,
+		allowedMembers: row.allowedMembers,
+		visibleToRoles: row.visibleToRoles,
+		visibleToMembers: row.visibleToMembers,
+		category: category ?? null,
+	};
+};
 
-const toThread = (row: Schema["threads"]["$inferSelect"]): ThreadState => ({
-	space: row.space,
-	skey: row.skey,
-	channel: row.channel,
-	createdBy: row.createdBy,
-	visibleToRoles: row.visibleToRoles,
-	visibleToMembers: row.visibleToMembers,
-	closedAt: row.closedAt,
-	locked: row.locked,
-});
+const toThread = (row: Schema["threads"]["$inferSelect"]): ThreadState => {
+	return {
+		space: row.space,
+		skey: row.skey,
+		channel: row.channel,
+		createdBy: row.createdBy,
+		visibleToRoles: row.visibleToRoles,
+		visibleToMembers: row.visibleToMembers,
+		closedAt: row.closedAt,
+		locked: row.locked,
+	};
+};
 
 export class CommunityLoader {
 	constructor(private readonly deps: LoaderDeps) {}
@@ -98,6 +106,7 @@ export class CommunityLoader {
 			.from(this.deps.tables.communities)
 			.where(eq(this.deps.tables.communities.did, did))
 			.limit(1);
+
 		return row ?? null;
 	}
 
@@ -107,12 +116,15 @@ export class CommunityLoader {
 			.from(this.deps.tables.channels)
 			.where(eq(this.deps.tables.channels.space, space))
 			.limit(1);
+
 		if (!row) return null;
+
 		return toChannelState(row, await this.categoryScope(row.community, row.category));
 	}
 
 	async categoryScope(community: string, category: string | null): Promise<CategoryScope | null> {
 		if (!category) return null;
+
 		const [row] = await this.deps.db
 			.select()
 			.from(this.deps.tables.categories)
@@ -123,6 +135,7 @@ export class CommunityLoader {
 				),
 			)
 			.limit(1);
+
 		return row ? toCategoryScope(row) : null;
 	}
 
@@ -131,6 +144,7 @@ export class CommunityLoader {
 			.select()
 			.from(this.deps.tables.categories)
 			.where(eq(this.deps.tables.categories.community, community));
+
 		return new Map(rows.map((row) => [row.rkey, toCategoryScope(row)]));
 	}
 
@@ -140,11 +154,13 @@ export class CommunityLoader {
 			.from(this.deps.tables.threads)
 			.where(eq(this.deps.tables.threads.space, space))
 			.limit(1);
+
 		return row ?? null;
 	}
 
 	async threadAnchoredAt(space: string, did: string, rkey: string) {
 		const threads = this.deps.tables.threads;
+
 		const [row] = await this.deps.db
 			.select()
 			.from(threads)
@@ -156,11 +172,13 @@ export class CommunityLoader {
 				),
 			)
 			.limit(1);
+
 		return row ?? null;
 	}
 
 	async thread(space: string): Promise<ThreadState | null> {
 		const row = await this.threadRow(space);
+
 		return row ? toThread(row) : null;
 	}
 
@@ -171,8 +189,11 @@ export class CommunityLoader {
 		if (spaceType !== SPACE_TYPES.channelThread) {
 			return { channel: await this.channel(space), thread: null };
 		}
+
 		const thread = await this.thread(space);
+
 		if (!thread) return { channel: null, thread: null };
+
 		return { channel: await this.channel(thread.channel), thread };
 	}
 
@@ -182,6 +203,7 @@ export class CommunityLoader {
 			.from(this.deps.tables.roles)
 			.where(eq(this.deps.tables.roles.community, community))
 			.orderBy(desc(this.deps.tables.roles.position));
+
 		return rows.map(toRole);
 	}
 
@@ -214,6 +236,7 @@ export class CommunityLoader {
 			)
 			.orderBy(desc(this.deps.tables.moderationLog.rkey))
 			.limit(1);
+
 		return latest?.action === "ban";
 	}
 
@@ -234,6 +257,7 @@ export class CommunityLoader {
 			.limit(1);
 
 		const banned = await this.isBanned(community, actor);
+
 		if (!memberRow) {
 			return { actor, community, isOwner: false, isBanned: banned, member: null, roles: [] };
 		}
@@ -269,6 +293,7 @@ export class CommunityLoader {
 				),
 			)
 			.orderBy(desc(this.deps.tables.roles.position));
+
 		return rows.map(toRole);
 	}
 }

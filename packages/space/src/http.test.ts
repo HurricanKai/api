@@ -1,43 +1,52 @@
 import { describe, expect, it } from "vitest";
 import { XrpcClient } from "./http.js";
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = (ms: number) => {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+};
 
 const encoder = new TextEncoder();
 
 type Captured = { signal: AbortSignal | undefined };
 
-const slowBody = (gaps: number[], signal?: AbortSignal) =>
-	new ReadableStream<Uint8Array>({
+const slowBody = (gaps: number[], signal?: AbortSignal) => {
+	return new ReadableStream<Uint8Array>({
 		async start(controller) {
 			for (const gap of gaps) {
 				await wait(gap);
+
 				if (signal?.aborted) return;
+
 				controller.enqueue(encoder.encode("x"));
 			}
+
 			controller.close();
 		},
 	});
+};
 
 const clientWith = (
 	respond: (signal: AbortSignal | undefined) => Promise<Response>,
 	captured: Captured = { signal: undefined },
-) =>
-	new XrpcClient({
+) => {
+	return new XrpcClient({
 		service: "https://pds.test",
 		timeoutMs: 60,
 		idleTimeoutMs: 60,
 		fetch: async (_input, init) => {
 			captured.signal = init?.signal ?? undefined;
+
 			return respond(captured.signal);
 		},
 	});
+};
 
 describe("XrpcClient.stream", () => {
 	it("keeps a slow body going past the request timeout while chunks keep arriving", async () => {
 		const client = clientWith(async () => new Response(slowBody([30, 30, 30, 30])));
 
 		const response = await client.stream("com.atproto.space.getBlob");
+
 		expect(await response.text()).toBe("xxxx");
 	});
 
@@ -46,10 +55,12 @@ describe("XrpcClient.stream", () => {
 		const client = clientWith(async (signal) => new Response(slowBody([0, 500], signal)), captured);
 
 		const response = await client.stream("com.atproto.space.getBlob");
+
 		await expect(response.text()).rejects.toMatchObject({
 			name: "XrpcError",
 			code: "UpstreamTimeout",
 		});
+
 		expect(captured.signal?.aborted).toBe(true);
 	});
 
@@ -76,6 +87,7 @@ describe("XrpcClient.stream", () => {
 		);
 
 		const response = await client.stream("com.atproto.space.getBlob");
+
 		expect(response.status).toBe(200);
 		expect(response.headers.get("content-length")).toBe("1");
 		expect(response.headers.get("content-type")).toBe("image/png");

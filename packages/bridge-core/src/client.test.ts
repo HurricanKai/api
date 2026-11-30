@@ -10,6 +10,7 @@ const readOnly = () => {
 
 const clientWith = (answers: (() => Response)[]) => {
 	const fetcher = vi.fn(async () => (answers.shift() ?? (() => Response.json({})))());
+
 	const client = new ColibriClient({
 		appviewUrl: "https://spaces-api.colibri.test",
 		appviewDid: "did:web:spaces-api.colibri.test",
@@ -104,6 +105,7 @@ describe("ColibriClient channels", () => {
 			name: "general",
 			viewer: { canRead: true, canPost: true },
 		};
+
 		const { client, fetcher } = clientWith([() => Response.json({ channels: [channel] })]);
 
 		await expect(
@@ -161,6 +163,7 @@ describe("ColibriClient reads", () => {
 			roles: [{ rkey: "3lkrole000001", name: "Mod", position: 2 }],
 			permissions: ["moderation.hide"],
 		};
+
 		const { client, fetcher } = clientWith([() => Response.json(standing)]);
 
 		await expect(

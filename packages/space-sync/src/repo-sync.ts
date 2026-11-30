@@ -39,16 +39,20 @@ export type RepoSyncDeps = {
 
 const OPLOG_UNUSABLE = new Set(["InvalidRequest", "CursorNotFound", "RevNotFound"]);
 
-const isGone = (error: unknown): boolean =>
-	error instanceof XrpcError &&
-	["RepoTakendown", "RepoSuspended", "RepoDeactivated"].includes(error.code);
+const isGone = (error: unknown): boolean => {
+	return (
+		error instanceof XrpcError &&
+		["RepoTakendown", "RepoSuspended", "RepoDeactivated"].includes(error.code)
+	);
+};
 
 const isEmpty = (error: unknown): boolean => {
 	return error instanceof XrpcError && error.code === "RepoNotFound";
 };
 
-const needsRecovery = (error: unknown): boolean =>
-	error instanceof XrpcError && OPLOG_UNUSABLE.has(error.code);
+const needsRecovery = (error: unknown): boolean => {
+	return error instanceof XrpcError && OPLOG_UNUSABLE.has(error.code);
+};
 
 export const DEFAULT_MAX_REPO_BYTES = 64 * 1024 * 1024;
 
@@ -81,18 +85,23 @@ const collectStar = async (
 ): Promise<Uint8Array> => {
 	const chunks: Uint8Array[] = [];
 	let total = 0;
+
 	for await (const chunk of star) {
 		total += chunk.byteLength;
+
 		if (total > limitBytes) throw new RepoTooLargeError(limitBytes, space, author);
+
 		chunks.push(chunk);
 	}
 
 	const bytes = new Uint8Array(total);
 	let offset = 0;
+
 	for (const chunk of chunks) {
 		bytes.set(chunk, offset);
 		offset += chunk.byteLength;
 	}
+
 	return bytes;
 };
 
@@ -114,6 +123,7 @@ const fetchOnce = async (
 ): Promise<FetchedRepo> => {
 	const host = await deps.hosts.hostFor(author);
 	let repo: RepoStar;
+
 	try {
 		repo = await deps.client.getRepoStar(space, host, author);
 	} catch (error) {
@@ -130,6 +140,7 @@ const fetchOnce = async (
 		headers: repo.headers,
 		star: await collectStar(repo.star, deps.maxRepoBytes ?? DEFAULT_MAX_REPO_BYTES, space, author),
 	});
+
 	if (!verified.authentic) throw new RepoUnverifiedError(space, author);
 
 	return {
@@ -150,6 +161,7 @@ export const fetchVerifiedRepo = async (
 		return await fetchOnce(deps, verifier, space, author);
 	} catch (error) {
 		if (!(error instanceof RepoUnverifiedError)) throw error;
+
 		await deps.keys.kemKeyFor(author, true);
 
 		return fetchOnce(deps, verifier, space, author);
@@ -168,7 +180,9 @@ export class RepoSync {
 			return await this.attempt(space, author);
 		} catch (error) {
 			if (!(error instanceof RepoUnverifiedError)) throw error;
+
 			await this.deps.keys.kemKeyFor(author, true);
+
 			return this.attempt(space, author);
 		}
 	}
@@ -176,10 +190,12 @@ export class RepoSync {
 	private async attempt(space: string, author: string): Promise<RepoSyncOutcome> {
 		const cursor = (await this.deps.store.loadCursor(space, author)) ?? blankCursor(space, author);
 		let host: string;
+
 		try {
 			host = await this.deps.hosts.hostFor(author);
 		} catch (error) {
 			if (error instanceof RepoHostMissingError) return this.park(space, author);
+
 			throw error;
 		}
 
@@ -191,11 +207,15 @@ export class RepoSync {
 			return await this.advance(space, author, host, cursor);
 		} catch (error) {
 			if (isEmpty(error)) return this.empty(space, author);
+
 			if (isGone(error)) {
 				await this.deps.store.dropRepo(space, author);
+
 				return { kind: "gone" };
 			}
+
 			if (needsRecovery(error)) return this.recover(space, author, host);
+
 			throw error;
 		}
 	}
@@ -203,6 +223,7 @@ export class RepoSync {
 	private async park(space: string, author: string): Promise<RepoSyncOutcome> {
 		await this.deps.store.dropRepo(space, author);
 		await this.deps.store.saveCursor({ ...blankCursor(space, author), state: "gone" });
+
 		return { kind: "gone" };
 	}
 
@@ -228,6 +249,7 @@ export class RepoSync {
 
 			for (const op of page.ops) {
 				ops.push({ collection: op.collection, rkey: op.rkey, cid: op.cid, prev: op.prev });
+
 				if (op.cid === null) {
 					deletes.push({ collection: op.collection, rkey: op.rkey });
 				} else if (op.value) {
@@ -239,6 +261,7 @@ export class RepoSync {
 						...(op.prev === null ? { rev: op.rev } : {}),
 					});
 				}
+
 				rev = op.rev;
 			}
 
@@ -262,9 +285,11 @@ export class RepoSync {
 
 		if (!verified.authentic) throw new RepoUnverifiedError(space, author);
 		if (!verified.matches) return this.recover(space, author, host);
+
 		rev = commit.commit.rev;
 
 		const change: RepoChange = { space, author, puts, deletes };
+
 		await this.deps.store.commit(change, {
 			space,
 			author,
@@ -272,6 +297,7 @@ export class RepoSync {
 			setHashBase64: verified.setHashBase64,
 			state: "active",
 		});
+
 		return { kind: "advanced", change, appliedRev: rev };
 	}
 
@@ -286,6 +312,7 @@ export class RepoSync {
 				state: "active",
 			},
 		);
+
 		const deletes = held.map(({ collection, rkey }) => ({ collection, rkey }));
 
 		if (deletes.length === 0) return { kind: "unchanged", appliedRev: null };
@@ -299,14 +326,18 @@ export class RepoSync {
 
 	private async recover(space: string, author: string, host: string): Promise<RepoSyncOutcome> {
 		let repo: RepoStar;
+
 		try {
 			repo = await this.deps.client.getRepoStar(space, host, author);
 		} catch (error) {
 			if (isEmpty(error)) return this.empty(space, author);
+
 			if (isGone(error)) {
 				await this.deps.store.dropRepo(space, author);
+
 				return { kind: "gone" };
 			}
+
 			throw error;
 		}
 
@@ -323,6 +354,7 @@ export class RepoSync {
 				author,
 			),
 		});
+
 		if (!verified.authentic) throw new RepoUnverifiedError(space, author);
 
 		const cursor: CommittedCursor = {
@@ -332,11 +364,14 @@ export class RepoSync {
 			setHashBase64: verified.setHashBase64,
 			state: "active",
 		};
+
 		const held = await this.deps.store.replace({ space, author, puts: verified.records }, cursor);
 		const unchanged = new Set(held.map(storedKey));
+
 		const puts = verified.records.map((put) =>
 			unchanged.has(storedKey(put)) ? { ...put, replayed: true } : { ...put, recovered: true },
 		);
+
 		return {
 			kind: "recovered",
 			change: { space, author, puts, deletes: [] },
@@ -345,15 +380,18 @@ export class RepoSync {
 	}
 }
 
-const storedKey = (record: StoredRecord): string =>
-	`${record.collection}/${record.rkey}/${record.cid}`;
+const storedKey = (record: StoredRecord): string => {
+	return `${record.collection}/${record.rkey}/${record.cid}`;
+};
 
-const blankCursor = (space: string, author: string): RepoCursor => ({
-	space,
-	author,
-	appliedRev: null,
-	setHashBase64: null,
-	state: "pending",
-	consecutiveFailures: 0,
-	retryAfter: null,
-});
+const blankCursor = (space: string, author: string): RepoCursor => {
+	return {
+		space,
+		author,
+		appliedRev: null,
+		setHashBase64: null,
+		state: "pending",
+		consecutiveFailures: 0,
+		retryAfter: null,
+	};
+};

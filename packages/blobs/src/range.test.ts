@@ -69,6 +69,7 @@ describe("applyRange", () => {
 
 	it("slices out a normal range and produces headers for a 206", () => {
 		const result = applyRange(bytes, "bytes=100-199");
+
 		expect(result).toMatchObject({
 			status: 206,
 			start: 100,
@@ -77,6 +78,7 @@ describe("applyRange", () => {
 			contentRange: "bytes 100-199/1000",
 			contentLength: 100,
 		});
+
 		if (result.status === 206) {
 			expect(result.bytes).toEqual(bytes.subarray(100, 200));
 		}
@@ -84,7 +86,9 @@ describe("applyRange", () => {
 
 	it("slices a suffix range", () => {
 		const result = applyRange(bytes, "bytes=-10");
+
 		if (result.status !== 206) throw new Error("expected a partial range");
+
 		expect(result.start).toBe(990);
 		expect(result.end).toBe(999);
 		expect(result.bytes).toEqual(bytes.subarray(990, 1000));
@@ -92,7 +96,9 @@ describe("applyRange", () => {
 
 	it("slices an open-ended range", () => {
 		const result = applyRange(bytes, "bytes=990-");
+
 		if (result.status !== 206) throw new Error("expected a partial range");
+
 		expect(result.bytes).toEqual(bytes.subarray(990, 1000));
 		expect(result.contentLength).toBe(10);
 	});
@@ -107,6 +113,7 @@ describe("applyRange", () => {
 
 	it("answers 416 for a range past the end of the resource", () => {
 		const result = applyRange(bytes, "bytes=1000-1010");
+
 		expect(result.status).toBe(416);
 	});
 });

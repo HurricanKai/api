@@ -4,8 +4,8 @@ import { createRegistry } from "../cluster/registry.js";
 import type { AppContext } from "../context.js";
 import { describeServer, listNodes } from "./server.js";
 
-const contextWith = (overrides: Record<string, unknown> = {}): AppContext =>
-	({
+const contextWith = (overrides: Record<string, unknown> = {}): AppContext => {
+	return {
 		config: {
 			APPVIEW_DID: "did:web:appview.test",
 			APPVIEW_FLAVOR: "vanilla",
@@ -16,11 +16,13 @@ const contextWith = (overrides: Record<string, unknown> = {}): AppContext =>
 			gifsEnabled: false,
 			...overrides,
 		},
-	}) as unknown as AppContext;
+	} as unknown as AppContext;
+};
 
 describe("describeServer", () => {
 	it("identifies the software so a client can recognise a Colibri AppView", () => {
 		const description = describeServer(contextWith());
+
 		expect(description.software).toBe("colibri-appview");
 		expect(description.flavor).toBe("vanilla");
 		expect(description.version).not.toBe("");
@@ -28,11 +30,13 @@ describe("describeServer", () => {
 
 	it("reports the flavor a fork configured for itself", () => {
 		const description = describeServer(contextWith({ APPVIEW_FLAVOR: "seibert-internal" }));
+
 		expect(description.flavor).toBe("seibert-internal");
 	});
 
 	it("lists only the features that are actually configured", () => {
 		expect(describeServer(contextWith()).features).toEqual(["embeds", "emoji"]);
+
 		expect(
 			describeServer(contextWith({ VOICE_ENABLED: true, gifsEnabled: true })).features,
 		).toEqual(["voice", "gifs", "embeds", "emoji"]);
@@ -42,6 +46,7 @@ describe("describeServer", () => {
 		expect(describeServer(contextWith({ FEDERATION_ENABLED: true })).features).toContain(
 			"federation",
 		);
+
 		expect(describeServer(contextWith({ FEDERATION_ENABLED: false })).features).not.toContain(
 			"federation",
 		);
@@ -61,6 +66,7 @@ describe("describeServer", () => {
 		const description = describeServer(
 			contextWith({ DEFAULT_COMMUNITY_DID: "did:plc:mprdjqjluoswa7awzggaggj3" }),
 		);
+
 		expect(description.defaultCommunity).toBe("did:plc:mprdjqjluoswa7awzggaggj3");
 	});
 });
@@ -83,6 +89,7 @@ describe("listNodes", () => {
 					version: "1",
 				},
 			);
+
 			await registry.register(
 				{ id: "eu-db", region: "eu", roles: ["main"] },
 				{ publicUrl: "https://eu-1.test", tailnetUrl: "http://eu-1:3100", version: "1" },

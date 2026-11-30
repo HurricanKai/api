@@ -23,14 +23,19 @@ export type SpacePolicy = MemberspacePolicy | ManagedspacePolicy | Personalspace
 
 export const memberspacePolicy = (
 	options: Omit<MemberspacePolicy, "$type"> = {},
-): MemberspacePolicy => ({
-	$type: "com.atproto.memberspace.policy",
-	...options,
-});
-export const managedspacePolicy = (managingApp: string): ManagedspacePolicy => ({
-	$type: "com.atproto.managedspace.policy",
-	managingApp,
-});
+): MemberspacePolicy => {
+	return {
+		$type: "com.atproto.memberspace.policy",
+		...options,
+	};
+};
+
+export const managedspacePolicy = (managingApp: string): ManagedspacePolicy => {
+	return {
+		$type: "com.atproto.managedspace.policy",
+		managingApp,
+	};
+};
 
 export type SpaceConfiguration = {
 	space: SpaceRefString;
@@ -277,13 +282,17 @@ export class PdsClient {
 	): Promise<{ blob: unknown }> {
 		return session.run(async (auth) => {
 			const headers = new Headers({ "content-type": mimeType });
+
 			if (auth.kind === "bearer") headers.set("authorization", `Bearer ${auth.token}`);
+
 			const response = await fetch(`${this.service}/xrpc/com.atproto.repo.uploadBlob`, {
 				method: "POST",
 				headers,
 				body: bytes,
 			});
+
 			if (!response.ok) throw new Error(`uploadBlob failed with ${response.status}`);
+
 			return (await response.json()) as { blob: unknown };
 		});
 	}

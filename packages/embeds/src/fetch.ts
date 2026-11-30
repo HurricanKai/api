@@ -38,8 +38,9 @@ export type GuardedFetchResult = {
 	truncated: boolean;
 };
 
-const stripBrackets = (hostname: string): string =>
-	hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+const stripBrackets = (hostname: string): string => {
+	return hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+};
 
 const assertScheme = (url: URL): void => {
 	if (url.protocol !== "http:" && url.protocol !== "https:") {
@@ -49,27 +50,33 @@ const assertScheme = (url: URL): void => {
 
 const parseHttpUrl = (rawUrl: string): URL => {
 	let url: URL;
+
 	try {
 		url = new URL(rawUrl);
 	} catch (cause) {
 		throw notFetchable(`invalid url '${rawUrl}'`, cause);
 	}
+
 	assertScheme(url);
+
 	return url;
 };
 
-export const defaultResolveHost: HostResolver = (hostname) =>
-	new Promise((resolve, reject) => {
+export const defaultResolveHost: HostResolver = (hostname) => {
+	return new Promise((resolve, reject) => {
 		dns.lookup(hostname, { all: true, verbatim: true }, (err, addresses) => {
 			if (err) {
 				reject(err);
+
 				return;
 			}
+
 			resolve(
 				addresses.map((entry) => ({ address: entry.address, family: entry.family as 4 | 6 })),
 			);
 		});
 	});
+};
 
 async function resolveAndValidate(url: URL, resolveHost: HostResolver): Promise<ResolvedAddress> {
 	const hostname = stripBrackets(url.hostname);
@@ -77,10 +84,12 @@ async function resolveAndValidate(url: URL, resolveHost: HostResolver): Promise<
 
 	if (literalFamily !== 0) {
 		if (isBlockedIp(hostname)) throw notFetchable(`blocked address '${hostname}'`);
+
 		return { address: hostname, family: literalFamily as 4 | 6 };
 	}
 
 	let candidates: ResolvedAddress[];
+
 	try {
 		candidates = await resolveHost(hostname);
 	} catch (cause) {
@@ -90,16 +99,21 @@ async function resolveAndValidate(url: URL, resolveHost: HostResolver): Promise<
 	if (candidates.length === 0) throw notFetchable(`no addresses found for '${hostname}'`);
 
 	const blocked = candidates.find((candidate) => isBlockedIp(candidate.address));
-	if (blocked)
+
+	if (blocked) {
 		throw notFetchable(`'${hostname}' resolves to a blocked address (${blocked.address})`);
+	}
 
 	const [first] = candidates;
+
 	if (!first) throw notFetchable(`no addresses found for '${hostname}'`);
+
 	return first;
 }
 
 function createPinnedDispatcher(url: URL, resolved: ResolvedAddress, timeoutMs: number): Client {
 	const baseConnect = buildConnector({});
+
 	const pinnedConnect: buildConnector.connector = (options, callback) => {
 		baseConnect(
 			{
@@ -120,17 +134,23 @@ function createPinnedDispatcher(url: URL, resolved: ResolvedAddress, timeoutMs: 
 	});
 }
 
-const isRedirectStatus = (statusCode: number): boolean => statusCode >= 300 && statusCode < 400;
+const isRedirectStatus = (statusCode: number): boolean => {
+	return statusCode >= 300 && statusCode < 400;
+};
 
-const firstHeaderValue = (value: string | string[] | undefined): string | undefined =>
-	Array.isArray(value) ? value[0] : value;
+const firstHeaderValue = (value: string | string[] | undefined): string | undefined => {
+	return Array.isArray(value) ? value[0] : value;
+};
 
 function flattenHeaders(headers: Dispatcher.ResponseData["headers"]): Record<string, string> {
 	const flat: Record<string, string> = {};
+
 	for (const [key, value] of Object.entries(headers)) {
 		const single = firstHeaderValue(value);
+
 		if (single !== undefined) flat[key] = single;
 	}
+
 	return flat;
 }
 
@@ -148,6 +168,7 @@ async function readCapped(
 ): Promise<{ buffer: Buffer; truncated: boolean }> {
 	if (maxBytes <= 0) {
 		discardBody(body);
+
 		return { buffer: Buffer.alloc(0), truncated: true };
 	}
 
@@ -158,16 +179,19 @@ async function readCapped(
 		const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk as Uint8Array);
 		const remaining = maxBytes - total;
 		const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+
 		chunks.push(slice);
 		total += slice.length;
 
 		if (slice.length < chunk.length) {
 			discardBody(body);
+
 			return { buffer: Buffer.concat(chunks), truncated: true };
 		}
 
 		if (stopStreaming?.(Buffer.concat(chunks))) {
 			discardBody(body);
+
 			return { buffer: Buffer.concat(chunks), truncated: false };
 		}
 	}
@@ -176,8 +200,10 @@ async function readCapped(
 }
 
 function toEmbedFetchError(err: unknown): Error {
-	if (err instanceof Error && err.name === "AbortError")
+	if (err instanceof Error && err.name === "AbortError") {
 		return notFetchable("request timed out", err);
+	}
+
 	return notFetchable(`upstream connection failed: ${(err as Error)?.message ?? String(err)}`, err);
 }
 
@@ -191,6 +217,7 @@ export async function guardedFetch(
 	const resolveHost = options.resolveHost ?? defaultResolveHost;
 
 	const timeoutController = new AbortController();
+
 	const timer = setTimeout(
 		() => timeoutController.abort(notFetchable("request timed out")),
 		timeoutMs,
@@ -205,12 +232,14 @@ export async function guardedFetch(
 
 		for (let attempt = 0; attempt <= maxRedirects; attempt++) {
 			assertScheme(current);
+
 			const resolved = await resolveAndValidate(current, resolveHost);
 
 			const ownsDispatcher = options.dispatcher === undefined;
 			const dispatcher = options.dispatcher ?? createPinnedDispatcher(current, resolved, timeoutMs);
 
 			let response: Dispatcher.ResponseData;
+
 			try {
 				response = await request(current, {
 					dispatcher,
@@ -225,16 +254,19 @@ export async function guardedFetch(
 				});
 			} catch (cause) {
 				if (ownsDispatcher) await dispatcher.close().catch(() => undefined);
+
 				throw toEmbedFetchError(cause);
 			}
 
 			if (isRedirectStatus(response.statusCode)) {
 				discardBody(response.body);
+
 				if (ownsDispatcher) dispatcher.close().catch(() => undefined);
 
 				if (attempt === maxRedirects) throw notFetchable("too many redirects");
 
 				const location = firstHeaderValue(response.headers.location);
+
 				if (!location) throw notFetchable("redirect response had no location header");
 
 				try {
@@ -242,6 +274,7 @@ export async function guardedFetch(
 				} catch (cause) {
 					throw notFetchable(`invalid redirect location '${location}'`, cause);
 				}
+
 				continue;
 			}
 
@@ -250,6 +283,7 @@ export async function guardedFetch(
 				maxResponseBytes,
 				options.stopStreaming,
 			);
+
 			if (ownsDispatcher) dispatcher.close().catch(() => undefined);
 
 			return {
@@ -276,6 +310,8 @@ export async function assertFetchable(
 	options: AssertFetchableOptions = {},
 ): Promise<URL> {
 	const url = parseHttpUrl(rawUrl);
+
 	await resolveAndValidate(url, options.resolveHost ?? defaultResolveHost);
+
 	return url;
 }

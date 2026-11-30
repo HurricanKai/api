@@ -16,9 +16,13 @@ import {
 } from "@colibri-social/lexicons";
 import type { AppContext } from "../context.js";
 
-const forbidden = (message: string) => new InvalidRequestError(message, "Forbidden");
+const forbidden = (message: string) => {
+	return new InvalidRequestError(message, "Forbidden");
+};
 
-const invalid = (message: string) => new InvalidRequestError(message, "InvalidRequest");
+const invalid = (message: string) => {
+	return new InvalidRequestError(message, "InvalidRequest");
+};
 
 const targetOf = (override: PermissionOverride) => {
 	return override.role ? `role:${override.role}` : `member:${override.member}`;
@@ -27,6 +31,7 @@ const targetOf = (override: PermissionOverride) => {
 const stateOf = (override: PermissionOverride | undefined, permission: string) => {
 	if (override?.deny.includes(permission)) return "deny";
 	if (override?.allow.includes(permission)) return "allow";
+
 	return "inherit";
 };
 
@@ -42,6 +47,7 @@ export const changedOverrides = (
 		const old = before.get(key);
 		const current = after.get(key);
 		const target = (current ?? old) as PermissionOverride;
+
 		const permissions = new Set([
 			...(old?.allow ?? []),
 			...(old?.deny ?? []),
@@ -68,6 +74,7 @@ const assertWellFormed = (input: readonly PermissionOverrideShape[]) => {
 		const unknown = [...(override.allow ?? []), ...(override.deny ?? [])].find(
 			(permission) => !isChannelPermission(permission),
 		);
+
 		if (unknown) throw invalid(`${unknown} can't be overridden in a channel or category`);
 	}
 };
@@ -81,6 +88,7 @@ export const currentOverrides = (
 	if (overrides) return overrides;
 
 	const defaultRole = roles.find((role) => role.isDefault)?.rkey;
+
 	if (!defaultRole) return [];
 
 	return legacyToOverrides(legacy, { ...conversion, defaultRole });
@@ -97,6 +105,7 @@ export const authorizeOverrideWrite = async (
 
 	const next = normalizePermissionOverrides(input);
 	const changes = changedOverrides(previous, next);
+
 	if (changes.length === 0) return next;
 	if (!has(authz, "role.manage")) throw forbidden("you lack the role.manage permission");
 
@@ -110,10 +119,12 @@ export const authorizeOverrideWrite = async (
 		if (!target.role) continue;
 
 		const role = roles.get(target.role);
+
 		if (!role) {
 			if (next.some((override) => override.role === target.role)) {
 				throw new InvalidRequestError(`no role exists at ${target.role}`, "RoleNotFound");
 			}
+
 			continue;
 		}
 

@@ -30,8 +30,9 @@ import { ActorViews } from "../views/actor.js";
 import { moveReadCursors } from "./read-cursors.js";
 import type { RouteDeps } from "./types.js";
 
-const channelNotFound = (channel: string) =>
-	new InvalidRequestError(`no channel matches ${channel}`, "ChannelNotFound");
+const channelNotFound = (channel: string) => {
+	return new InvalidRequestError(`no channel matches ${channel}`, "ChannelNotFound");
+};
 
 const requireChannel = async (
 	ctx: AppContext,
@@ -39,12 +40,15 @@ const requireChannel = async (
 	callerDid: string,
 ): Promise<void> => {
 	const context = spaceContextFor(channel);
+
 	if (!context?.community) throw channelNotFound(channel);
 
 	const states = await ctx.loader.spaceStates(context.uri, context.spaceType);
+
 	if (!states.channel) throw channelNotFound(channel);
 
 	const space = { spaceType: context.spaceType, community: context.community };
+
 	if (!(await mayReadStates(ctx, space, states, callerDid))) throw channelNotFound(channel);
 };
 
@@ -57,12 +61,15 @@ export const handleListNotifications = async (
 	const deps = notificationDeps(ctx);
 	const page = await listNotifications(deps, callerDid, options);
 	const notifications = await hydrateNotifications(deps, page.notifications, authors);
+
 	return { notifications, cursor: page.cursor };
 };
 
-export const handleGetUnreadCount = async (ctx: AppContext, callerDid: string) => ({
-	count: await unreadCount(notificationDeps(ctx), callerDid),
-});
+export const handleGetUnreadCount = async (ctx: AppContext, callerDid: string) => {
+	return {
+		count: await unreadCount(notificationDeps(ctx), callerDid),
+	};
+};
 
 export const handleGetUnseen = async (
 	ctx: AppContext,
@@ -72,8 +79,10 @@ export const handleGetUnseen = async (
 	limit: number,
 ) => {
 	await requireChannel(ctx, channel, callerDid);
+
 	const deps = notificationDeps(ctx);
 	const page = await unseenForChannelPage(deps, callerDid, channel, limit);
+
 	return {
 		notifications: await hydrateNotifications(deps, page.rows, authors, page.labels),
 	};
@@ -81,16 +90,20 @@ export const handleGetUnseen = async (
 
 export const handleUpdateSeen = async (ctx: AppContext, callerDid: string, seenAt: string) => {
 	const unread = await markSeen(notificationDeps(ctx), callerDid, seenAt);
+
 	ctx.announce.toUser(callerDid, seenEvent(unread, { seenAt }));
+
 	return { unread };
 };
 
 export const handleClear = async (ctx: AppContext, callerDid: string, requestedAt: string) => {
 	const result = await clearNotifications(notificationDeps(ctx), callerDid, requestedAt);
+
 	ctx.announce.toUser(
 		callerDid,
 		seenEvent(result.unread, { seenAt: result.clearedAt, clearedAt: result.clearedAt }),
 	);
+
 	return { clearedAt: asDatetime(result.clearedAt), unread: result.unread };
 };
 
@@ -102,7 +115,9 @@ export const handleUpdateSeenForMessage = async (
 	messageRkey: string,
 ) => {
 	await requireChannel(ctx, channel, callerDid);
+
 	const seenAt = new Date().toISOString();
+
 	const unread = await markSeenForMessage(
 		notificationDeps(ctx),
 		callerDid,
@@ -110,10 +125,12 @@ export const handleUpdateSeenForMessage = async (
 		messageRkey,
 		seenAt,
 	);
+
 	ctx.announce.toUser(
 		callerDid,
 		seenEvent(unread, { seenAt, channel, message: { did: messageAuthor, rkey: messageRkey } }),
 	);
+
 	return { unread };
 };
 
@@ -140,12 +157,14 @@ export const handleRegisterPush = async (
 				"PushNotConfigured",
 			);
 		}
+
 		if (!input.endpoint || !input.p256dh || !input.auth) {
 			throw new InvalidRequestError(
 				"webpush requires endpoint, p256dh, and auth",
 				"InvalidRequest",
 			);
 		}
+
 		await registerWebPush(deps, {
 			actor: callerDid,
 			platform,
@@ -153,6 +172,7 @@ export const handleRegisterPush = async (
 			p256dh: input.p256dh,
 			auth: input.auth,
 		});
+
 		return;
 	}
 
@@ -163,10 +183,13 @@ export const handleRegisterPush = async (
 				"PushNotConfigured",
 			);
 		}
+
 		if (!input.token) {
 			throw new InvalidRequestError("fcm requires token", "InvalidRequest");
 		}
+
 		await registerFcm(deps, { actor: callerDid, platform, token: input.token });
+
 		return;
 	}
 
@@ -177,21 +200,25 @@ export const handleRegisterPush = async (
 				"PushNotConfigured",
 			);
 		}
+
 		if (!input.token || !isApnsDeviceToken(input.token)) {
 			throw new InvalidRequestError("apns requires a hex device token", "InvalidRequest");
 		}
+
 		if (input.environment !== "sandbox" && input.environment !== "production") {
 			throw new InvalidRequestError(
 				"apns requires environment to be sandbox or production",
 				"InvalidRequest",
 			);
 		}
+
 		await registerApns(deps, {
 			actor: callerDid,
 			platform,
 			token: input.token,
 			environment: input.environment,
 		});
+
 		return;
 	}
 
@@ -209,7 +236,9 @@ export const handleUnregisterPush = async (
 		if (!input.endpoint) {
 			throw new InvalidRequestError("endpoint is required to unregister webpush", "InvalidRequest");
 		}
+
 		await unregisterWebPush(deps, callerDid, input.endpoint);
+
 		return;
 	}
 
@@ -217,7 +246,9 @@ export const handleUnregisterPush = async (
 		if (!input.token) {
 			throw new InvalidRequestError("token is required to unregister fcm", "InvalidRequest");
 		}
+
 		await unregisterFcm(deps, callerDid, input.token);
+
 		return;
 	}
 
@@ -225,14 +256,18 @@ export const handleUnregisterPush = async (
 		if (!input.token) {
 			throw new InvalidRequestError("token is required to unregister apns", "InvalidRequest");
 		}
+
 		await unregisterApns(deps, callerDid, input.token);
+
 		return;
 	}
 
 	throw new InvalidRequestError(`unknown push provider '${input.provider}'`, "InvalidRequest");
 };
 
-const invalidToken = (message: string) => new InvalidRequestError(message, "InvalidToken");
+const invalidToken = (message: string) => {
+	return new InvalidRequestError(message, "InvalidToken");
+};
 
 export const handleMarkReadFromNotification = async (
 	ctx: AppContext,
@@ -240,9 +275,11 @@ export const handleMarkReadFromNotification = async (
 	nowMs: number = Date.now(),
 ): Promise<void> => {
 	const secret = ctx.config.PUSH_ACTION_SECRET;
+
 	if (!secret) throw invalidToken("this AppView does not issue read tokens");
 
 	const verified = verifyReadToken(secret, token, nowMs);
+
 	if (!verified.ok) {
 		throw new InvalidRequestError(
 			verified.reason === "ExpiredToken"
@@ -251,22 +288,28 @@ export const handleMarkReadFromNotification = async (
 			verified.reason,
 		);
 	}
+
 	const { did, channel, through } = verified.claims;
 
 	const context = spaceContextFor(channel);
+
 	if (!context?.community || !(isChannelSpace(context) || isThreadSpace(context))) {
 		throw invalidToken("the read token names no channel");
 	}
+
 	const deps = notificationDeps(ctx);
 	const target = await resolveReadTarget(deps, context.community, context.skey);
+
 	if (!target || (target.thread ?? target.channel) !== context.uri) {
 		throw invalidToken(`no channel matches ${channel}`);
 	}
 
 	const seenAt = new Date(nowMs).toISOString();
 	const seen = await markSeenInSpaceThrough(deps, did, context.uri, through, seenAt);
+
 	if (seen.length > 0) {
 		const unread = await unreadCount(deps, did);
+
 		for (const row of seen) {
 			ctx.announce.toUser(
 				did,
@@ -353,6 +396,7 @@ export const registerNotificationRoutes = ({ server, ctx, auth }: RouteDeps): vo
 		auth: auth.required,
 		handler: async ({ input, auth: caller }) => {
 			await handleRegisterPush(ctx, caller.credentials.did, input.body);
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -361,6 +405,7 @@ export const registerNotificationRoutes = ({ server, ctx, auth }: RouteDeps): vo
 		auth: auth.required,
 		handler: async ({ input, auth: caller }) => {
 			await handleUnregisterPush(ctx, caller.credentials.did, input.body);
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});
@@ -368,6 +413,7 @@ export const registerNotificationRoutes = ({ server, ctx, auth }: RouteDeps): vo
 	publicRoute(server, social.colibri.beta.notification.markReadFromNotification, {
 		handler: async ({ input }) => {
 			await handleMarkReadFromNotification(ctx, input.body.token);
+
 			return { encoding: "application/json" as const, body: {} };
 		},
 	});

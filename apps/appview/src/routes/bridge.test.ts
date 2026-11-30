@@ -126,6 +126,7 @@ describe("handleInstallBridge", () => {
 
 		const spaces = communitySpaces(COMMUNITY);
 		const loader = new CommunityLoader({ db: database.db, tables: database.tables });
+
 		const writer = new CommunityWriter({
 			credentials: fakeCredentials(),
 			mirror: {
@@ -157,6 +158,7 @@ describe("handleInstallBridge", () => {
 			moderationSpace: spaces.moderation,
 			indexedAt: NOW,
 		});
+
 		await database.db.insert(database.tables.roles).values({
 			community: COMMUNITY,
 			rkey: "admin",
@@ -169,6 +171,7 @@ describe("handleInstallBridge", () => {
 			protected: false,
 			channelOverrides: [],
 		});
+
 		await database.db.insert(database.tables.members).values([
 			{ community: COMMUNITY, did: ADMIN, roles: ["admin"], joinedAt: NOW, nickname: null },
 			{ community: COMMUNITY, did: MEMBER, roles: [], joinedAt: NOW, nickname: null },
@@ -206,8 +209,10 @@ describe("handleInstallBridge", () => {
 
 	it("installs a bridge whose DID document has no handle and no PDS, named after the DID", async () => {
 		const key = "zQ3shhDZeUurHvL6sQJe9Nr4AdVTJ85SXVLSb3fACygaN7VFm";
+
 		const server: Server = createServer((_, res) => {
 			res.writeHead(200, { "content-type": "application/json" });
+
 			res.end(
 				JSON.stringify({
 					id: did,
@@ -222,6 +227,7 @@ describe("handleInstallBridge", () => {
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
 
 		const did = `did:web:localhost%3A${(server.address() as AddressInfo).port}`;
+
 		const identity = new IdentityResolver({
 			plcUrl: "http://plc.invalid",
 			fetch: globalThis.fetch,
@@ -257,6 +263,7 @@ describe("handleInstallBridge", () => {
 describe("bridge update announcements", () => {
 	const REGISTRATION = "3lkbridgeaaaa";
 	const CHANNEL = `at:space/${COMMUNITY}/social.colibri.beta.channel.text/3lkchannel001`;
+
 	const REPORT = {
 		community: COMMUNITY,
 		registration: REGISTRATION,
@@ -337,6 +344,7 @@ describe("bridge update announcements", () => {
 		await expect(
 			handlePutRemoteRooms(ctx, BRIDGE, { community: COMMUNITY, registration: REGISTRATION }, []),
 		).rejects.toBeInstanceOf(XRPCError);
+
 		await expect(handleReportBackfill(ctx, BRIDGE, REPORT)).rejects.toBeInstanceOf(XRPCError);
 		expect(announced).toEqual([]);
 	});

@@ -8,23 +8,28 @@ const lexiconDir = fileURLToPath(new URL("../lexicons", import.meta.url));
 type Doc = { lexicon: number; id: string; defs: Record<string, Def> };
 type Def = Record<string, unknown> & { type: string };
 
-const walk = (dir: string): string[] =>
-	readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+const walk = (dir: string): string[] => {
+	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
 		entry.isDirectory()
 			? walk(join(dir, entry.name))
 			: entry.name.endsWith(".json")
 				? [join(dir, entry.name)]
 				: [],
 	);
+};
 
 const files = walk(lexiconDir).sort();
+
 const docs = files.map((path) => ({
 	path,
 	relative: relative(lexiconDir, path),
 	doc: JSON.parse(readFileSync(path, "utf8")) as Doc,
 }));
 
-const isOurs = (id: string) => id.startsWith("social.colibri.beta.");
+const isOurs = (id: string) => {
+	return id.startsWith("social.colibri.beta.");
+};
+
 const ours = docs.filter(({ doc }) => isOurs(doc.id));
 
 const byId = new Map(docs.map(({ doc }) => [doc.id, doc]));
@@ -41,26 +46,35 @@ const walkNodes = function* (
 ): Generator<[string, Record<string, unknown>]> {
 	if (Array.isArray(node)) {
 		for (const [i, entry] of node.entries()) yield* walkNodes(entry, `${path}[${i}]`);
+
 		return;
 	}
+
 	if (node === null || typeof node !== "object") return;
+
 	yield [path, node as Record<string, unknown>];
+
 	for (const [key, value] of Object.entries(node)) yield* walkNodes(value, `${path}.${key}`);
 };
 
 const refsIn = (doc: Doc): Array<{ ref: string; at: string }> => {
 	const out: Array<{ ref: string; at: string }> = [];
+
 	for (const [at, node] of walkNodes(doc.defs, "$.defs")) {
 		if (typeof node.ref === "string") out.push({ ref: node.ref, at });
-		if (Array.isArray(node.refs))
+
+		if (Array.isArray(node.refs)) {
 			for (const ref of node.refs) if (typeof ref === "string") out.push({ ref, at });
+		}
 	}
+
 	return out;
 };
 
 const resolveRef = (ref: string, fromId: string): boolean => {
 	const [nsid, name = "main"] = ref.startsWith("#") ? [fromId, ref.slice(1)] : ref.split("#");
 	const target = byId.get(nsid as string);
+
 	return target !== undefined && name in target.defs;
 };
 
@@ -76,6 +90,7 @@ describe("lexicon documents", () => {
 						.join("."),
 			)
 			.map(({ relative: rel, doc }) => `${rel} declares ${doc.id}`);
+
 		expect(mismatched).toEqual([]);
 	});
 
@@ -85,6 +100,7 @@ describe("lexicon documents", () => {
 				.filter(({ ref }) => !resolveRef(ref, doc.id))
 				.map(({ ref, at }) => `${doc.id} ${at} -> ${ref}`),
 		);
+
 		expect(broken).toEqual([]);
 	});
 
@@ -94,6 +110,7 @@ describe("lexicon documents", () => {
 				.filter(({ ref }) => ref.startsWith("lex:"))
 				.map(({ ref, at }) => `${doc.id} ${at} -> ${ref}`),
 		);
+
 		expect(legacy).toEqual([]);
 	});
 
@@ -103,6 +120,7 @@ describe("lexicon documents", () => {
 				.filter(({ ref }) => ref.startsWith(`${doc.id}#`))
 				.map(({ ref, at }) => `${doc.id} ${at} -> ${ref}`),
 		);
+
 		expect(verbose).toEqual([]);
 	});
 });
@@ -115,16 +133,19 @@ describe("colibri methods", () => {
 			.filter(({ doc }) => !METHODS_WITHOUT_ERRORS.has(doc.id))
 			.filter(({ doc }) => !Array.isArray((doc.defs.main as Record<string, unknown>).errors))
 			.map(({ doc }) => doc.id);
+
 		expect(missing).toEqual([]);
 	});
 
 	it("names errors in PascalCase", () => {
 		const bad = methods.flatMap(({ doc }) => {
 			const errors = (doc.defs.main as { errors?: Array<{ name: string }> }).errors ?? [];
+
 			return errors
 				.filter((error) => !/^[A-Z][A-Za-z0-9]*$/.test(error.name))
 				.map((error) => `${doc.id}: ${error.name}`);
 		});
+
 		expect(bad).toEqual([]);
 	});
 
@@ -132,24 +153,32 @@ describe("colibri methods", () => {
 		const bare = methods.flatMap(({ doc }) => {
 			const errors =
 				(doc.defs.main as { errors?: Array<{ name: string; description?: string }> }).errors ?? [];
+
 			return errors
 				.filter((error) => !error.description)
 				.map((error) => `${doc.id}: ${error.name}`);
 		});
+
 		expect(bare).toEqual([]);
 	});
 
 	it("uses the standard shape for limit and cursor", () => {
 		const problems: string[] = [];
+
 		for (const { doc } of methods) {
 			const main = doc.defs.main as {
 				parameters?: { properties?: Record<string, Record<string, unknown>> };
 			};
+
 			const limit = main.parameters?.properties?.limit;
+
 			if (!limit) continue;
-			if (limit.type !== "integer" || limit.minimum !== 1 || typeof limit.default !== "number")
+
+			if (limit.type !== "integer" || limit.minimum !== 1 || typeof limit.default !== "number") {
 				problems.push(`${doc.id}: limit must be an integer with minimum 1 and a default`);
+			}
 		}
+
 		expect(problems).toEqual([]);
 	});
 
@@ -158,9 +187,11 @@ describe("colibri methods", () => {
 			.filter(({ doc }) => {
 				const schema = (doc.defs.main as { output?: { schema?: { required?: string[] } } }).output
 					?.schema;
+
 				return schema?.required?.includes("cursor") ?? false;
 			})
 			.map(({ doc }) => doc.id);
+
 		expect(problems).toEqual([]);
 	});
 });
@@ -168,6 +199,7 @@ describe("colibri methods", () => {
 describe("colibri descriptions", () => {
 	const isDescribed = (def: Def) => {
 		const text = def.type === "permission-set" ? def.detail : def.description;
+
 		return typeof text === "string" && text.length > 0;
 	};
 
@@ -177,6 +209,7 @@ describe("colibri descriptions", () => {
 				.filter(([, def]) => !isDescribed(def))
 				.map(([name]) => `${doc.id}#${name}`),
 		);
+
 		expect(bare).toEqual([]);
 	});
 
@@ -185,38 +218,48 @@ describe("colibri descriptions", () => {
 			.filter(({ doc }) => doc.defs.main?.type === "permission-set")
 			.filter(({ doc }) => typeof (doc.defs.main as { title?: string }).title !== "string")
 			.map(({ doc }) => doc.id);
+
 		expect(untitled).toEqual([]);
 	});
 
 	it("describes every property", () => {
 		const bare = ours.flatMap(({ doc }) => {
 			const out: string[] = [];
+
 			for (const [at, node] of walkNodes(doc.defs, "$.defs")) {
 				if (!node.properties || typeof node.properties !== "object") continue;
+
 				for (const [name, prop] of Object.entries(node.properties as Record<string, unknown>)) {
 					const described =
 						prop !== null &&
 						typeof prop === "object" &&
 						typeof (prop as { description?: unknown }).description === "string";
+
 					if (!described) out.push(`${doc.id} ${at}.${name}`);
 				}
 			}
+
 			return out;
 		});
+
 		expect(bare).toEqual([]);
 	});
 
 	it("uses no em dashes and no prose semicolons", () => {
 		const offenders = ours.flatMap(({ doc }) => {
 			const out: string[] = [];
+
 			for (const [at, node] of walkNodes(doc.defs, "$.defs")) {
 				const text = node.description;
+
 				if (typeof text !== "string") continue;
 				if (text.includes("—")) out.push(`${doc.id} ${at}: em dash`);
 				if (text.includes(";")) out.push(`${doc.id} ${at}: semicolon`);
 			}
+
 			return out;
 		});
+
 		expect(offenders).toEqual([]);
 	});
 });
@@ -232,10 +275,13 @@ describe("space types", () => {
 		const recordIds = new Set(
 			docs.filter(({ doc }) => doc.defs.main?.type === "record").map(({ doc }) => doc.id),
 		);
+
 		const dangling = spaces.flatMap(({ doc }) => {
 			const collections = (doc.defs.main as { collections?: string[] }).collections ?? [];
+
 			return collections.filter((c) => !recordIds.has(c)).map((c) => `${doc.id} -> ${c}`);
 		});
+
 		expect(dangling).toEqual([]);
 	});
 
@@ -243,18 +289,22 @@ describe("space types", () => {
 		const untitled = spaces
 			.filter(({ doc }) => {
 				const title = (doc.defs.main as { title?: string }).title;
+
 				return typeof title !== "string" || title.length === 0 || title.length > 64;
 			})
 			.map(({ doc }) => doc.id);
+
 		expect(untitled).toEqual([]);
 	});
 });
 
 describe("permission sets", () => {
 	const sets = ours.filter(({ doc }) => doc.defs.main?.type === "permission-set");
+
 	const methodIds = new Set(
 		ours.filter(({ doc }) => METHOD_TYPES.has(doc.defs.main?.type ?? "")).map(({ doc }) => doc.id),
 	);
+
 	const spaceTypeIds = new Set(
 		ours.filter(({ doc }) => doc.defs.main?.type === "space").map(({ doc }) => doc.id),
 	);
@@ -265,8 +315,10 @@ describe("permission sets", () => {
 		spaceType?: string;
 		collection?: string[];
 	};
-	const permissionsOf = (doc: Doc) =>
-		((doc.defs.main as { permissions?: Permission[] }).permissions ?? []) as Permission[];
+
+	const permissionsOf = (doc: Doc) => {
+		return ((doc.defs.main as { permissions?: Permission[] }).permissions ?? []) as Permission[];
+	};
 
 	it("exist", () => {
 		expect(sets.length).toBeGreaterThan(0);
@@ -280,6 +332,7 @@ describe("permission sets", () => {
 				.filter((lxm) => !methodIds.has(lxm))
 				.map((lxm) => `${doc.id} -> ${lxm}`),
 		);
+
 		expect(dangling).toEqual([]);
 	});
 
@@ -290,6 +343,7 @@ describe("permission sets", () => {
 				.filter((p) => !spaceTypeIds.has(p.spaceType as string))
 				.map((p) => `${doc.id} -> ${p.spaceType}`),
 		);
+
 		expect(dangling).toEqual([]);
 	});
 
@@ -301,9 +355,11 @@ describe("permission sets", () => {
 					.flatMap((p) => p.lxm ?? []),
 			),
 		);
+
 		const ungoverned = [...methodIds]
 			.filter((id) => !granted.has(id) && !id.startsWith(APPVIEW_ONLY_PREFIX))
 			.sort();
+
 		expect(ungoverned).toEqual([]);
 	});
 });

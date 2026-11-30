@@ -49,6 +49,7 @@ beforeEach(async () => {
 	database = await openTestDatabase();
 	registry = createRegistry(database, () => new Date("2026-11-09T12:00:00Z"));
 	printed = [];
+
 	admin = {
 		registry,
 		config: createConfigStore(database, await SecretBox.fromBase64(SecretBox.generateKeyBase64())),
@@ -74,6 +75,7 @@ describe("arguments", () => {
 		expect([parseGrace("90s"), parseGrace("15m"), parseGrace("2h"), parseGrace("30")]).toEqual([
 			1.5, 15, 120, 30,
 		]);
+
 		expect(() => parseGrace("soon")).toThrow(UsageError);
 	});
 
@@ -100,6 +102,7 @@ describe("node commands", () => {
 		await nodeList(admin);
 
 		expect(printed[0]).toMatch(/^NODE\s+REGION\s+LOCATION\s+ROLES\s+STATE\s+HEARTBEAT/);
+
 		expect(printed.some((line) => /^hel-1 \*\s+eu\s+-\s+main\s+active\s+30s ago/.test(line))).toBe(
 			true,
 		);
@@ -145,6 +148,7 @@ describe("node commands", () => {
 
 	it("sends a shutdown order and reports the main node's answer", async () => {
 		await register("eu-2");
+
 		await nodeShutdown(admin, {
 			id: "eu-2",
 			maintenance: true,
@@ -161,6 +165,7 @@ describe("node commands", () => {
 				graceMinutes: 15,
 			}),
 		);
+
 		expect(printed).toEqual(["eu-2 is draining"]);
 	});
 
@@ -172,10 +177,12 @@ describe("node commands", () => {
 			1,
 			expect.objectContaining({ kind: "backup", type: "full" }),
 		);
+
 		expect(admin.sendOrder).toHaveBeenNthCalledWith(
 			2,
 			expect.objectContaining({ kind: "backup", type: "incr" }),
 		);
+
 		await expect(dbBackup(admin, "weekly")).rejects.toBeInstanceOf(UsageError);
 	});
 
@@ -187,6 +194,7 @@ describe("node commands", () => {
 			1,
 			expect.objectContaining({ kind: "rolloutNow", graceMinutes: 2 }),
 		);
+
 		expect(admin.sendOrder).toHaveBeenNthCalledWith(
 			2,
 			expect.objectContaining({ kind: "rolloutNow", graceMinutes: 1.5 }),
@@ -215,6 +223,7 @@ describe("node commands", () => {
 		expect(admin.confirm).toHaveBeenCalledWith(
 			expect.objectContaining({ risk: "irreversible", token: "eu-2" }),
 		);
+
 		expect(admin.sendOrder).toHaveBeenCalledWith(
 			expect.objectContaining({ kind: "deprovision", node: "eu-2", force: true }),
 		);
@@ -305,6 +314,7 @@ describe("config import", () => {
 			PDS_URL: "https://pds.test",
 			SIGNING_KEY: "abc",
 		});
+
 		expect(printed).toEqual([
 			"Stored 2 shared settings: PDS_URL, SIGNING_KEY",
 			"Kept local to each node: NODE_ID",
@@ -355,6 +365,7 @@ describe("parked hosts", () => {
 		await hostsUnpark(admin, "https://roost.example");
 
 		expect(await admin.parkedHosts.list()).toEqual([]);
+
 		expect(printed).toEqual([
 			"Unparked https://roost.example. The main node syncs its repos again from its next sweep.",
 			"https://roost.example was not parked.",
@@ -375,6 +386,7 @@ describe("confirmation", () => {
 			"disruptive",
 			"irreversible",
 		]);
+
 		expect(vi.mocked(admin.confirm).mock.calls[1]?.[0]).toMatchObject({ token: "eu-2" });
 	});
 
@@ -384,6 +396,7 @@ describe("confirmation", () => {
 		await expect(
 			nodeShutdown(admin, { id: "eu-2", maintenance: true, retire: false, force: false }),
 		).rejects.toThrow(/Cancelled/);
+
 		await expect(nodeRecover(admin, "eu-2")).rejects.toThrow(/Cancelled/);
 		await expect(rolloutNow(admin, undefined)).rejects.toThrow(/Cancelled/);
 		expect(admin.sendOrder).not.toHaveBeenCalled();
@@ -430,6 +443,7 @@ describe("database switching", () => {
 
 	it("checks, asks, switches over and waits for the old primary to stream", async () => {
 		admin.sendOrder = checked(["ok   fsn-1 can hold the main role"]);
+
 		vi.mocked(admin.databaseStatus)
 			.mockResolvedValueOnce({ primary: "hel-1", nodes: [] })
 			.mockResolvedValueOnce({
@@ -467,9 +481,11 @@ describe("database switching", () => {
 				title: "move the Postgres primary from hel-1 to fsn-1",
 			}),
 		);
+
 		expect(admin.sendOrder).toHaveBeenLastCalledWith(
 			expect.objectContaining({ kind: "failback", node: "fsn-1" }),
 		);
+
 		expect(printed).toContain("hel-1: fenced");
 		expect(printed).toContain("hel-1 is a streaming replica again. The switchover is complete.");
 	});
@@ -486,6 +502,7 @@ describe("database switching", () => {
 		await expect(dbSwitchover(admin, { node: "fsn-1", force: false, wait: false })).rejects.toThrow(
 			/WARN/,
 		);
+
 		expect(admin.confirm).not.toHaveBeenCalled();
 	});
 
@@ -497,6 +514,7 @@ describe("database switching", () => {
 		expect(admin.confirm).toHaveBeenCalledWith(
 			expect.objectContaining({ risk: "irreversible", token: "fsn-1" }),
 		);
+
 		expect(admin.sendOrder).toHaveBeenLastCalledWith(
 			expect.objectContaining({ kind: "failback", node: "fsn-1", force: true }),
 		);
@@ -510,10 +528,12 @@ describe("database switching", () => {
 				{ id: "hel-1", region: "eu", roles: ["main"] },
 				{ publicUrl: "https://hel-1.test", tailnetUrl: "http://hel-1:3100", version: "2.36.0" },
 			);
+
 			await registry.register(
 				{ id: "fsn-1", region: "eu", roles: ["failover"] },
 				{ publicUrl: "https://fsn-1.test", tailnetUrl: "http://fsn-1:3100", version: "2.36.0" },
 			);
+
 			await registry.claimMain("hel-1");
 			vi.mocked(admin.databaseStatus).mockResolvedValue({ primary: "hel-1", nodes: [] });
 		});
@@ -542,13 +562,16 @@ describe("database switching", () => {
 				"failback",
 				"shutdown",
 			]);
+
 			expect(admin.confirm).toHaveBeenCalledTimes(1);
+
 			expect(admin.confirm).toHaveBeenCalledWith(
 				expect.objectContaining({
 					title: "move the main role to fsn-1, then put hel-1 into maintenance",
 					token: "hel-1",
 				}),
 			);
+
 			expect(printed).toContain("hel-1 is draining");
 		});
 
@@ -562,6 +585,7 @@ describe("database switching", () => {
 			await expect(nodeShutdown(admin, { ...shutdownOptions, force: true })).rejects.toThrow(
 				/db switchover --force/,
 			);
+
 			expect(admin.confirm).not.toHaveBeenCalled();
 		});
 
@@ -569,14 +593,17 @@ describe("database switching", () => {
 			let clock = new Date("2026-11-09T12:00:30Z").getTime();
 
 			admin.now = () => new Date(clock);
+
 			admin.sleep = vi.fn(async (ms: number) => {
 				clock += ms;
 			});
+
 			admin.sendOrder = handingOver(["ok   fsn-1 can hold the main role"], false);
 
 			await expect(nodeShutdown(admin, shutdownOptions)).rejects.toThrow(
 				/hasn't taken the main role yet/,
 			);
+
 			expect(admin.sendOrder).not.toHaveBeenCalledWith(
 				expect.objectContaining({ kind: "shutdown" }),
 			);
@@ -585,33 +612,40 @@ describe("database switching", () => {
 
 	it("shows the database layout and who is ready to take over", async () => {
 		await register("eu-2");
+
 		await registry.register(
 			{ id: "hel-1", region: "eu", roles: ["main"] },
 			{ publicUrl: "https://hel-1.test", tailnetUrl: "http://hel-1:3100", version: "2.36.0" },
 		);
+
 		await registry.register(
 			{ id: "fsn-1", region: "eu", roles: ["failover"] },
 			{ publicUrl: "https://fsn-1.test", tailnetUrl: "http://fsn-1:3100", version: "2.36.0" },
 		);
+
 		await registry.claimMain("hel-1");
+
 		await registry.heartbeat("hel-1", {
 			connections: 0,
 			activeCalls: 0,
 			version: "2.36.0",
 			databaseHosts: ["fsn-1", "postgres"],
 		});
+
 		await registry.heartbeat("fsn-1", {
 			connections: 0,
 			activeCalls: 0,
 			version: "2.36.0",
 			databaseHosts: ["hel-1", "postgres"],
 		});
+
 		await registry.heartbeat("eu-2", {
 			connections: 0,
 			activeCalls: 0,
 			version: "2.36.0",
 			databaseHosts: ["hel-1"],
 		});
+
 		vi.mocked(admin.databaseStatus).mockResolvedValue({
 			primary: "hel-1",
 			nodes: [
@@ -637,9 +671,11 @@ describe("database switching", () => {
 		await dbStatus(admin);
 
 		expect(printed[0]).toMatch(/^NODE\s+ROLES\s+POSTGRES\s+EPOCH\s+STREAMING\s+LAG/);
+
 		expect(
 			printed.some((line) => /^fsn-1\s+failover\s+replica\s+2\s+yes\s+2 KB\s+no/.test(line)),
 		).toBe(true);
+
 		expect(
 			printed.some(
 				(line) =>
@@ -659,6 +695,7 @@ describe("network", () => {
 		expect(admin.confirm).toHaveBeenCalledWith(
 			expect.objectContaining({ risk: "disruptive", effects: expect.any(Array) }),
 		);
+
 		expect(admin.sendOrder).toHaveBeenCalledWith(
 			expect.objectContaining({ kind: "networkDown", graceMinutes: 15 }),
 		);

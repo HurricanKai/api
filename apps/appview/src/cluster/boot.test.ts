@@ -24,6 +24,7 @@ const startServer = async (nodeId: string, isMain: boolean) => {
 		isMain: () => isMain,
 		config: async () => ({ PDS_URL: "https://pds.test", SIGNING_KEY: "shared" }),
 	});
+
 	const port = await server.listen(0, "127.0.0.1");
 
 	servers.push(server);
@@ -52,6 +53,7 @@ describe("resolveClusterEnv", () => {
 
 	it("joins, then takes the shared settings and its identity from the main node", async () => {
 		const mainUrl = await startServer("eu-1", true);
+
 		const token = await registry.createJoinToken({
 			id: "eu-2",
 			region: "eu",
@@ -87,10 +89,12 @@ describe("resolveClusterEnv", () => {
 			NODE_PUBLIC_URL: "https://eu-2.test",
 			NODE_SECRET_FILE: file,
 		});
+
 		await registry.register(
 			{ id: "eu-1", region: "eu", roles: ["failover"] },
 			{ publicUrl: "https://eu-1.test", tailnetUrl: mainUrl, version: "1" },
 		);
+
 		await registry.claimMain("eu-1");
 
 		const env = await resolveClusterEnv({ MAIN_NODE_URL: formerUrl, NODE_SECRET_FILE: file });
@@ -131,6 +135,7 @@ describe("resolveClusterEnv on the main node", () => {
 
 	it("starts with its own settings when the store can't be read", async () => {
 		const lines: string[] = [];
+
 		const env = await resolveClusterEnv(
 			{ NODE_ID: "hel-1", PORT: "3000" },
 			{
@@ -174,6 +179,7 @@ describe("readSharedFromDatabase", () => {
 		expect(
 			await readSharedFromDatabase({ DATABASE_URL: database.url, CREDENTIAL_ENCRYPTION_KEY: key }),
 		).toEqual({ KUMA_URL: "http://fsn-1:3001" });
+
 		expect(await readSharedFromDatabase({ DATABASE_URL: database.url })).toEqual({});
 	});
 });

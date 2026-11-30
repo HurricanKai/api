@@ -25,6 +25,7 @@ export type Presence = social.colibri.beta.actor.defs.Presence;
 type PresenceRow = Parameters<typeof presenceOf>[0];
 
 type ColibriProfile = social.colibri.beta.actor.profile.Main;
+
 type BlueskyProfile = {
 	displayName?: string;
 	description?: string;
@@ -44,10 +45,12 @@ export type AuthoredMessage = {
 	community: string | null;
 	bridged: BridgedAttribution | null;
 };
+
 const BSKY_PROFILE = "app.bsky.actor.profile";
 
 const resolve = (colibri: ColibriProfile | null, bsky: BlueskyProfile | null) => {
 	const synced = colibri?.syncBluesky ?? colibri === null;
+
 	return {
 		displayName: (synced ? bsky?.displayName : colibri?.displayName) ?? undefined,
 		description: (synced ? bsky?.description : colibri?.description) ?? undefined,
@@ -69,20 +72,26 @@ export class ActorViews {
 		variant: "avatar" | "banner",
 	): string | undefined {
 		if (!cid) return undefined;
+
 		const url = new URL("/xrpc/social.colibri.beta.blob.get", this.ctx.config.PUBLIC_URL);
+
 		url.searchParams.set("did", did);
 		url.searchParams.set("cid", cid);
 		url.searchParams.set("variant", variant);
+
 		return url.toString();
 	}
 
 	private async cachedProfiles(dids: string[]) {
-		if (dids.length === 0)
+		if (dids.length === 0) {
 			return new Map<string, { colibri: unknown; bsky: unknown; fetchedAt: string }>();
+		}
+
 		const rows = await this.ctx.database.db
 			.select()
 			.from(this.ctx.database.tables.profileCache)
 			.where(inArray(this.ctx.database.tables.profileCache.did, dids));
+
 		return new Map(rows.map((row) => [row.did, row]));
 	}
 
@@ -90,23 +99,31 @@ export class ActorViews {
 		did: string,
 	): Promise<{ colibri: unknown; bsky: unknown } | undefined> {
 		const pds = (await this.ctx.identity.resolveDid(did).catch(() => null))?.pds;
+
 		if (!pds) return undefined;
+
 		const client = new PdsClient({ service: pds });
-		const record = (collection: string) =>
-			client
+
+		const record = (collection: string) => {
+			return client
 				.getPublicRecord<{ value: unknown }>(did, collection, "self")
 				.then((found) => found.value)
 				.catch((err) => {
 					if (err instanceof XrpcError && err.isNotFound) return null;
+
 					throw err;
 				});
+		};
+
 		let colibri: unknown;
 		let bsky: unknown;
+
 		try {
 			[colibri, bsky] = await Promise.all([record(COLLECTIONS.profile), record(BSKY_PROFILE)]);
 		} catch {
 			return undefined;
 		}
+
 		await this.ctx.database.db
 			.insert(this.ctx.database.tables.profileCache)
 			.values({
@@ -123,6 +140,7 @@ export class ActorViews {
 					fetchedAt: new Date().toISOString(),
 				},
 			});
+
 		return { colibri, bsky };
 	}
 
@@ -134,10 +152,13 @@ export class ActorViews {
 		variant?: Variant,
 	): string {
 		const url = new URL("/xrpc/social.colibri.beta.blob.get", this.ctx.config.PUBLIC_URL);
+
 		url.searchParams.set("did", did);
 		url.searchParams.set("cid", cid);
 		url.searchParams.set("space", space);
+
 		if (variant) url.searchParams.set("variant", variant);
+
 		return viewer ? this.signForViewer(url.toString(), viewer) : url.toString();
 	}
 
@@ -152,7 +173,9 @@ export class ActorViews {
 		viewer: string | null,
 	): ProfileView | undefined {
 		if (!profile || !message.bridged || message.author !== message.community) return profile;
+
 		const cid = blobCid(message.bridged.avatar);
+
 		return this.bridgedProfile(
 			profile,
 			message.bridged,
@@ -193,18 +216,22 @@ export class ActorViews {
 		options: HydrateOptions = {},
 	): Promise<Map<string, ProfileView>> {
 		const unique = [...new Set(dids)];
+
 		if (unique.length === 0) return new Map();
 
 		const cached = await this.cachedProfiles(unique);
 		const blocking = unique.filter((did) => options.refresh?.has(did) || !cached.get(did));
+
 		const stale = unique.filter((did) => {
 			const row = cached.get(did);
+
 			return (
 				!!row &&
 				!options.refresh?.has(did) &&
 				Date.now() - new Date(row.fetchedAt).getTime() > CACHE_TTL_MS
 			);
 		});
+
 		this.refreshInBackground(stale);
 
 		const [fetchedEntries, activities, handles, presenceRows, voices] = await Promise.all([
@@ -224,14 +251,18 @@ export class ActorViews {
 		);
 
 		const out = new Map<string, ProfileView>();
+
 		for (const did of unique) {
 			const source = fetched.get(did) ?? cached.get(did) ?? { colibri: null, bsky: null };
+
 			const resolved = resolve(
 				(source.colibri as ColibriProfile) ?? null,
 				(source.bsky as BlueskyProfile) ?? null,
 			);
+
 			const handle = handles.get(did) ?? null;
 			const presenceRow = presenceRows.get(did);
+
 			const presence = presenceRow
 				? presenceOf(presenceRow, activities.get(did) ?? [], voices.get(did))
 				: undefined;
@@ -251,30 +282,36 @@ export class ActorViews {
 				presence,
 			});
 		}
+
 		return out;
 	}
 
 	private refreshInBackground(dids: readonly string[]): void {
 		for (const did of dids) {
 			if (refreshing.has(did)) continue;
+
 			const running = this.fetchProfile(did)
 				.catch((error: unknown) => this.ctx.log.warn({ did, err: error }, "profile.refreshFailed"))
 				.finally(() => refreshing.delete(did));
+
 			refreshing.set(did, running);
 		}
 	}
 
 	async one(did: string, options: HydrateOptions = {}): Promise<ProfileView> {
 		const map = await this.hydrate([did], options);
+
 		return map.get(did) as ProfileView;
 	}
 
 	private async presenceRows(dids: readonly string[]): Promise<Map<string, PresenceRow>> {
 		if (dids.length === 0) return new Map();
+
 		const rows = await this.ctx.database.db
 			.select()
 			.from(this.ctx.database.tables.userPresence)
 			.where(inArray(this.ctx.database.tables.userPresence.did, [...dids]));
+
 		return new Map(rows.map((row) => [row.did, row]));
 	}
 }

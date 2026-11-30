@@ -13,24 +13,30 @@ let database: TestDatabase;
 let ctx: AppContext;
 let actors: ActorViews;
 
-const seedCache = (did: string, displayName: string) =>
-	database.db.insert(database.tables.profileCache).values({
+const seedCache = (did: string, displayName: string) => {
+	return database.db.insert(database.tables.profileCache).values({
 		did,
 		colibri: { displayName, syncBluesky: false },
 		bsky: null,
 		fetchedAt: new Date().toISOString(),
 	});
+};
 
-const servePdsRecord = (displayName: string) =>
-	vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+const servePdsRecord = (displayName: string) => {
+	return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
 		const url = new URL(typeof input === "string" ? input : (input as Request).url);
-		if (url.searchParams.get("collection") !== COLLECTIONS.profile)
+
+		if (url.searchParams.get("collection") !== COLLECTIONS.profile) {
 			return new Response("not found", { status: 404 });
+		}
+
 		return Response.json({ value: { displayName, syncBluesky: false } });
 	});
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
+
 	ctx = {
 		config: { PUBLIC_URL: "https://appview.test" },
 		database,
@@ -43,6 +49,7 @@ beforeEach(async () => {
 		},
 		voice: undefined,
 	} as unknown as AppContext;
+
 	actors = new ActorViews(ctx);
 });
 
@@ -66,6 +73,7 @@ describe("getProfile freshness", () => {
 		servePdsRecord("Fresh Name");
 
 		await handleGetProfile(ctx, actors, CALLER, CALLER);
+
 		const [row] = await database.db.select().from(database.tables.profileCache);
 
 		expect(row?.colibri).toMatchObject({ displayName: "Fresh Name" });
@@ -73,6 +81,7 @@ describe("getProfile freshness", () => {
 
 	it("serves someone else's profile from the cache", async () => {
 		await seedCache(OTHER, "Cached Name");
+
 		const fetchSpy = servePdsRecord("Fresh Name");
 
 		const { profile } = await handleGetProfile(ctx, actors, OTHER, CALLER);
@@ -83,6 +92,7 @@ describe("getProfile freshness", () => {
 
 	it("still uses the cache when there is no caller", async () => {
 		await seedCache(CALLER, "Cached Name");
+
 		const fetchSpy = servePdsRecord("Fresh Name");
 
 		const { profile } = await handleGetProfile(ctx, actors, CALLER);

@@ -4,8 +4,10 @@ import { mapWithConcurrency } from "./concurrency.js";
 describe("mapWithConcurrency", () => {
 	it("preserves input order regardless of completion order", async () => {
 		const delays = [30, 0, 20, 10];
+
 		const result = await mapWithConcurrency(delays, 4, async (ms, index) => {
 			await new Promise((resolve) => setTimeout(resolve, ms));
+
 			return index;
 		});
 
@@ -32,6 +34,7 @@ describe("mapWithConcurrency", () => {
 
 	it("runs every item when the limit is not a finite number", async () => {
 		const seen: number[] = [];
+
 		await mapWithConcurrency([1, 2, 3], Number.NaN, async (value) => {
 			seen.push(value);
 		});

@@ -27,6 +27,7 @@ const publishedManagingApp = async (host: CommunityHost): Promise<string | undef
 			COLLECTIONS.communityHost,
 			SELF,
 		);
+
 		const managingApp = stored.value?.managingApp;
 
 		return typeof managingApp === "string" ? managingApp : undefined;

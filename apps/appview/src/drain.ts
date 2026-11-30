@@ -65,6 +65,7 @@ export const hasPeers = async (
 ): Promise<boolean> => {
 	const since = new Date(now.getTime() - PEER_HEARTBEAT_WINDOW_MS).toISOString();
 	const others = nodeId ? ne(tables.nodes.id, nodeId) : undefined;
+
 	const rows = await db
 		.select({ id: tables.nodes.id })
 		.from(tables.nodes)

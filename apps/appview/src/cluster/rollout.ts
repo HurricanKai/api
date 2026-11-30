@@ -344,6 +344,7 @@ export const createRollout = (deps: RolloutDeps): Rollout => {
 		}
 
 		const since = now() - PEER_HEARTBEAT_WINDOW_MS;
+
 		const behind = (await deps.registry.list()).filter(
 			(node) => node.state === "active" && fresh(node, since) && node.version !== target.version,
 		);
@@ -415,6 +416,7 @@ export const createRollout = (deps: RolloutDeps): Rollout => {
 			}
 
 			await deps.registry.pauseRollout();
+
 			deps.log.error(
 				{ node: node.id, version: target.version, reason: result.reason },
 				"rollout.paused",

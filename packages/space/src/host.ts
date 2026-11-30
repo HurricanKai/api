@@ -12,7 +12,9 @@ type DidService = { id: string; type: string; serviceEndpoint: string | Record<s
 
 const endpointOf = (services: DidService[], id: string): string | null => {
 	const match = services.find((service) => service.id === id || service.id.endsWith(id));
+
 	if (!match || typeof match.serviceEndpoint !== "string") return null;
+
 	return match.serviceEndpoint.replace(/\/$/, "");
 };
 
@@ -45,8 +47,10 @@ export class DidDocumentSpaceHostResolver implements SpaceHostResolver {
 				cause,
 			});
 		});
+
 		const services = (document?.service ?? []) as DidService[];
 		const endpoint = endpointOf(services, PDS_SERVICE_ID);
+
 		if (!endpoint) {
 			throw new SpaceCredentialError(
 				authority,
@@ -54,6 +58,7 @@ export class DidDocumentSpaceHostResolver implements SpaceHostResolver {
 				`${authority} publishes no ${PDS_SERVICE_ID} service`,
 			);
 		}
+
 		return endpoint;
 	}
 }
@@ -63,6 +68,7 @@ export class StaticSpaceHostResolver implements SpaceHostResolver {
 
 	async hostFor(authority: string): Promise<string> {
 		const host = this.hosts.get(authority);
+
 		if (!host) {
 			throw new SpaceCredentialError(
 				authority,
@@ -70,6 +76,7 @@ export class StaticSpaceHostResolver implements SpaceHostResolver {
 				`no host configured for ${authority}`,
 			);
 		}
+
 		return host;
 	}
 }

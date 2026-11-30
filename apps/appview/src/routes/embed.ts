@@ -17,16 +17,20 @@ import type { RouteDeps } from "./types.js";
 type GifViewOut = social.colibri.beta.embed.defs.GifView;
 type GifCategoryOut = social.colibri.beta.embed.defs.GifCategory;
 
-const embedErrorToXrpc = (error: EmbedError): InvalidRequestError =>
-	new InvalidRequestError(error.reason, error.code);
+const embedErrorToXrpc = (error: EmbedError): InvalidRequestError => {
+	return new InvalidRequestError(error.reason, error.code);
+};
 
-const toGifCategory = (category: GifCategory): GifCategoryOut => ({
-	name: category.name,
-	previewUrl: asUriOrUndefined(category.previewUrl),
-});
+const toGifCategory = (category: GifCategory): GifCategoryOut => {
+	return {
+		name: category.name,
+		previewUrl: asUriOrUndefined(category.previewUrl),
+	};
+};
 
 const requireGifs = (ctx: AppContext) => {
 	if (!ctx.gifs) throw embedErrorToXrpc(gifsNotConfigured());
+
 	return ctx.gifs;
 };
 
@@ -42,9 +46,11 @@ export const handleGetMetadata = async (
 				onMiss: (reason) => ctx.log.debug({ reason }, "embed.imageSizeUnknown"),
 			}),
 		});
+
 		return { embed: toLinkEmbedView(ctx, embed) };
 	} catch (cause) {
 		if (isEmbedError(cause)) throw embedErrorToXrpc(cause);
+
 		throw cause;
 	}
 };
@@ -55,11 +61,14 @@ export const handleSearchGifs = async (
 	options: { limit?: number; cursor?: string },
 ): Promise<{ gifs: GifViewOut[]; cursor?: string }> => {
 	const gifs = requireGifs(ctx);
+
 	try {
 		const page = await gifs.searchGifs(q, options);
+
 		return { gifs: page.gifs.map(toGifView), cursor: page.cursor };
 	} catch (cause) {
 		if (isEmbedError(cause)) throw embedErrorToXrpc(cause);
+
 		throw cause;
 	}
 };
@@ -69,11 +78,14 @@ export const handleTrendingGifs = async (
 	options: { limit?: number; cursor?: string },
 ): Promise<{ gifs: GifViewOut[]; cursor?: string }> => {
 	const gifs = requireGifs(ctx);
+
 	try {
 		const page = await gifs.trendingGifs(options);
+
 		return { gifs: page.gifs.map(toGifView), cursor: page.cursor };
 	} catch (cause) {
 		if (isEmbedError(cause)) throw embedErrorToXrpc(cause);
+
 		throw cause;
 	}
 };
@@ -82,11 +94,14 @@ export const handleGifCategories = async (
 	ctx: AppContext,
 ): Promise<{ categories: GifCategoryOut[] }> => {
 	const gifs = requireGifs(ctx);
+
 	try {
 		const categories = await gifs.gifCategories();
+
 		return { categories: categories.map(toGifCategory) };
 	} catch (cause) {
 		if (isEmbedError(cause)) throw embedErrorToXrpc(cause);
+
 		throw cause;
 	}
 };

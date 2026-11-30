@@ -13,7 +13,9 @@ describe("extractMetaTags", () => {
 			<meta content="Ordered second" property="og:title" />
 			<meta name="twitter:title" content="Ordered first" />
 		`;
+
 		const metas = extractMetaTags(html);
+
 		expect(metas.get("og:title")).toBe("Ordered second");
 		expect(metas.get("twitter:title")).toBe("Ordered first");
 	});
@@ -21,6 +23,7 @@ describe("extractMetaTags", () => {
 	it("handles single and double quoted attributes", () => {
 		const html = `<meta property='og:title' content='Single quoted' /><meta property="og:description" content="Double quoted" />`;
 		const metas = extractMetaTags(html);
+
 		expect(metas.get("og:title")).toBe("Single quoted");
 		expect(metas.get("og:description")).toBe("Double quoted");
 	});
@@ -28,6 +31,7 @@ describe("extractMetaTags", () => {
 	it("decodes named and numeric html entities in content", () => {
 		const html = `<meta property="og:title" content="Fish &amp; Chips &#39;quoted&#39; &#x2014; dash" />`;
 		const metas = extractMetaTags(html);
+
 		expect(metas.get("og:title")).toBe("Fish & Chips 'quoted' — dash");
 	});
 
@@ -36,13 +40,16 @@ describe("extractMetaTags", () => {
 			<meta property="og:video" content="https://example.com/a.mp4" />
 			<meta property="og:video" content="https://example.com/a.webm" />
 		`;
+
 		const metas = extractMetaTags(html);
+
 		expect(metas.get("og:video")).toBe("https://example.com/a.mp4");
 	});
 
 	it("lowercases keys and trims content, dropping empty content", () => {
 		const html = `<meta PROPERTY="OG:Title" content="  padded  " /><meta property="og:empty" content="   " />`;
 		const metas = extractMetaTags(html);
+
 		expect(metas.get("og:title")).toBe("padded");
 		expect(metas.has("og:empty")).toBe(false);
 	});
@@ -50,6 +57,7 @@ describe("extractMetaTags", () => {
 	it("ignores meta tags without both a key and content", () => {
 		const html = `<meta property="og:title" /><meta content="orphan content" />`;
 		const metas = extractMetaTags(html);
+
 		expect(metas.size).toBe(0);
 	});
 });
@@ -89,6 +97,7 @@ describe("extractMetaValues", () => {
 			<meta property="og:image" content="https://example.com/2.png" />
 			<meta property="og:title" content="Ignored" />
 		`;
+
 		expect(extractMetaValues(html, "og:image")).toEqual([
 			"https://example.com/1.png",
 			"https://example.com/2.png",
@@ -103,6 +112,7 @@ describe("extractLinkTags", () => {
 			<link rel="alternate" href='https://example.com/oembed' type="application/json+oembed">
 			<link rel="stylesheet">
 		`;
+
 		expect(extractLinkTags(html)).toEqual([
 			{ rel: ["icon"], href: "/icon.png?a=1&b=2", type: "image/png", sizes: "32x32" },
 			{ rel: ["alternate"], href: "https://example.com/oembed", type: "application/json+oembed" },

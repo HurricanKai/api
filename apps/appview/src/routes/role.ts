@@ -33,57 +33,82 @@ const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const BADGE_IMAGE_MAX_BYTES = 256 * 1024;
 const BADGE_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
-const communityNotFound = () =>
-	new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
+const communityNotFound = () => {
+	return new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
+};
 
-const roleNotFound = () =>
-	new InvalidRequestError("no role exists at that record key", "RoleNotFound");
+const roleNotFound = () => {
+	return new InvalidRequestError("no role exists at that record key", "RoleNotFound");
+};
 
-const roleProtected = (action: "modified" | "deleted") =>
-	new InvalidRequestError(`this role is protected and cannot be ${action}`, "RoleProtected");
+const roleProtected = (action: "modified" | "deleted") => {
+	return new InvalidRequestError(`this role is protected and cannot be ${action}`, "RoleProtected");
+};
 
-const roleDefault = () =>
-	new InvalidRequestError("every member holds this role, so it cannot be deleted", "RoleDefault");
+const roleDefault = () => {
+	return new InvalidRequestError(
+		"every member holds this role, so it cannot be deleted",
+		"RoleDefault",
+	);
+};
 
-const defaultFlag = (isDefault: boolean): Record<string, unknown> =>
-	isDefault ? { default: true } : {};
+const defaultFlag = (isDefault: boolean): Record<string, unknown> => {
+	return isDefault ? { default: true } : {};
+};
 
-const roleHierarchy = (message: string) => new InvalidRequestError(message, "RoleHierarchy");
+const roleHierarchy = (message: string) => {
+	return new InvalidRequestError(message, "RoleHierarchy");
+};
 
-const invalidBadge = (message: string) => new InvalidRequestError(message, "InvalidRequest");
+const invalidBadge = (message: string) => {
+	return new InvalidRequestError(message, "InvalidRequest");
+};
 
-const unsupportedImage = (what: string) =>
-	new InvalidRequestError(`${what} is not an accepted badge image type`, "UnsupportedImage");
+const unsupportedImage = (what: string) => {
+	return new InvalidRequestError(`${what} is not an accepted badge image type`, "UnsupportedImage");
+};
 
-const imageTooLarge = () =>
-	new InvalidRequestError("a role badge image may not exceed 256 KB", "ImageTooLarge");
+const imageTooLarge = () => {
+	return new InvalidRequestError("a role badge image may not exceed 256 KB", "ImageTooLarge");
+};
 
 const iconBadge = (input: IconBadgeInput): RoleBadge => {
 	const icon = input.icon.trim();
+
 	if (!icon) throw invalidBadge("a badge icon needs an identifier");
+
 	if (input.color !== undefined && !HEX_COLOR.test(input.color)) {
 		throw invalidBadge("a badge colour must be a hex colour as #rrggbb");
 	}
+
 	return { kind: "icon", icon, ...(input.color ? { color: input.color.toLowerCase() } : {}) };
 };
 
-const isSingleEmoji = (text: string) =>
-	PICTOGRAPHIC.test(text) && [...graphemes.segment(text)].length === 1;
+const isSingleEmoji = (text: string) => {
+	return PICTOGRAPHIC.test(text) && [...graphemes.segment(text)].length === 1;
+};
 
 const emojiBadge = (input: EmojiBadgeInput): RoleBadge => {
 	const custom = input.customEmoji;
+
 	if (custom && input.emoji !== undefined) {
 		throw invalidBadge("an emoji badge is either a Unicode emoji or a custom emoji");
 	}
+
 	if (custom) {
 		const parsed = parseEmojiUri(custom.uri);
+
 		if (!parsed || emojiRegistry.forCollection(parsed.collection)?.kind !== "item") {
 			throw invalidBadge("a custom badge emoji must point at an emoji record");
 		}
+
 		return { kind: "customEmoji", uri: custom.uri, ...(custom.cid ? { cid: custom.cid } : {}) };
 	}
+
 	const emoji = input.emoji?.trim() ?? "";
+
 	if (!isSingleEmoji(emoji)) throw invalidBadge("a badge emoji must be a single emoji");
+
 	return { kind: "emoji", emoji };
 };
 
@@ -94,16 +119,20 @@ const badgeInput = (input: {
 	if (input.badge && input.emojiBadge) {
 		throw invalidBadge("a role takes either an icon badge or an emoji badge");
 	}
+
 	if (input.badge) return iconBadge(input.badge);
 	if (input.emojiBadge) return emojiBadge(input.emojiBadge);
+
 	return undefined;
 };
 
 export const badgeRecord = (badge: RoleBadge | null): Record<string, unknown> => {
 	if (!badge) return {};
+
 	if (badge.kind === "emoji") {
 		return { badge: { $type: EMOJI_BADGE, emoji: badge.emoji } };
 	}
+
 	if (badge.kind === "customEmoji") {
 		return {
 			badge: {
@@ -112,6 +141,7 @@ export const badgeRecord = (badge: RoleBadge | null): Record<string, unknown> =>
 			},
 		};
 	}
+
 	if (badge.kind === "icon") {
 		return {
 			badge: {
@@ -121,6 +151,7 @@ export const badgeRecord = (badge: RoleBadge | null): Record<string, unknown> =>
 			},
 		};
 	}
+
 	return {
 		badge: {
 			$type: IMAGE_BADGE,
@@ -134,23 +165,29 @@ export const badgeRecord = (badge: RoleBadge | null): Record<string, unknown> =>
 	};
 };
 
-const forbidden = (permission: string) =>
-	new InvalidRequestError(`you lack the ${permission} permission`, "Forbidden");
+const forbidden = (permission: string) => {
+	return new InvalidRequestError(`you lack the ${permission} permission`, "Forbidden");
+};
 
 const requireCommunity = async (ctx: AppContext, community: string) => {
 	const row = await ctx.loader.community(community);
+
 	if (!row) throw communityNotFound();
+
 	return row;
 };
 
 const requirePermission = async (ctx: AppContext, community: string, actor: string) => {
 	const authz = await ctx.loader.authz(community, actor);
+
 	if (!has(authz, "role.manage")) throw forbidden("role.manage");
+
 	return authz;
 };
 
 const assertHoldsPermissions = (authz: ActorAuthz, permissions: string[]): void => {
 	const held = new Set<string>(effectivePermissions(authz));
+
 	for (const permission of permissions) {
 		if (!held.has(permission)) {
 			throw roleHierarchy(`you do not hold the ${permission} permission yourself`);
@@ -169,6 +206,7 @@ const loadRoleRow = async (ctx: AppContext, community: string, rkey: string) => 
 			),
 		)
 		.limit(1);
+
 	return row ?? null;
 };
 
@@ -191,16 +229,20 @@ export const handleCreateRole = async (
 ): Promise<{ role: RoleView }> => {
 	try {
 		await requireCommunity(ctx, community);
+
 		const authz = await requirePermission(ctx, community, actor);
 
 		const badge = badgeInput(input) ?? null;
 		const position = input.position ?? 0;
+
 		if (!outranksPosition(authz, position)) {
 			throw roleHierarchy("you cannot create a role at or above your own highest role's position");
 		}
+
 		assertHoldsPermissions(authz, input.permissions);
 
 		const rkey = nextTid();
+
 		await writer.put(community, {
 			space: writer.spaces(community).members,
 			collection: COLLECTIONS.role,
@@ -265,13 +307,16 @@ export const handleUpdateRole = async (
 ): Promise<{ role: RoleView }> => {
 	try {
 		await requireCommunity(ctx, community);
+
 		const authz = await requirePermission(ctx, community, actor);
 
 		const existing = await loadRoleRow(ctx, community, rkey);
+
 		if (!existing) throw roleNotFound();
 		if (existing.protected) throw roleProtected("modified");
 
 		const position = input.position ?? existing.position;
+
 		if (!outranksPosition(authz, position)) {
 			throw roleHierarchy(
 				"this change would place the role at or above your own highest role's position",
@@ -308,6 +353,7 @@ export const handleUpdateRole = async (
 		});
 
 		ctx.announce.toCommunity(community, roleEvent("update", community, rkey));
+
 		return {
 			role: await communities.resolvedRole(
 				{
@@ -341,12 +387,15 @@ export const handleDeleteRole = async (
 ): Promise<Record<string, never>> => {
 	try {
 		await requireCommunity(ctx, community);
+
 		const authz = await requirePermission(ctx, community, actor);
 
 		const existing = await loadRoleRow(ctx, community, rkey);
+
 		if (!existing) throw roleNotFound();
 		if (existing.protected) throw roleProtected("deleted");
 		if (existing.isDefault) throw roleDefault();
+
 		if (!outranksPosition(authz, existing.position)) {
 			throw roleHierarchy("this role is at or above your own highest role's position");
 		}
@@ -364,6 +413,7 @@ export const handleDeleteRole = async (
 
 		for (const member of members) {
 			if (!member.roles.includes(rkey)) continue;
+
 			await writer.put(community, {
 				space: writer.spaces(community).members,
 				collection: COLLECTIONS.member,
@@ -379,6 +429,7 @@ export const handleDeleteRole = async (
 		}
 
 		ctx.announce.toCommunity(community, roleEvent("delete", community, rkey));
+
 		return {};
 	} catch (error) {
 		throw toXrpcError(error);
@@ -390,21 +441,29 @@ const readBadgeBytes = async (
 ): Promise<Uint8Array> => {
 	if (source instanceof Uint8Array) {
 		if (source.byteLength > BADGE_IMAGE_MAX_BYTES) throw imageTooLarge();
+
 		return source;
 	}
+
 	const chunks: Uint8Array[] = [];
 	let total = 0;
+
 	for await (const chunk of source) {
 		total += chunk.byteLength;
+
 		if (total > BADGE_IMAGE_MAX_BYTES) throw imageTooLarge();
+
 		chunks.push(chunk);
 	}
+
 	const out = new Uint8Array(total);
 	let offset = 0;
+
 	for (const chunk of chunks) {
 		out.set(chunk, offset);
 		offset += chunk.byteLength;
 	}
+
 	return out;
 };
 
@@ -419,27 +478,34 @@ export const handlePutRoleBadgeImage = async (
 ): Promise<{ role: RoleView }> => {
 	try {
 		await requireCommunity(ctx, community);
+
 		const authz = await requirePermission(ctx, community, actor);
 
 		const existing = await loadRoleRow(ctx, community, rkey);
+
 		if (!existing) throw roleNotFound();
 		if (existing.protected) throw roleProtected("modified");
+
 		if (!outranksPosition(authz, existing.position)) {
 			throw roleHierarchy("this role is at or above your own highest role's position");
 		}
 
 		const bytes = await readBadgeBytes(body);
+
 		if (bytes.byteLength === 0) throw unsupportedImage("an empty body");
 
 		let mimeType: string;
+
 		try {
 			mimeType = await sniffMimeType(bytes);
 		} catch {
 			throw unsupportedImage("the supplied bytes");
 		}
+
 		if (!BADGE_IMAGE_TYPES.has(mimeType)) throw unsupportedImage(mimeType);
 
 		const blob = await writer.uploadBlob(community, bytes, mimeType);
+
 		const badge: RoleBadge = {
 			kind: "image",
 			cid: blob.ref.$link,
@@ -473,6 +539,7 @@ export const handlePutRoleBadgeImage = async (
 		});
 
 		ctx.announce.toCommunity(community, roleEvent("update", community, rkey));
+
 		return {
 			role: await communities.resolvedRole({ ...existing, badge, channelOverrides }, actor),
 		};

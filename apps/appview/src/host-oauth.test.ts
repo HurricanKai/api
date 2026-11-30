@@ -11,6 +11,7 @@ let database: TestDatabase;
 
 const create = async () => {
 	const key = await JoseKey.generate(["ES256"], "host-test");
+
 	return HostOAuth.create({
 		database,
 		secrets: await SecretBox.fromBase64(SecretBox.generateKeyBase64()),
@@ -48,6 +49,7 @@ describe("host sign-in client", () => {
 
 	it("publishes only the public half of its key", async () => {
 		const oauth = await create();
+
 		const { keys } = JSON.parse(JSON.stringify(oauth.jwks)) as {
 			keys: Array<Record<string, unknown>>;
 		};

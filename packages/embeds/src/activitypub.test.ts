@@ -47,6 +47,7 @@ describe("findStatusApiUrl", () => {
 			],
 			new URL("https://mastodon.social/@Gargron/117457641525342383"),
 		);
+
 		expect(url).toBe("https://mastodon.social/api/v1/statuses/117457641525342383");
 	});
 
@@ -55,6 +56,7 @@ describe("findStatusApiUrl", () => {
 			[{ rel: ["alternate"], type: "application/activity+json", href: "/users/Gargron" }],
 			new URL("https://mastodon.social/@Gargron"),
 		);
+
 		expect(url).toBeUndefined();
 	});
 });
@@ -109,6 +111,7 @@ describe("statusToPost", () => {
 			account: { ...status.account, username: "booster", acct: "booster@other.example" },
 			reblog: status,
 		});
+
 		expect(post?.author.name).toBe("Eugen Rochko");
 	});
 

@@ -12,18 +12,22 @@ import { drizzleStoredPreviews } from "./stores.js";
 
 const log = { debug: () => {} } as unknown as Logger;
 
-const link = (uri: string) => ({
-	index: { byteStart: 0, byteEnd: 1 },
-	features: [{ $type: "social.colibri.beta.richtext.facet#link", uri }],
-});
+const link = (uri: string) => {
+	return {
+		index: { byteStart: 0, byteEnd: 1 },
+		features: [{ $type: "social.colibri.beta.richtext.facet#link", uri }],
+	};
+};
 
 const deferred = () => {
 	let release: (embed: LinkEmbed) => void = () => {};
 	let fail: (error: Error) => void = () => {};
+
 	const promise = new Promise<LinkEmbed>((resolve, reject) => {
 		release = resolve;
 		fail = reject;
 	});
+
 	return { promise, release, fail };
 };
 
@@ -77,11 +81,13 @@ describe("createLinkEmbedResolver", () => {
 	it("returns without slow previews and settles them in the background", async () => {
 		const pending = deferred();
 		let calls = 0;
+
 		const resolver = createLinkEmbedResolver({
 			cache: createTtlCache<LinkEmbed>(),
 			log,
 			fetchPreview: () => {
 				calls += 1;
+
 				return pending.promise;
 			},
 		});
@@ -98,18 +104,23 @@ describe("createLinkEmbedResolver", () => {
 
 	it("keeps a preview across a new resolver on the same database", async () => {
 		const database = await openTestDatabase();
+
 		try {
 			let calls = 0;
+
 			const fetchPreview = async (uri: string) => {
 				calls += 1;
+
 				return { uri, siteName: "Tenor" };
 			};
+
 			const first = createLinkEmbedResolver({
 				cache: createTtlCache<LinkEmbed>(),
 				log,
 				stored: drizzleStoredPreviews(database),
 				fetchPreview,
 			});
+
 			await first.resolve([tenor], 1_000);
 
 			const second = createLinkEmbedResolver({
@@ -118,6 +129,7 @@ describe("createLinkEmbedResolver", () => {
 				stored: drizzleStoredPreviews(database),
 				fetchPreview,
 			});
+
 			const found = await second.resolve([tenor], 0);
 
 			expect(found.get(tenor)).toEqual({ uri: tenor, siteName: "Tenor" });
@@ -129,8 +141,10 @@ describe("createLinkEmbedResolver", () => {
 
 	it("fetches again once a stored preview is a week old", async () => {
 		const database = await openTestDatabase();
+
 		try {
 			let now = Date.parse("2026-10-01T00:00:00.000Z");
+
 			await drizzleStoredPreviews(database, () => now).save(tenor, { uri: tenor, title: "old" });
 			now += 8 * 24 * 60 * 60 * 1000;
 
@@ -145,12 +159,14 @@ describe("createLinkEmbedResolver", () => {
 	it("does not refetch a failed link until the miss expires", async () => {
 		let now = 0;
 		let calls = 0;
+
 		const resolver = createLinkEmbedResolver({
 			cache: createTtlCache<LinkEmbed>(),
 			log,
 			now: () => now,
 			fetchPreview: async () => {
 				calls += 1;
+
 				throw new Error("unreachable");
 			},
 		});
@@ -166,14 +182,17 @@ describe("createLinkEmbedResolver", () => {
 
 	it("turns direct video links into a video embed without fetching the page", async () => {
 		let calls = 0;
+
 		const resolver = createLinkEmbedResolver({
 			cache: createTtlCache<LinkEmbed>(),
 			log,
 			fetchPreview: async (uri) => {
 				calls += 1;
+
 				return { uri };
 			},
 		});
+
 		const clip = "https://media.tenor.com/UdX-_wwJpGIAAAPo/touhou-fumo.mp4";
 
 		const found = await resolver.resolve([clip], 1_000);
@@ -186,6 +205,7 @@ describe("createLinkEmbedResolver", () => {
 		const page = "https://klipy.com/gifs/cat-the-voices-2";
 		const slugs: string[] = [];
 		let calls = 0;
+
 		const gif: GifView = {
 			id: "cat-the-voices-2",
 			url: "https://static.klipy.com/md.gif",
@@ -194,17 +214,20 @@ describe("createLinkEmbedResolver", () => {
 			height: 498,
 			title: "Jolly Christmas Cat Voices",
 		};
+
 		const resolver = createLinkEmbedResolver({
 			cache: createTtlCache<LinkEmbed>(),
 			log,
 			gifs: {
 				gifBySlug: async (slug) => {
 					slugs.push(slug);
+
 					return gif;
 				},
 			},
 			fetchPreview: async (uri) => {
 				calls += 1;
+
 				return { uri };
 			},
 		});
@@ -216,6 +239,7 @@ describe("createLinkEmbedResolver", () => {
 			image: { url: gif.url, width: 457, height: 498 },
 			title: "Jolly Christmas Cat Voices",
 		});
+
 		expect(slugs).toEqual(["cat-the-voices-2"]);
 		expect(calls).toBe(0);
 	});
@@ -225,6 +249,7 @@ describe("createLinkEmbedResolver", () => {
 		let lookups = 0;
 		let calls = 0;
 		const page = "https://www.klipy.com/gifs/gone";
+
 		const resolver = createLinkEmbedResolver({
 			cache: createTtlCache<LinkEmbed>(),
 			log,
@@ -232,11 +257,13 @@ describe("createLinkEmbedResolver", () => {
 			gifs: {
 				gifBySlug: async () => {
 					lookups += 1;
+
 					return undefined;
 				},
 			},
 			fetchPreview: async (uri) => {
 				calls += 1;
+
 				return { uri };
 			},
 		});
@@ -255,12 +282,14 @@ describe("createLinkEmbedResolver", () => {
 	it("falls back to the page fetch for klipy links when gifs are disabled", async () => {
 		let calls = 0;
 		const page = "https://klipy.com/gifs/cat-the-voices-2";
+
 		const resolver = createLinkEmbedResolver({
 			cache: createTtlCache<LinkEmbed>(),
 			log,
 			gifs: null,
 			fetchPreview: async (uri) => {
 				calls += 1;
+
 				return { uri };
 			},
 		});

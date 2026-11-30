@@ -39,6 +39,7 @@ export const createMainRole = (deps: MainRoleDeps): MainRole => {
 
 		if (held) {
 			held = false;
+
 			await deps.onReleasing().catch((error: unknown) => {
 				deps.log.warn({ err: error }, "main.releaseFailed");
 			});

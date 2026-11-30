@@ -5,7 +5,9 @@ import type { HostResolver } from "./fetch.js";
 import { parseXStatusUrl, xStatusApiUrl, xStatusToEmbed } from "./fxtwitter.js";
 import { fetchLinkPreview } from "./preview.js";
 
-const resolveHost: HostResolver = async () => [{ address: "93.184.216.34", family: 4 }];
+const resolveHost: HostResolver = async () => {
+	return [{ address: "93.184.216.34", family: 4 }];
+};
 
 let agent: MockAgent | undefined;
 
@@ -16,12 +18,14 @@ afterEach(async () => {
 	}
 });
 
-const author = (handle: string, name: string) => ({
-	screen_name: handle,
-	name,
-	url: `https://x.com/${handle}`,
-	avatar_url: `https://pbs.twimg.com/${handle}.jpg`,
-});
+const author = (handle: string, name: string) => {
+	return {
+		screen_name: handle,
+		name,
+		url: `https://x.com/${handle}`,
+		avatar_url: `https://pbs.twimg.com/${handle}.jpg`,
+	};
+};
 
 const response = {
 	code: 200,
@@ -78,6 +82,7 @@ describe("parseXStatusUrl", () => {
 			},
 			themeColor: "#6363ff",
 		});
+
 		expect(parseXStatusUrl("https://x.com/i/status/123")?.provider.name).toBe("X");
 		expect(parseXStatusUrl("https://d.fxtwitter.com/a/status/123/photo/1")?.id).toBe("123");
 		expect(parseXStatusUrl("https://twitter.com/a/status/123/photo/1")?.language).toBeUndefined();
@@ -91,6 +96,7 @@ describe("parseXStatusUrl", () => {
 
 	it("asks the API for a translation when a language is given", () => {
 		const link = parseXStatusUrl("https://fixupx.com/a/status/1/en");
+
 		expect(link && xStatusApiUrl(link)).toBe("https://api.fxtwitter.com/2/status/1?lang=en");
 	});
 });
@@ -100,15 +106,19 @@ describe("xStatusToEmbed", () => {
 
 	it("maps the post, stats, media and translated quote", () => {
 		if (!link) throw new Error("unparsed");
+
 		const embed = xStatusToEmbed("https://fixupx.com/x", link, response);
+
 		expect(embed?.author).toEqual({
 			name: "幽霜Yuushimo",
 			handle: "Yuushimo2333",
 			url: "https://x.com/Yuushimo2333",
 			avatar: "https://pbs.twimg.com/Yuushimo2333.jpg",
 		});
+
 		expect(embed?.themeColor).toBe("#6363ff");
 		expect(embed?.publishedAt).toBe("2026-10-14T09:19:55.000Z");
+
 		expect(embed?.media).toEqual([
 			{
 				kind: "video",
@@ -119,8 +129,10 @@ describe("xStatusToEmbed", () => {
 				height: 1564,
 			},
 		]);
+
 		expect(embed?.post?.body).toEqual([]);
 		expect(embed?.post?.stats).toEqual({ replies: 18, reposts: 42, likes: 373, views: 12428 });
+
 		expect(embed?.post?.quote).toMatchObject({
 			uri: "https://x.com/FrankkkkkkLau/status/2110052209069273537",
 			body: [{ kind: "paragraph", spans: [{ text: "Outlook has gone crazy" }] }],
@@ -130,7 +142,9 @@ describe("xStatusToEmbed", () => {
 
 	it("turns url, mention and hashtag facets into links and drops media links", () => {
 		if (!link) throw new Error("unparsed");
+
 		const text = "Hi @bob see https://t.co/abc #cats https://t.co/pic";
+
 		const embed = xStatusToEmbed("https://fixupx.com/x", link, {
 			status: {
 				...response.status,
@@ -152,6 +166,7 @@ describe("xStatusToEmbed", () => {
 				},
 			},
 		});
+
 		expect(embed?.post?.body).toEqual([
 			{
 				kind: "paragraph",
@@ -169,7 +184,9 @@ describe("xStatusToEmbed", () => {
 
 	it("keeps spans well-formed when a facet splits an emoji", () => {
 		if (!link) throw new Error("unparsed");
+
 		const text = "\u{1F600}x #cats";
+
 		const embed = xStatusToEmbed("https://fixupx.com/x", link, {
 			status: {
 				...response.status,
@@ -181,6 +198,7 @@ describe("xStatusToEmbed", () => {
 				},
 			},
 		});
+
 		const spans = embed?.post?.body.flatMap((block) => block.spans) ?? [];
 
 		expect(spans.length).toBeGreaterThan(0);
@@ -189,6 +207,7 @@ describe("xStatusToEmbed", () => {
 
 	it("rejects error payloads", () => {
 		if (!link) throw new Error("unparsed");
+
 		expect(xStatusToEmbed("https://fixupx.com/x", link, { code: 404 })).toBeUndefined();
 	});
 });
@@ -197,6 +216,7 @@ describe("fetchLinkPreview for X links", () => {
 	it("uses the FxEmbed API", async () => {
 		agent = new UndiciMockAgent();
 		agent.disableNetConnect();
+
 		agent
 			.get("https://api.fxtwitter.com")
 			.intercept({ path: "/2/status/2110299554096800008?lang=en", method: "GET" })
@@ -206,6 +226,7 @@ describe("fetchLinkPreview for X links", () => {
 			"https://fixupx.com/Yuushimo2333/status/2110299554096800008/en",
 			{ dispatcher: agent, resolveHost, cache: null },
 		);
+
 		expect(embed.provider?.name).toBe("FixupX");
 		expect(embed.post?.stats?.likes).toBe(373);
 	});

@@ -29,29 +29,35 @@ const input = {
 	name: "Brought My Own",
 };
 
-const call = () =>
-	handleAdoptCommunity(ctx, new CommunityViews(ctx, new ActorViews(ctx)), CALLER, input);
+const call = () => {
+	return handleAdoptCommunity(ctx, new CommunityViews(ctx, new ActorViews(ctx)), CALLER, input);
+};
 
-const provisioned = (did: string) => ({
-	did,
-	handle: "byo.example",
-	spaces: communitySpaces(did),
-	ownerRole: "3lkowner000000",
-	memberRole: "3lkmembers0000",
-	channels: { text: "at://text", voice: "at://voice" },
-});
+const provisioned = (did: string) => {
+	return {
+		did,
+		handle: "byo.example",
+		spaces: communitySpaces(did),
+		ownerRole: "3lkowner000000",
+		memberRole: "3lkmembers0000",
+		channels: { text: "at://text", voice: "at://voice" },
+	};
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
 	adoptions = [];
 	forgotten = [];
 	hostFor = async () => THEIRS;
+
 	adopt = async (request) => {
 		adoptions.push(request);
+
 		return provisioned(request.did);
 	};
 
 	const loader = new CommunityLoader({ db: database.db, tables: database.tables });
+
 	ctx = {
 		announce: silentAnnouncer,
 		config: { PUBLIC_URL: "https://appview.test", APPVIEW_DID: APPVIEW },
@@ -93,6 +99,7 @@ describe("community.adopt", () => {
 				creator: CALLER,
 			},
 		]);
+
 		expect(result.community.did).toBe(BYO);
 		expect(result.community.handle).toBe("byo.example");
 		expect(result.community.managingApp).toBe(APPVIEW);
@@ -100,6 +107,7 @@ describe("community.adopt", () => {
 
 	it("refuses a DID that is already a community here, without touching the PDS", async () => {
 		const spaces = communitySpaces(BYO);
+
 		await database.db.insert(database.tables.communities).values({
 			did: BYO,
 			handle: null,

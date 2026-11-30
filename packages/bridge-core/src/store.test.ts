@@ -11,13 +11,16 @@ const LEGACY_CHANNEL = "at://did:plc:community/space/social.colibri.beta.channel
 
 const sqlite = (): BridgeStore => {
 	const directory = mkdtempSync(join(tmpdir(), "bridge-store-"));
+
 	directories.push(directory);
+
 	return new SqliteBridgeStore(join(directory, "bridge.sqlite"));
 };
 
 afterEach(() => {
-	for (const directory of directories.splice(0))
+	for (const directory of directories.splice(0)) {
 		rmSync(directory, { recursive: true, force: true });
+	}
 });
 
 describe.each([
@@ -26,6 +29,7 @@ describe.each([
 ])("%s store", (_, create) => {
 	it("finds a mapping from either side and forgets it on removal", async () => {
 		const store = create();
+
 		const mapping = {
 			registration: "community registration",
 			channel: "at://channel",
@@ -34,6 +38,7 @@ describe.each([
 			rkey: "at://channel did:plc:x 3lkmsg",
 			origin: "remote" as const,
 		};
+
 		await store.put(mapping);
 
 		expect(await store.byRemote({ ...mapping })).toEqual(mapping);
@@ -63,6 +68,7 @@ describe.each([
 				rkey: `${CHANNEL} did:plc:x 3lkmsg`,
 			}),
 		).toMatchObject({ channel: CHANNEL, rkey: `${CHANNEL} did:plc:x 3lkmsg` });
+
 		await store.close();
 	});
 
@@ -79,6 +85,7 @@ describe.each([
 
 	it("keeps backfill progress by key", async () => {
 		const store = create();
+
 		const progress = {
 			state: "running" as const,
 			from: "2026-09-01T00:00:00.000Z",
@@ -100,6 +107,7 @@ describe.each([
 
 	it("keeps one avatar per remote author and forgets it on removal", async () => {
 		const store = create();
+
 		const blob = {
 			$type: "blob" as const,
 			ref: { $link: "bafyold" },
@@ -109,6 +117,7 @@ describe.each([
 
 		await store.putAvatar("community registration", "alice", { url: "https://cdn/a.png", blob });
 		await store.putAvatar("community registration", "alice", { url: "https://cdn/b.png", blob });
+
 		expect(await store.avatar("community registration", "alice")).toEqual({
 			url: "https://cdn/b.png",
 			blob,
@@ -122,6 +131,7 @@ describe.each([
 	it("purges everything one registration stored and leaves the others", async () => {
 		const store = create();
 		const blob = { $type: "blob" as const, ref: { $link: "bafy" }, mimeType: "image/png", size: 1 };
+
 		for (const registration of ["community gone", "community kept"]) {
 			await store.put({
 				registration,
@@ -131,8 +141,10 @@ describe.each([
 				rkey: "at://channel did:plc:x 3lkmsg",
 				origin: "remote",
 			});
+
 			await store.putAvatar(registration, "alice", { url: "https://cdn/a.png", blob });
 			await store.addReactor(`${registration} remote-1 👍`, "alice");
+
 			await store.putBackfill(`${registration} at://channel 2026-09-24`, {
 				state: "done",
 				from: "2026-09-01T00:00:00.000Z",
@@ -146,6 +158,7 @@ describe.each([
 		await store.purge("community gone");
 
 		expect(await store.registrations()).toEqual(["community kept"]);
+
 		expect(
 			await store.byRemote({
 				registration: "community gone",
@@ -153,6 +166,7 @@ describe.each([
 				remoteId: "remote-1",
 			}),
 		).toBeNull();
+
 		expect(await store.avatar("community gone", "alice")).toBeNull();
 		expect(await store.backfill("community gone at://channel 2026-09-24")).toBeNull();
 		expect(await store.addReactor("community gone remote-1 👍", "bob")).toBe(1);
@@ -171,6 +185,7 @@ describe("sqlite store opened on legacy space URIs", () => {
 		new SqliteBridgeStore(path).close();
 
 		const db = new DatabaseSync(path);
+
 		const insert = db.prepare(
 			"INSERT INTO mappings (registration, channel, kind, remote_id, rkey, origin) VALUES (?, ?, ?, ?, ?, ?)",
 		);
@@ -183,6 +198,7 @@ describe("sqlite store opened on legacy space URIs", () => {
 			`${LEGACY_CHANNEL} did:plc:x 3lkmsg`,
 			"colibri",
 		);
+
 		insert.run(
 			"community registration",
 			CHANNEL,
@@ -191,6 +207,7 @@ describe("sqlite store opened on legacy space URIs", () => {
 			`${CHANNEL} did:plc:x 3lkmsg`,
 			"colibri",
 		);
+
 		insert.run(
 			"community registration",
 			LEGACY_CHANNEL,
@@ -199,10 +216,12 @@ describe("sqlite store opened on legacy space URIs", () => {
 			"at://did:plc:community/space/social.colibri.beta.channel.thread/3lkthread",
 			"colibri",
 		);
+
 		db.prepare("INSERT INTO backfills (key, progress) VALUES (?, ?)").run(
 			`community registration ${LEGACY_CHANNEL} 2026-09-24`,
 			JSON.stringify({ state: "done", from: "a", until: "b", threadsDone: [], imported: 3 }),
 		);
+
 		db.close();
 
 		return path;
@@ -219,19 +238,23 @@ describe("sqlite store opened on legacy space URIs", () => {
 				rkey: `${CHANNEL} did:plc:x 3lkmsg`,
 			}),
 		).toMatchObject({ remoteId: "remote-original", channel: CHANNEL });
+
 		expect(
 			await store.byRemote({ registration, kind: "message", remoteId: "remote-repost" }),
 		).toBeNull();
+
 		expect(await store.list({ registration, kind: "thread" })).toEqual([
 			expect.objectContaining({
 				channel: CHANNEL,
 				rkey: "at:space/did:plc:community/social.colibri.beta.channel.thread/3lkthread",
 			}),
 		]);
+
 		expect(await store.backfill(`${registration} ${CHANNEL} 2026-09-24`)).toMatchObject({
 			state: "done",
 			imported: 3,
 		});
+
 		await store.close();
 	});
 });

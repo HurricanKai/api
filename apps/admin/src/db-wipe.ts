@@ -53,6 +53,7 @@ const checkNetworkDown = async (options: WipeOptions): Promise<void> => {
 	}
 
 	const since = options.now().getTime() - PEER_HEARTBEAT_WINDOW_MS;
+
 	const serving = (await options.registry.list()).filter(
 		(node) =>
 			node.state !== "maintenance" &&
@@ -109,9 +110,11 @@ export const wipeDatabase = async (options: WipeOptions): Promise<WipePlan> => {
 		database,
 		sql.raw(`truncate table ${tables.map((table) => `"${tableName(table)}"`).join(", ")}`),
 	);
+
 	await database.primary
 		.delete(database.tables.serviceState)
 		.where(ne(database.tables.serviceState.key, MONITORING_FINGERPRINT_KEY));
+
 	print(`Emptied ${tables.length} tables and reset the service state.`);
 
 	if (bucket) {

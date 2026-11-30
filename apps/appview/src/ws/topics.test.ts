@@ -7,6 +7,7 @@ const CHANNEL = "at://did:plc:community/space/social.colibri.beta.channel.text/3
 describe("topic fan-out", () => {
 	it("delivers only to subscribers of a topic", () => {
 		const index = new TopicIndex<string>();
+
 		index.subscribe("alice", [communityTopic(COMMUNITY)]);
 		index.subscribe("bob", [communityTopic("did:plc:elsewhere")]);
 
@@ -15,6 +16,7 @@ describe("topic fan-out", () => {
 
 	it("keeps several subscribers on one topic", () => {
 		const index = new TopicIndex<string>();
+
 		index.subscribe("alice", [channelTopic(CHANNEL)]);
 		index.subscribe("bob", [channelTopic(CHANNEL)]);
 		expect([...index.subscribersOf(channelTopic(CHANNEL))].sort()).toEqual(["alice", "bob"]);
@@ -22,6 +24,7 @@ describe("topic fan-out", () => {
 
 	it("is idempotent", () => {
 		const index = new TopicIndex<string>();
+
 		index.subscribe("alice", [channelTopic(CHANNEL)]);
 		index.subscribe("alice", [channelTopic(CHANNEL)]);
 		expect([...index.subscribersOf(channelTopic(CHANNEL))]).toEqual(["alice"]);
@@ -30,6 +33,7 @@ describe("topic fan-out", () => {
 
 	it("stops delivering after an unsubscribe", () => {
 		const index = new TopicIndex<string>();
+
 		index.subscribe("alice", [channelTopic(CHANNEL), userTopic("did:plc:alice")]);
 		index.unsubscribe("alice", [channelTopic(CHANNEL)]);
 
@@ -39,6 +43,7 @@ describe("topic fan-out", () => {
 
 	it("drops every topic when a connection goes away", () => {
 		const index = new TopicIndex<string>();
+
 		index.subscribe("alice", [communityTopic(COMMUNITY), channelTopic(CHANNEL)]);
 		index.forget("alice");
 
@@ -49,6 +54,7 @@ describe("topic fan-out", () => {
 
 	it("forgets an empty topic rather than keeping the entry", () => {
 		const index = new TopicIndex<string>();
+
 		index.subscribe("alice", [channelTopic(CHANNEL)]);
 		index.forget("alice");
 		expect([...index.subscribersOf(channelTopic(CHANNEL))]).toEqual([]);
@@ -56,11 +62,13 @@ describe("topic fan-out", () => {
 
 	it("ignores an unsubscribe from a connection that never subscribed", () => {
 		const index = new TopicIndex<string>();
+
 		expect(() => index.unsubscribe("nobody", [channelTopic(CHANNEL)])).not.toThrow();
 	});
 
 	it("keeps community and channel topics distinct", () => {
 		const index = new TopicIndex<string>();
+
 		index.subscribe("alice", [communityTopic(COMMUNITY)]);
 		expect([...index.subscribersOf(channelTopic(CHANNEL))]).toEqual([]);
 	});

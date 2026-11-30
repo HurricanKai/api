@@ -21,8 +21,9 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 16 * 1024 * 1024;
 const CACHE_CONTROL = "public, max-age=900, immutable";
 
-const asString = (value: unknown): string | undefined =>
-	typeof value === "string" && value.length > 0 ? value : undefined;
+const asString = (value: unknown): string | undefined => {
+	return typeof value === "string" && value.length > 0 ? value : undefined;
+};
 
 const fail = (res: Response, status: number, error: string, message: string): void => {
 	res.status(status).json({ error, message });
@@ -36,12 +37,15 @@ export const mountEmbedMediaRoutes = (ctx: AppContext, app: Router): void => {
 
 		if (!target || !signature || !Number.isFinite(expiresAt)) {
 			fail(res, 400, "InvalidRequest", "url, exp and sig are all required");
+
 			return;
 		}
 
 		const now = Math.floor(Date.now() / 1000);
+
 		if (!verifyEmbedToken(ctx.config.SIGNING_KEY, kind, target, expiresAt, signature, now)) {
 			fail(res, 403, "Forbidden", "this link is not valid for this appview");
+
 			return;
 		}
 
@@ -50,6 +54,7 @@ export const mountEmbedMediaRoutes = (ctx: AppContext, app: Router): void => {
 		const cap = kind === "image" ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES;
 
 		let upstream: Awaited<ReturnType<typeof guardedFetch>>;
+
 		try {
 			upstream = await guardedFetch(target, {
 				maxResponseBytes: cap,
@@ -60,19 +65,24 @@ export const mountEmbedMediaRoutes = (ctx: AppContext, app: Router): void => {
 			});
 		} catch (error) {
 			const reason = isEmbedError(error) ? error.reason : "could not be fetched";
+
 			ctx.log.debug({ kind, reason }, "embed.fetchFailed");
 			fail(res, 502, "NotFetchable", reason);
+
 			return;
 		}
 
 		if (upstream.statusCode >= 400) {
 			fail(res, 502, "NotFetchable", `the origin answered ${upstream.statusCode}`);
+
 			return;
 		}
 
 		const mimeType = baseContentType(upstream.headers["content-type"]);
+
 		if (!allowed.has(mimeType)) {
 			fail(res, 415, "UnsupportedImage", `the origin served ${mimeType || "no content type"}`);
+
 			return;
 		}
 
@@ -82,9 +92,13 @@ export const mountEmbedMediaRoutes = (ctx: AppContext, app: Router): void => {
 		res.setHeader("cache-control", CACHE_CONTROL);
 		res.setHeader("accept-ranges", "bytes");
 		res.setHeader("x-content-type-options", "nosniff");
+
 		if (mimeType === SVG_TYPE) res.setHeader("content-security-policy", SVG_POLICY);
+
 		const contentRange = upstream.headers["content-range"];
+
 		if (contentRange) res.setHeader("content-range", contentRange);
+
 		res.end(upstream.body);
 	};
 

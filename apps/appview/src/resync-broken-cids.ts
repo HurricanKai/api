@@ -17,6 +17,7 @@ export const resyncBrokenCids = async (
 	log: Pick<Logger, "info">,
 ): Promise<BrokenRepo[]> => {
 	const { db, tables } = database;
+
 	const broken = await db
 		.selectDistinct({ space: tables.records.space, author: tables.records.author })
 		.from(tables.records)
@@ -33,9 +34,11 @@ export const resyncBrokenCids = async (
 				retryAfter: null,
 			})
 			.where(and(eq(tables.spaceRepos.space, space), eq(tables.spaceRepos.author, author)));
+
 		sync.notifyWrite(space, author, { trigger: "sweep" });
 	}
 
 	if (broken.length > 0) log.info({ repos: broken.length }, "heal.brokenCidResync");
+
 	return broken;
 };

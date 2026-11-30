@@ -10,20 +10,24 @@ export const thread: Projector<social.colibri.beta.thread.Main> = {
 	rkey: (ref) => ref.rkey === SELF,
 	put: async (deps, ref, value) => {
 		const now = deps.now();
+
 		const [existing] = await deps.db
 			.select({ lastActivityAt: deps.tables.threads.lastActivityAt })
 			.from(deps.tables.threads)
 			.where(eq(deps.tables.threads.space, ref.space.uri))
 			.limit(1);
+
 		const [latest] = await deps.db
 			.select({ createdAt: deps.tables.messages.createdAt })
 			.from(deps.tables.messages)
 			.where(eq(deps.tables.messages.space, ref.space.uri))
 			.orderBy(desc(deps.tables.messages.rkey))
 			.limit(1);
+
 		const latestActivity = [existing?.lastActivityAt, latest?.createdAt, value.createdAt]
 			.filter((at): at is string => at !== undefined)
 			.reduce((newest, at) => (at > newest ? at : newest));
+
 		const lastActivityAt = Date.parse(latestActivity) > Date.parse(now) ? now : latestActivity;
 
 		const row = {
@@ -64,6 +68,7 @@ export const threadFollow: Projector<social.colibri.beta.thread.follow.Main> = {
 	rkey: (ref) => ref.rkey === SELF,
 	put: async (deps, ref, value) => {
 		const row = { space: ref.space.uri, did: ref.author, createdAt: value.createdAt };
+
 		await deps.db
 			.insert(deps.tables.threadFollows)
 			.values(row)

@@ -5,8 +5,9 @@ import {
 	type ModerationError,
 } from "@colibri-social/community";
 
-export const credentialsUnavailable = (error: CommunityCredentialError) =>
-	new InvalidRequestError(error.message, "CredentialsUnavailable");
+export const credentialsUnavailable = (error: CommunityCredentialError) => {
+	return new InvalidRequestError(error.message, "CredentialsUnavailable");
+};
 
 export const membershipErrorToXrpc = (error: MembershipError): InvalidRequestError => {
 	switch (error.failure) {
@@ -50,5 +51,6 @@ export const moderationErrorToXrpc = (error: ModerationError): InvalidRequestErr
 	}
 };
 
-export const isCredentialError = (error: unknown): error is CommunityCredentialError =>
-	error instanceof CommunityCredentialError;
+export const isCredentialError = (error: unknown): error is CommunityCredentialError => {
+	return error instanceof CommunityCredentialError;
+};

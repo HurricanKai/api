@@ -20,16 +20,18 @@ const cursor = (
 	author: string,
 	appliedRev: string | null,
 	overrides: Partial<RepoCursor> = {},
-): RepoCursor => ({
-	space: SPACE,
-	author,
-	appliedRev,
-	setHashBase64: "state",
-	state: "active",
-	consecutiveFailures: 0,
-	retryAfter: null,
-	...overrides,
-});
+): RepoCursor => {
+	return {
+		space: SPACE,
+		author,
+		appliedRev,
+		setHashBase64: "state",
+		state: "active",
+		consecutiveFailures: 0,
+		retryAfter: null,
+		...overrides,
+	};
+};
 
 let cursors: Map<string, RepoCursor>;
 let dropped: string[];
@@ -37,58 +39,69 @@ let droppedSpaces: string[];
 let dropSpaceFails: boolean;
 let orphaned: boolean;
 
-const store = (expected?: string[]): SyncStore => ({
-	listSpaces: async () => [{ uri: SPACE, authority: AUTHORITY }],
-	isOrphaned: async () => orphaned,
-	listCursors: async () => [...cursors.values()],
-	...(expected ? { expectedRepos: async () => expected } : {}),
-	loadCursor: async (_space, author) => cursors.get(author) ?? null,
-	saveCursor: async (next) => void cursors.set(next.author, next),
-	commit: async () => undefined,
-	replace: async () => [],
-	dropRepo: async (_space, author) => {
-		dropped.push(author);
-		cursors.delete(author);
-	},
-	dropSpace: async (space) => {
-		if (dropSpaceFails) throw new Error("the database is on fire");
-		droppedSpaces.push(space);
-	},
-});
+const store = (expected?: string[]): SyncStore => {
+	return {
+		listSpaces: async () => [{ uri: SPACE, authority: AUTHORITY }],
+		isOrphaned: async () => orphaned,
+		listCursors: async () => [...cursors.values()],
+		...(expected ? { expectedRepos: async () => expected } : {}),
+		loadCursor: async (_space, author) => cursors.get(author) ?? null,
+		saveCursor: async (next) => void cursors.set(next.author, next),
+		commit: async () => undefined,
+		replace: async () => [],
+		dropRepo: async (_space, author) => {
+			dropped.push(author);
+			cursors.delete(author);
+		},
+		dropSpace: async (space) => {
+			if (dropSpaceFails) throw new Error("the database is on fire");
 
-const client = (remotes: Remote[], options: { listThrows?: unknown } = {}) => ({
-	allWriters: vi.fn(async function* (_space: string, since?: string) {
-		if (options.listThrows) throw options.listThrows;
-		for (const [index, remote] of remotes.entries()) {
-			const spaceRev = remote.spaceRev ?? `3s${index}`;
-			if (since !== undefined && spaceRev <= since) continue;
-			yield remote.removed
-				? { $type: REPO_REMOVED_TYPE, repo: remote.did, spaceRev }
-				: {
-						$type: REPO_WRITE_TYPE,
-						repo: remote.did,
-						repoRev: remote.rev,
-						data: new Uint8Array(),
-						spaceRev,
-					};
-		}
-	}),
-});
+			droppedSpaces.push(space);
+		},
+	};
+};
+
+const client = (remotes: Remote[], options: { listThrows?: unknown } = {}) => {
+	return {
+		allWriters: vi.fn(async function* (_space: string, since?: string) {
+			if (options.listThrows) throw options.listThrows;
+
+			for (const [index, remote] of remotes.entries()) {
+				const spaceRev = remote.spaceRev ?? `3s${index}`;
+
+				if (since !== undefined && spaceRev <= since) continue;
+
+				yield remote.removed
+					? { $type: REPO_REMOVED_TYPE, repo: remote.did, spaceRev }
+					: {
+							$type: REPO_WRITE_TYPE,
+							repo: remote.did,
+							repoRev: remote.rev,
+							data: new Uint8Array(),
+							spaceRev,
+						};
+			}
+		}),
+	};
+};
 
 type Authorization = { expiresAt: Date; spaceRev?: string | null };
 
-const authorizer = () => ({
-	invalidate: async () => undefined,
-	reauthorize: vi.fn(
-		async (_space: string): Promise<Authorization> => ({
-			expiresAt: new Date(Date.now() + 3_600_000),
-			spaceRev: null,
-		}),
-	),
-});
+const authorizer = () => {
+	return {
+		invalidate: async () => undefined,
+		reauthorize: vi.fn(
+			async (_space: string): Promise<Authorization> => ({
+				expiresAt: new Date(Date.now() + 3_600_000),
+				spaceRev: null,
+			}),
+		),
+	};
+};
 
-const isOutcome = (value: unknown): value is RepoSyncOutcome =>
-	typeof value === "object" && value !== null && "kind" in value;
+const isOutcome = (value: unknown): value is RepoSyncOutcome => {
+	return typeof value === "object" && value !== null && "kind" in value;
+};
 
 const engineFor = (
 	remotes: Remote[],
@@ -102,10 +115,12 @@ const engineFor = (
 ) => {
 	const spaceClient = client(remotes, options);
 	const credentials = authorizer();
+
 	const engine = new SpaceSyncEngine({
 		repos: {
 			sync: async (space: string, author: string) => {
 				const outcome = await sync(space, author);
+
 				return isOutcome(outcome) ? outcome : { kind: "unchanged" as const, appliedRev: null };
 			},
 		},
@@ -134,6 +149,7 @@ beforeEach(() => {
 describe("sweeping a space", () => {
 	it("pulls a repo it has never seen", async () => {
 		const pulled: string[] = [];
+
 		const { engine } = engineFor([{ did: ALICE, rev: "3b" }], async (_space, author) => {
 			pulled.push(author);
 		});
@@ -146,7 +162,9 @@ describe("sweeping a space", () => {
 
 	it("pulls a repo whose revision moved past ours", async () => {
 		cursors.set(ALICE, cursor(ALICE, "3a"));
+
 		const pulled: string[] = [];
+
 		const { engine } = engineFor([{ did: ALICE, rev: "3b" }], async (_space, author) => {
 			pulled.push(author);
 		});
@@ -159,7 +177,9 @@ describe("sweeping a space", () => {
 
 	it("leaves a repo alone when its revision has not moved", async () => {
 		cursors.set(ALICE, cursor(ALICE, "3b"));
+
 		const pulled: string[] = [];
+
 		const { engine } = engineFor([{ did: ALICE, rev: "3b" }], async (_space, author) => {
 			pulled.push(author);
 		});
@@ -172,6 +192,7 @@ describe("sweeping a space", () => {
 
 	it("holds off on a repo that is backing off after a failure", async () => {
 		const now = new Date("2026-08-23T00:00:00.000Z");
+
 		cursors.set(
 			ALICE,
 			cursor(ALICE, "3a", {
@@ -180,7 +201,9 @@ describe("sweeping a space", () => {
 				retryAfter: new Date(now.getTime() + 60_000),
 			}),
 		);
+
 		const pulled: string[] = [];
+
 		const { engine } = engineFor(
 			[{ did: ALICE, rev: "3b" }],
 			async (_space, author) => void pulled.push(author),
@@ -195,6 +218,7 @@ describe("sweeping a space", () => {
 
 	it("picks a backed-off repo up again once its retry time passes", async () => {
 		const now = new Date("2026-08-23T00:00:00.000Z");
+
 		cursors.set(
 			ALICE,
 			cursor(ALICE, "3a", {
@@ -203,7 +227,9 @@ describe("sweeping a space", () => {
 				retryAfter: new Date(now.getTime() - 1_000),
 			}),
 		);
+
 		const pulled: string[] = [];
+
 		const { engine } = engineFor(
 			[{ did: ALICE, rev: "3b" }],
 			async (_space, author) => void pulled.push(author),
@@ -218,6 +244,7 @@ describe("sweeping a space", () => {
 
 	it("drops a repo the authority no longer lists", async () => {
 		cursors.set(BOB, cursor(BOB, "3a"));
+
 		const { engine } = engineFor([{ did: ALICE, rev: "3b" }], async () => undefined);
 
 		await engine.sweepSpace(SPACE);
@@ -228,6 +255,7 @@ describe("sweeping a space", () => {
 
 	it("pulls a repo the space expects even when the authority does not list it", async () => {
 		const pulled: string[] = [];
+
 		const { engine } = engineFor([], async (_space, author) => void pulled.push(author), {
 			expected: [AUTHORITY, ALICE],
 		});
@@ -240,7 +268,9 @@ describe("sweeping a space", () => {
 
 	it("keeps pulling an expected repo after its first sync, since no revision is reported", async () => {
 		cursors.set(ALICE, cursor(ALICE, "3a"));
+
 		const pulled: string[] = [];
+
 		const { engine } = engineFor([], async (_space, author) => void pulled.push(author), {
 			expected: [ALICE],
 		});
@@ -253,6 +283,7 @@ describe("sweeping a space", () => {
 
 	it("does not drop an expected repo the authority leaves out of its writer set", async () => {
 		cursors.set(ALICE, cursor(ALICE, "3a"));
+
 		const { engine } = engineFor([], async () => undefined, { expected: [ALICE] });
 
 		await engine.sweepSpace(SPACE);
@@ -263,6 +294,7 @@ describe("sweeping a space", () => {
 
 	it("still drops a repo that is neither listed nor expected", async () => {
 		cursors.set(BOB, cursor(BOB, "3a"));
+
 		const { engine } = engineFor([], async () => undefined, { expected: [ALICE] });
 
 		await engine.sweepSpace(SPACE);
@@ -273,6 +305,7 @@ describe("sweeping a space", () => {
 
 	it("leaves an expected repo alone while it is backing off", async () => {
 		const now = new Date("2026-08-23T00:00:00.000Z");
+
 		cursors.set(
 			ALICE,
 			cursor(ALICE, "3a", {
@@ -281,7 +314,9 @@ describe("sweeping a space", () => {
 				retryAfter: new Date(now.getTime() + 60_000),
 			}),
 		);
+
 		const pulled: string[] = [];
+
 		const { engine } = engineFor([], async (_space, author) => void pulled.push(author), {
 			expected: [ALICE],
 			now: () => now,
@@ -338,9 +373,12 @@ describe("write notifications", () => {
 	it("collapses repeated notifications for the same repo into one pull", async () => {
 		let running = 0;
 		let overlapped = false;
+
 		const { engine } = engineFor([], async () => {
 			running += 1;
+
 			if (running > 1) overlapped = true;
+
 			await new Promise((resolve) => setTimeout(resolve, 5));
 			running -= 1;
 		});
@@ -355,6 +393,7 @@ describe("write notifications", () => {
 
 	it("records a failure with a retry time instead of losing it", async () => {
 		const now = new Date("2026-08-23T00:00:00.000Z");
+
 		const { engine } = engineFor(
 			[],
 			async () => {
@@ -364,13 +403,16 @@ describe("write notifications", () => {
 		);
 
 		const failures: unknown[] = [];
+
 		engine.on("failed", (_space, _author, error) => failures.push(error));
 
 		engine.notifyWrite(SPACE, ALICE);
 		await engine.drain();
 
 		expect(failures).toHaveLength(1);
+
 		const recorded = cursors.get(ALICE);
+
 		expect(recorded?.state).toBe("error");
 		expect(recorded?.consecutiveFailures).toBe(1);
 		expect(recorded?.retryAfter?.getTime()).toBeGreaterThan(now.getTime());
@@ -378,6 +420,7 @@ describe("write notifications", () => {
 
 	it("backs off further each time a repo keeps failing", async () => {
 		const now = new Date("2026-08-23T00:00:00.000Z");
+
 		const { engine } = engineFor(
 			[],
 			async () => {
@@ -385,14 +428,17 @@ describe("write notifications", () => {
 			},
 			{ now: () => now },
 		);
+
 		engine.on("failed", () => undefined);
 
 		engine.notifyWrite(SPACE, ALICE);
 		await engine.drain();
+
 		const first = cursors.get(ALICE)?.retryAfter?.getTime() ?? 0;
 
 		engine.notifyWrite(SPACE, ALICE);
 		await engine.drain();
+
 		const second = cursors.get(ALICE)?.retryAfter?.getTime() ?? 0;
 
 		expect(cursors.get(ALICE)?.consecutiveFailures).toBe(2);
@@ -401,6 +447,7 @@ describe("write notifications", () => {
 
 	it("logs quietly when the member's host has no spaces support", async () => {
 		const logged: Array<{ event: string; level: string }> = [];
+
 		const { engine } = engineFor(
 			[],
 			async () => {
@@ -415,6 +462,7 @@ describe("write notifications", () => {
 				engine: { log: (event, _detail, level = "warn") => void logged.push({ event, level }) },
 			},
 		);
+
 		engine.on("failed", () => undefined);
 
 		engine.notifyWrite(SPACE, ALICE);
@@ -426,6 +474,7 @@ describe("write notifications", () => {
 
 	it("still warns about other sync failures", async () => {
 		const logged: Array<{ event: string; level: string }> = [];
+
 		const { engine } = engineFor(
 			[],
 			async () => {
@@ -435,6 +484,7 @@ describe("write notifications", () => {
 				engine: { log: (event, _detail, level = "warn") => void logged.push({ event, level }) },
 			},
 		);
+
 		engine.on("failed", () => undefined);
 
 		engine.notifyWrite(SPACE, ALICE);
@@ -444,28 +494,38 @@ describe("write notifications", () => {
 	});
 });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = () => {
+	return new Promise((resolve) => setTimeout(resolve, 0));
+};
 
 const deferred = () => {
-	let resolve: () => void = () => undefined;
+	let resolve: () => void = () => {
+		return undefined;
+	};
+
 	const promise = new Promise<void>((done) => {
 		resolve = done;
 	});
+
 	return { promise, resolve };
 };
 
-const advanced = (appliedRev: string | null): RepoSyncOutcome => ({
-	kind: "advanced",
-	change: { space: SPACE, author: ALICE, puts: [], deletes: [] },
-	appliedRev,
-});
+const advanced = (appliedRev: string | null): RepoSyncOutcome => {
+	return {
+		kind: "advanced",
+		change: { space: SPACE, author: ALICE, puts: [], deletes: [] },
+		appliedRev,
+	};
+};
 
 describe("chasing a notified revision", () => {
 	it("pulls again when a write lands while a pull is already running", async () => {
 		let pulls = 0;
 		const gate = deferred();
+
 		const { engine } = engineFor([], async () => {
 			pulls += 1;
+
 			if (pulls === 1) await gate.promise;
 		});
 
@@ -480,8 +540,10 @@ describe("chasing a notified revision", () => {
 
 	it("keeps pulling until the applied revision reaches the notified one", async () => {
 		let pulls = 0;
+
 		const { engine } = engineFor([], async () => {
 			pulls += 1;
+
 			return advanced(pulls === 1 ? "3l0" : "3l9");
 		});
 
@@ -494,10 +556,12 @@ describe("chasing a notified revision", () => {
 	it("gives up chasing after the attempt cap", async () => {
 		let pulls = 0;
 		const events: string[] = [];
+
 		const { engine } = engineFor(
 			[],
 			async () => {
 				pulls += 1;
+
 				return advanced("3l0");
 			},
 			{ engine: { maxChaseAttempts: 2, log: (event) => void events.push(event) } },
@@ -584,10 +648,12 @@ describe("chasing a notified revision", () => {
 
 		engine.notifyWrite(SPACE, ALICE, { rev: "3l1" });
 		await engine.drain();
+
 		engine.notifyWrite(SPACE, ALICE, {
 			trigger: "clientHint",
 			notifiedAt: Date.now(),
 		});
+
 		await engine.drain();
 
 		expect(pulls).toBe(2);
@@ -595,8 +661,10 @@ describe("chasing a notified revision", () => {
 
 	it("skips a notification for a revision that is already applied", async () => {
 		let pulls = 0;
+
 		const { engine } = engineFor([], async () => {
 			pulls += 1;
+
 			return advanced("3l5");
 		});
 
@@ -611,6 +679,7 @@ describe("chasing a notified revision", () => {
 	it("attaches the trigger and notification time to the change it emits", async () => {
 		const { engine } = engineFor([], async () => advanced("3l1"));
 		const timings: Array<ChangeTiming | undefined> = [];
+
 		engine.on("changed", (change) => void timings.push(change.timing));
 
 		engine.notifyWrite(SPACE, ALICE, {
@@ -618,6 +687,7 @@ describe("chasing a notified revision", () => {
 			trigger: "clientHint",
 			notifiedAt: 1_000,
 		});
+
 		await engine.drain();
 
 		expect(timings[0]?.trigger).toBe("clientHint");
@@ -629,11 +699,14 @@ describe("chasing a notified revision", () => {
 describe("notify registrations", () => {
 	it("renews on its own schedule before the registration lapses", async () => {
 		vi.useFakeTimers();
+
 		let clock = new Date("2026-08-23T00:00:00.000Z").getTime();
+
 		const { engine, credentials } = engineFor([], async () => undefined, {
 			now: () => new Date(clock),
 			engine: { registrationRenewMarginMs: 60_000 },
 		});
+
 		credentials.reauthorize.mockImplementation(async () => ({
 			expiresAt: new Date(clock + 120_000),
 		}));
@@ -651,12 +724,15 @@ describe("notify registrations", () => {
 
 	it("retries a failed registration within seconds instead of waiting for a sweep", async () => {
 		vi.useFakeTimers();
+
 		let clock = new Date("2026-08-23T00:00:00.000Z").getTime();
 		const events: string[] = [];
+
 		const { engine, credentials } = engineFor([], async () => undefined, {
 			now: () => new Date(clock),
 			engine: { log: (event) => void events.push(event) },
 		});
+
 		credentials.reauthorize.mockRejectedValueOnce(new Error("host refused"));
 
 		await engine.start();
@@ -673,12 +749,15 @@ describe("notify registrations", () => {
 
 	it("says so when it finds a registration that already expired", async () => {
 		vi.useFakeTimers();
+
 		let clock = new Date("2026-08-23T00:00:00.000Z").getTime();
 		const events: string[] = [];
+
 		const { engine, credentials } = engineFor([], async () => undefined, {
 			now: () => new Date(clock),
 			engine: { log: (event) => void events.push(event) },
 		});
+
 		credentials.reauthorize.mockImplementation(async () => ({
 			expiresAt: new Date(clock + 60_000),
 		}));
@@ -694,11 +773,14 @@ describe("notify registrations", () => {
 
 	it("stops renewing a space that was deleted", async () => {
 		vi.useFakeTimers();
+
 		let clock = new Date("2026-08-23T00:00:00.000Z").getTime();
+
 		const { engine, credentials } = engineFor([], async () => undefined, {
 			now: () => new Date(clock),
 			engine: { registrationRenewMarginMs: 60_000 },
 		});
+
 		credentials.reauthorize.mockImplementation(async () => ({
 			expiresAt: new Date(clock + 120_000),
 		}));
@@ -717,12 +799,15 @@ describe("notify registrations", () => {
 
 	it("keeps running when dropping a deleted space fails", async () => {
 		const logged: Array<{ event: string }> = [];
+
 		const { engine } = engineFor([], async () => undefined, {
 			engine: { log: (event: string) => void logged.push({ event }) },
 		});
+
 		dropSpaceFails = true;
 
 		engine.notifySpaceDeleted(SPACE);
+
 		await vi.waitFor(() =>
 			expect(logged.map((entry) => entry.event)).toContain("dropSpace.failed"),
 		);
@@ -736,6 +821,7 @@ describe("sweeping", () => {
 		const { engine, spaceClient } = engineFor([], async () => undefined);
 		let listings = 0;
 		const original = spaceClient.allWriters;
+
 		spaceClient.allWriters = vi.fn(async function* (space: string, since?: string) {
 			listings += 1;
 			await new Promise((resolve) => setTimeout(resolve, 10));
@@ -749,17 +835,21 @@ describe("sweeping", () => {
 });
 
 describe("spaces the appview cannot mint a credential for", () => {
-	const noToken = () =>
-		new SpaceCredentialError(SPACE, "noDelegationToken", "no session can mint a token");
+	const noToken = () => {
+		return new SpaceCredentialError(SPACE, "noDelegationToken", "no session can mint a token");
+	};
 
 	it("parks the space instead of retrying every minute", async () => {
 		vi.useFakeTimers();
+
 		let clock = new Date("2026-08-23T00:00:00.000Z").getTime();
 		const events: string[] = [];
+
 		const { engine, credentials } = engineFor([], async () => undefined, {
 			now: () => new Date(clock),
 			engine: { log: (event) => void events.push(event) },
 		});
+
 		credentials.reauthorize.mockRejectedValue(noToken());
 
 		await engine.start();
@@ -780,9 +870,12 @@ describe("spaces the appview cannot mint a credential for", () => {
 			[{ did: ALICE, rev: "3b" }],
 			async () => undefined,
 		);
+
 		credentials.reauthorize.mockRejectedValue(noToken());
+
 		let listings = 0;
 		const original = spaceClient.allWriters;
+
 		spaceClient.allWriters = vi.fn(async function* (space: string, since?: string) {
 			listings += 1;
 			yield* original(space, since);
@@ -796,6 +889,7 @@ describe("spaces the appview cannot mint a credential for", () => {
 
 	it("resumes once a fresh grant wakes it", async () => {
 		const { engine, credentials } = engineFor([], async () => undefined);
+
 		credentials.reauthorize.mockRejectedValueOnce(noToken());
 
 		await engine.sweepSpace(SPACE);
@@ -809,12 +903,14 @@ describe("spaces the appview cannot mint a credential for", () => {
 
 	it("parks it quietly when the appview says the space cannot be renewed", async () => {
 		const logged: Array<{ event: string; level: string }> = [];
+
 		const { engine, credentials } = engineFor([], async () => undefined, {
 			engine: {
 				canRenew: async () => false,
 				log: (event, _detail, level = "warn") => void logged.push({ event, level }),
 			},
 		});
+
 		credentials.reauthorize.mockRejectedValue(noToken());
 
 		await engine.sweepSpace(SPACE);
@@ -824,9 +920,11 @@ describe("spaces the appview cannot mint a credential for", () => {
 
 	it("warns when a space it should be able to renew goes dormant", async () => {
 		const logged: Array<{ event: string; level: string }> = [];
+
 		const { engine, credentials } = engineFor([], async () => undefined, {
 			engine: { log: (event, _detail, level = "warn") => void logged.push({ event, level }) },
 		});
+
 		credentials.reauthorize.mockRejectedValue(noToken());
 
 		await engine.sweepSpace(SPACE);
@@ -836,6 +934,7 @@ describe("spaces the appview cannot mint a credential for", () => {
 
 	it("leaves a lapsed registration alone when the space cannot be renewed", async () => {
 		const events: string[] = [];
+
 		const { engine, credentials } = engineFor([], async () => undefined, {
 			engine: {
 				canRenew: async () => false,
@@ -859,10 +958,13 @@ describe("spaces the appview cannot mint a credential for", () => {
 
 	it("drops a space whose community is gone rather than parking it", async () => {
 		orphaned = true;
+
 		const events: string[] = [];
+
 		const { engine, credentials } = engineFor([], async () => undefined, {
 			engine: { log: (event) => void events.push(event) },
 		});
+
 		credentials.reauthorize.mockRejectedValue(noToken());
 
 		await engine.sweepSpace(SPACE);
@@ -878,6 +980,7 @@ describe("space revisions", () => {
 			[{ did: ALICE, rev: "3b", spaceRev: "3s1" }],
 			async () => advanced("3b"),
 		);
+
 		await engine.sweepSpace(SPACE);
 		await engine.drain();
 
@@ -889,10 +992,12 @@ describe("space revisions", () => {
 
 	it("catches up from the last space revision after a gap", async () => {
 		const pulled: string[] = [];
+
 		const heads = new Map([
 			[ALICE, "3b"],
 			[BOB, "3b"],
 		]);
+
 		const { engine, spaceClient } = engineFor(
 			[
 				{ did: ALICE, rev: "3b", spaceRev: "3s1" },
@@ -900,9 +1005,11 @@ describe("space revisions", () => {
 			],
 			async (_space, author) => {
 				pulled.push(author);
+
 				return advanced(heads.get(author) ?? null);
 			},
 		);
+
 		await engine.sweepSpace(SPACE);
 		await engine.drain();
 		pulled.length = 0;
@@ -920,13 +1027,16 @@ describe("space revisions", () => {
 describe("writer removals", () => {
 	it("drops a repo the writer set lists as removed, even one the space expects", async () => {
 		cursors.set(ALICE, cursor(ALICE, "3a"));
+
 		const pulled: string[] = [];
 		const gone: string[] = [];
+
 		const { engine } = engineFor(
 			[{ did: ALICE, rev: "3a", removed: true }],
 			async (_space, author) => void pulled.push(author),
 			{ expected: [ALICE] },
 		);
+
 		engine.on("repoGone", (_space, author) => void gone.push(author));
 
 		await engine.sweepSpace(SPACE);
@@ -939,8 +1049,10 @@ describe("writer removals", () => {
 
 	it("drops a repo when a removal notice arrives", async () => {
 		cursors.set(ALICE, cursor(ALICE, "3a"));
+
 		const gone: string[] = [];
 		const { engine } = engineFor([], async () => undefined);
+
 		engine.on("repoGone", (_space, author) => void gone.push(author));
 
 		engine.notifyRepoRemoved(SPACE, ALICE, { spaceRev: "3s2", prevSpaceRev: "3s1" });
@@ -951,6 +1063,7 @@ describe("writer removals", () => {
 
 	it("applies removals it finds while catching up", async () => {
 		const pulled: string[] = [];
+
 		const { engine } = engineFor(
 			[
 				{ did: ALICE, rev: "3b", spaceRev: "3s1" },
@@ -958,6 +1071,7 @@ describe("writer removals", () => {
 			],
 			async (_space, author) => {
 				pulled.push(author);
+
 				return advanced("3b");
 			},
 		);
@@ -973,6 +1087,7 @@ describe("writer removals", () => {
 describe("space notices", () => {
 	it("drops a space only once reauthorizing confirms the deletion", async () => {
 		const { engine, credentials } = engineFor([], async () => undefined);
+
 		credentials.reauthorize.mockRejectedValueOnce(
 			new SpaceCredentialError(SPACE, "spaceDeleted", "gone"),
 		);
@@ -994,6 +1109,7 @@ describe("space notices", () => {
 
 	it("reauthorizes and catches up after a lapsed registration", async () => {
 		const pulled: string[] = [];
+
 		const { engine, spaceClient, credentials } = engineFor(
 			[
 				{ did: ALICE, rev: "3b", spaceRev: "3s1" },
@@ -1001,9 +1117,11 @@ describe("space notices", () => {
 			],
 			async (_space, author) => {
 				pulled.push(author);
+
 				return advanced("3b");
 			},
 		);
+
 		await engine.sweepSpace(SPACE);
 		await engine.drain();
 		pulled.length = 0;
@@ -1018,15 +1136,18 @@ describe("space notices", () => {
 
 	it("catches up when an authorization reports a newer space revision", async () => {
 		let clock = new Date("2026-08-23T00:00:00.000Z").getTime();
+
 		const { engine, spaceClient, credentials } = engineFor(
 			[{ did: ALICE, rev: "3b", spaceRev: "3s1" }],
 			async () => advanced("3b"),
 			{ now: () => new Date(clock) },
 		);
+
 		credentials.reauthorize.mockImplementation(async () => ({
 			expiresAt: new Date(clock + 60_000),
 			spaceRev: null,
 		}));
+
 		await engine.sweepSpace(SPACE);
 		await engine.drain();
 		clock += 50_000;
@@ -1035,6 +1156,7 @@ describe("space notices", () => {
 			expiresAt: new Date(clock + 600_000),
 			spaceRev: "3s5",
 		}));
+
 		await engine.sweepSpace(SPACE);
 		await settle();
 		await engine.drain();
@@ -1044,16 +1166,20 @@ describe("space notices", () => {
 });
 
 describe("repos the AppView hosts", () => {
-	const hostedStore = (hosted: string[], unsupported: string[] = []): SyncStore => ({
-		...store([ALICE]),
-		hostedAuthors: async (_space, authors) => authors.filter((author) => hosted.includes(author)),
-		isHosted: async (_space, author) => hosted.includes(author),
-		spacesUnsupported: async (_space, author, host) => void unsupported.push(`${author} ${host}`),
-	});
+	const hostedStore = (hosted: string[], unsupported: string[] = []): SyncStore => {
+		return {
+			...store([ALICE]),
+			hostedAuthors: async (_space, authors) => authors.filter((author) => hosted.includes(author)),
+			isHosted: async (_space, author) => hosted.includes(author),
+			spacesUnsupported: async (_space, author, host) => void unsupported.push(`${author} ${host}`),
+		};
+	};
 
 	it("never pulls or drops a hosted repo during a sweep", async () => {
 		cursors.set(BOB, cursor(BOB, "3a"));
+
 		const pulled: string[] = [];
+
 		const { engine } = engineFor([], async (_space, author) => void pulled.push(author), {
 			engine: { store: hostedStore([BOB]) },
 		});
@@ -1067,6 +1193,7 @@ describe("repos the AppView hosts", () => {
 
 	it("ignores write hints for a hosted repo", async () => {
 		const pulled: string[] = [];
+
 		const { engine } = engineFor([], async (_space, author) => void pulled.push(author), {
 			engine: { store: hostedStore([ALICE]) },
 		});
@@ -1079,6 +1206,7 @@ describe("repos the AppView hosts", () => {
 
 	it("reports a member whose host can't serve spaces", async () => {
 		const unsupported: string[] = [];
+
 		const { engine } = engineFor(
 			[],
 			async () => {
@@ -1091,6 +1219,7 @@ describe("repos the AppView hosts", () => {
 			},
 			{ engine: { store: hostedStore([], unsupported) } },
 		);
+
 		engine.on("failed", () => undefined);
 
 		engine.notifyWrite(SPACE, ALICE);
@@ -1103,6 +1232,7 @@ describe("repos the AppView hosts", () => {
 	it("reports a member who publishes no KEM key", async () => {
 		const unsupported: string[] = [];
 		const missing = Object.assign(new Error("no #atproto_kem key"), { name: "MissingKemKeyError" });
+
 		const { engine } = engineFor(
 			[],
 			async () => {
@@ -1110,6 +1240,7 @@ describe("repos the AppView hosts", () => {
 			},
 			{ engine: { store: hostedStore([], unsupported) } },
 		);
+
 		engine.on("failed", () => undefined);
 
 		engine.notifyWrite(SPACE, ALICE);
@@ -1122,6 +1253,7 @@ describe("repos the AppView hosts", () => {
 	it("emits a published change like a synced one", () => {
 		const changes: string[] = [];
 		const { engine } = engineFor([], async () => undefined);
+
 		engine.on("changed", (change) => void changes.push(change.author));
 
 		engine.publish({ space: SPACE, author: ALICE, puts: [], deletes: [] });
@@ -1133,11 +1265,14 @@ describe("repos the AppView hosts", () => {
 describe("pausing the engine", () => {
 	it("renews nothing while paused and renews again after a restart", async () => {
 		vi.useFakeTimers();
+
 		let clock = new Date("2026-08-23T00:00:00.000Z").getTime();
+
 		const { engine, credentials } = engineFor([], async () => undefined, {
 			now: () => new Date(clock),
 			engine: { registrationRenewMarginMs: 60_000 },
 		});
+
 		credentials.reauthorize.mockImplementation(async () => ({
 			expiresAt: new Date(clock + 120_000),
 		}));
@@ -1164,6 +1299,7 @@ describe("pausing the engine", () => {
 
 	it("syncs notified writes again after a restart", async () => {
 		const pulled: string[] = [];
+
 		const { engine } = engineFor([], async (_space, author) => {
 			pulled.push(author);
 		});
@@ -1185,11 +1321,14 @@ describe("pausing the engine", () => {
 
 	it("runs one renewal pass at a time", async () => {
 		vi.useFakeTimers();
+
 		let clock = new Date("2026-08-23T00:00:00.000Z").getTime();
+
 		const { engine, credentials } = engineFor([], async () => undefined, {
 			now: () => new Date(clock),
 			engine: { registrationRenewMarginMs: 60_000 },
 		});
+
 		credentials.reauthorize.mockImplementation(async () => ({
 			expiresAt: new Date(clock + 120_000),
 		}));
@@ -1209,6 +1348,7 @@ describe("pausing the engine", () => {
 describe("repo failure backoff", () => {
 	it("backs off up to the configured maximum", async () => {
 		const now = new Date("2026-08-23T00:00:00.000Z");
+
 		const { engine } = engineFor(
 			[],
 			async () => {
@@ -1216,6 +1356,7 @@ describe("repo failure backoff", () => {
 			},
 			{ now: () => now },
 		);
+
 		engine.on("failed", () => undefined);
 		cursors.set(ALICE, cursor(ALICE, null, { state: "error", consecutiveFailures: 11 }));
 
@@ -1229,12 +1370,14 @@ describe("repo failure backoff", () => {
 describe("hosts that stop answering correctly", () => {
 	const HOST = "https://pds.test";
 
-	const parkingStore = (parked: Set<string>): SyncStore => ({
-		...store(),
-		listParkedHosts: async () => [...parked],
-		parkHost: async (host) => void parked.add(host),
-		unparkHost: async (host) => void parked.delete(host),
-	});
+	const parkingStore = (parked: Set<string>): SyncStore => {
+		return {
+			...store(),
+			listParkedHosts: async () => [...parked],
+			parkHost: async (host) => void parked.add(host),
+			unparkHost: async (host) => void parked.delete(host),
+		};
+	};
 
 	const invalidUri = () => {
 		return new XrpcError(
@@ -1269,6 +1412,7 @@ describe("hosts that stop answering correctly", () => {
 	])("parks %s after three failures and warns once", async (_name, error) => {
 		const parked = new Set<string>();
 		const logged: Array<{ event: string; level: string }> = [];
+
 		const { engine } = engineFor(
 			[],
 			async () => {
@@ -1281,6 +1425,7 @@ describe("hosts that stop answering correctly", () => {
 				},
 			},
 		);
+
 		engine.on("failed", () => undefined);
 
 		await failTimes(engine, 2);
@@ -1290,6 +1435,7 @@ describe("hosts that stop answering correctly", () => {
 		await failTimes(engine, 1);
 
 		expect(parked).toEqual(new Set([HOST]));
+
 		expect(logged.filter((entry) => entry.level === "warn")).toEqual([
 			{ event: "host.parked", level: "warn" },
 		]);
@@ -1297,10 +1443,13 @@ describe("hosts that stop answering correctly", () => {
 
 	it("skips repos on a parked host", async () => {
 		const parked = new Set<string>();
+
 		const sync = vi.fn(async () => {
 			throw invalidUri();
 		});
+
 		const { engine } = engineFor([], sync, { engine: { store: parkingStore(parked) } });
+
 		engine.on("failed", () => undefined);
 
 		await failTimes(engine, 3);
@@ -1327,14 +1476,17 @@ describe("hosts that stop answering correctly", () => {
 		const parked = new Set<string>();
 		let broken = true;
 		const pulled: string[] = [];
+
 		const { engine } = engineFor(
 			[],
 			async (_space, author) => {
 				if (broken) throw invalidUri();
+
 				pulled.push(author);
 			},
 			{ engine: { store: parkingStore(parked) } },
 		);
+
 		engine.on("failed", () => undefined);
 
 		await failTimes(engine, 3);

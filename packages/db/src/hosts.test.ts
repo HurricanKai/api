@@ -36,9 +36,11 @@ describe("parsePostgresUrl", () => {
 			"postgres://u:p@a:5432/db?x=1",
 			"postgres://u:p@b:5432/db?x=1",
 		]);
+
 		expect(formatPostgresUrl(parsePostgresUrl("postgres://u:p@[fd7a::1]:5432/db"))).toBe(
 			"postgres://u:p@[fd7a::1]:5432/db",
 		);
+
 		expect(isMultiHost("postgres://u:p@a,b/db")).toBe(true);
 		expect(isMultiHost("postgres://u:p@a/db")).toBe(false);
 		expect(isMultiHost("file:./colibri.db")).toBe(false);

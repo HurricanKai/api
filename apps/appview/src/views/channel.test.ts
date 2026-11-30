@@ -39,17 +39,21 @@ let views: ChannelViews;
 
 type Parent = social.colibri.beta.channel.defs.MessageView["parent"];
 
-const asMessageView = (parent: Parent): social.colibri.beta.channel.defs.MessageView | undefined =>
-	parent?.$type === "social.colibri.beta.channel.defs#messageView"
+const asMessageView = (
+	parent: Parent,
+): social.colibri.beta.channel.defs.MessageView | undefined => {
+	return parent?.$type === "social.colibri.beta.channel.defs#messageView"
 		? (parent as social.colibri.beta.channel.defs.MessageView)
 		: undefined;
+};
 
 const asDeletedView = (
 	parent: Parent,
-): social.colibri.beta.channel.defs.DeletedMessageView | undefined =>
-	parent?.$type === "social.colibri.beta.channel.defs#deletedMessageView"
+): social.colibri.beta.channel.defs.DeletedMessageView | undefined => {
+	return parent?.$type === "social.colibri.beta.channel.defs#deletedMessageView"
 		? (parent as social.colibri.beta.channel.defs.DeletedMessageView)
 		: undefined;
+};
 
 const putLabel = async (
 	subjectRkey: string,
@@ -177,9 +181,11 @@ afterEach(async () => {
 describe("ChannelViews.messages", () => {
 	it("pages newest first by default, honours the cursor, and reverses to oldest first", async () => {
 		const rkeys = [nextTid(), nextTid(), nextTid()];
+
 		for (const rkey of rkeys) await putMessage(rkey);
 
 		const firstPage = await views.messages(SPACE, null, { limit: 2 });
+
 		expect(firstPage.messages.map((message) => message.rkey)).toEqual([rkeys[2], rkeys[1]]);
 		expect(firstPage.cursor).toBe(rkeys[1]);
 
@@ -187,25 +193,31 @@ describe("ChannelViews.messages", () => {
 			limit: 2,
 			cursor: firstPage.cursor,
 		});
+
 		expect(secondPage.messages.map((message) => message.rkey)).toEqual([rkeys[0]]);
 		expect(secondPage.cursor).toBeUndefined();
 
 		const reversed = await views.messages(SPACE, null, { limit: 10, reverse: true });
+
 		expect(reversed.messages.map((message) => message.rkey)).toEqual(rkeys);
 	});
 
 	it("keeps returning a cursor until every page is read, in both directions", async () => {
 		const rkeys = [nextTid(), nextTid(), nextTid(), nextTid(), nextTid()];
+
 		for (const rkey of rkeys) await putMessage(rkey);
 
 		const pageAll = async (reverse: boolean) => {
 			const pages: string[][] = [];
 			let cursor: string | undefined;
+
 			do {
 				const page = await views.messages(SPACE, null, { limit: 2, cursor, reverse });
+
 				pages.push(page.messages.map((message) => message.rkey));
 				cursor = page.cursor;
 			} while (cursor && pages.length < 10);
+
 			return pages;
 		};
 
@@ -217,12 +229,14 @@ describe("ChannelViews.messages", () => {
 			cursor: rkeys[0],
 			reverse: true,
 		});
+
 		expect(forward.messages.map((message) => message.rkey)).toEqual([rkeys[1], rkeys[2]]);
 		expect(forward.cursor).toBe(rkeys[2]);
 	});
 
 	it("aggregates reactions by emoji and flags whether the viewer reacted", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 
 		await database.db.insert(database.tables.reactions).values([
@@ -256,25 +270,30 @@ describe("ChannelViews.messages", () => {
 		const reactions = page.messages[0]?.reactions ?? [];
 
 		const thumbsup = reactions.find((reaction) => reaction.emoji === "thumbsup");
+
 		expect(thumbsup).toMatchObject({ count: 2, viewerReacted: true });
 		expect(thumbsup?.reactors).toEqual(expect.arrayContaining([AUTHOR_A, AUTHOR_B]));
 
 		const tada = reactions.find((reaction) => reaction.emoji === "tada");
+
 		expect(tada).toMatchObject({ count: 1, viewerReacted: true, reactors: [AUTHOR_B] });
 	});
 
 	it("orders reactions by the earliest reaction to each emoji", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 
-		const react = (author: string, emoji: string) => ({
-			space: SPACE,
-			author,
-			rkey: nextTid(),
-			targetAuthor: AUTHOR_A,
-			targetRkey: rkey,
-			emoji,
-		});
+		const react = (author: string, emoji: string) => {
+			return {
+				space: SPACE,
+				author,
+				rkey: nextTid(),
+				targetAuthor: AUTHOR_A,
+				targetRkey: rkey,
+				emoji,
+			};
+		};
 
 		await database.db
 			.insert(database.tables.reactions)
@@ -311,6 +330,7 @@ describe("ChannelViews.messages", () => {
 		const older = nextTid();
 		const shown = nextTid();
 		const other = nextTid();
+
 		await putMessage(older);
 		await putMessage(shown);
 		await putMessage(other, { author: AUTHOR_B });
@@ -344,6 +364,7 @@ describe("ChannelViews.messages", () => {
 
 		const page = await views.messages(SPACE, AUTHOR_B, { limit: 2 });
 		const byRkey = new Map(page.messages.map((message) => [message.rkey, message]));
+
 		expect([...byRkey.keys()]).toEqual([other, shown]);
 		expect(byRkey.get(shown)?.reactions.map((reaction) => reaction.emoji)).toEqual(["eyes"]);
 		expect(byRkey.get(other)?.reactions).toEqual([]);
@@ -351,21 +372,28 @@ describe("ChannelViews.messages", () => {
 
 	it("reports the earliest emoji record named for a custom reaction", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
+
 		const first = { uri: `at://${AUTHOR_A}/social.colibri.beta.emoji/3lkemoji1` };
 		const later = { uri: `at://${AUTHOR_B}/social.colibri.beta.emoji/3lkemoji2` };
-		const reaction = (author: string, customEmoji?: { uri: string }) => ({
-			space: SPACE,
-			author,
-			rkey: nextTid(),
-			targetAuthor: AUTHOR_A,
-			targetRkey: rkey,
-			emoji: ":party:",
-			customEmoji,
-		});
+
+		const reaction = (author: string, customEmoji?: { uri: string }) => {
+			return {
+				space: SPACE,
+				author,
+				rkey: nextTid(),
+				targetAuthor: AUTHOR_A,
+				targetRkey: rkey,
+				emoji: ":party:",
+				customEmoji,
+			};
+		};
+
 		await database.db
 			.insert(database.tables.reactions)
 			.values([reaction(AUTHOR_A, first), reaction(AUTHOR_B, later)]);
+
 		await database.db.insert(database.tables.reactions).values({
 			space: SPACE,
 			author: AUTHOR_B,
@@ -384,6 +412,7 @@ describe("ChannelViews.messages", () => {
 
 	it("shows a bridged message's remote author in place of the community", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey, {
 			author: COMMUNITY,
 			bridged: {
@@ -403,7 +432,9 @@ describe("ChannelViews.messages", () => {
 			isBot: false,
 			bridge: { registration: "3lkbridgeaaaa", platform: "chat", remoteId: "alice-1" },
 		});
+
 		const avatar = new URL(message?.author.avatar ?? "");
+
 		expect(avatar.searchParams.get("did")).toBe(COMMUNITY);
 		expect(avatar.searchParams.get("cid")).toBe(ATTACHMENT_CID);
 		expect(avatar.searchParams.get("space")).toBe(SPACE);
@@ -411,6 +442,7 @@ describe("ChannelViews.messages", () => {
 
 	it("ignores bridged attribution on a message the community did not write", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey, {
 			bridged: {
 				registration: "3lkbridgeaaaa",
@@ -429,17 +461,21 @@ describe("ChannelViews.messages", () => {
 
 	it("counts bridged reactors apart from Colibri reactors", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
-		const bridgedReaction = (remoteId: string) => ({
-			space: SPACE,
-			author: COMMUNITY,
-			rkey: nextTid(),
-			targetAuthor: AUTHOR_A,
-			targetRkey: rkey,
-			emoji: "thumbsup",
-			bridgedFrom: `3lkbridgeaaaa ${remoteId}`,
-			bridged: { registration: "3lkbridgeaaaa", platform: "chat", remoteId, name: remoteId },
-		});
+
+		const bridgedReaction = (remoteId: string) => {
+			return {
+				space: SPACE,
+				author: COMMUNITY,
+				rkey: nextTid(),
+				targetAuthor: AUTHOR_A,
+				targetRkey: rkey,
+				emoji: "thumbsup",
+				bridgedFrom: `3lkbridgeaaaa ${remoteId}`,
+				bridged: { registration: "3lkbridgeaaaa", platform: "chat", remoteId, name: remoteId },
+			};
+		};
 
 		await database.db.insert(database.tables.reactions).values([
 			bridgedReaction("alice-1"),
@@ -458,6 +494,7 @@ describe("ChannelViews.messages", () => {
 		const [thumbsup] = message?.reactions ?? [];
 
 		expect(thumbsup).toMatchObject({ count: 3, reactors: [AUTHOR_B], viewerReacted: false });
+
 		expect(thumbsup?.bridgedReactors?.map((reactor) => reactor.remoteId).sort()).toEqual([
 			"alice-1",
 			"bob-1",
@@ -466,6 +503,7 @@ describe("ChannelViews.messages", () => {
 
 	it("only surfaces labels from labelers the community names, and drops negated ones", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 
 		await database.db.insert(database.tables.labels).values([
@@ -524,29 +562,33 @@ describe("ChannelViews.messages", () => {
 
 	it("resolves a label against its record key, not its author-supplied timestamp", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 
 		const applied = nextTid();
 		const retracted = nextTid();
 		const sameInstant = "2026-01-01T00:00:00.000Z";
 
-		const label = (labelRkey: string, negated: boolean) => ({
-			space: SPACE,
-			src: LABELER,
-			rkey: labelRkey,
-			subjectDid: AUTHOR_A,
-			subjectCollection: COLLECTIONS.message,
-			subjectRkey: rkey,
-			val: "hidden",
-			negated,
-			createdAt: sameInstant,
-		});
+		const label = (labelRkey: string, negated: boolean) => {
+			return {
+				space: SPACE,
+				src: LABELER,
+				rkey: labelRkey,
+				subjectDid: AUTHOR_A,
+				subjectCollection: COLLECTIONS.message,
+				subjectRkey: rkey,
+				val: "hidden",
+				negated,
+				createdAt: sameInstant,
+			};
+		};
 
 		await database.db
 			.insert(database.tables.labels)
 			.values([label(retracted, true), label(applied, false)]);
 
 		const page = await views.messages(SPACE, null, { limit: 10 });
+
 		expect(page.messages[0]?.labels).toEqual([]);
 	});
 
@@ -556,11 +598,13 @@ describe("ChannelViews.messages", () => {
 		const childRkey = nextTid();
 
 		await putMessage(grandparentRkey, { text: "grandparent" });
+
 		await putMessage(parentRkey, {
 			text: "parent",
 			parentAuthor: AUTHOR_A,
 			parentRkey: grandparentRkey,
 		});
+
 		await putMessage(childRkey, {
 			text: "child",
 			parentAuthor: AUTHOR_A,
@@ -578,11 +622,13 @@ describe("ChannelViews.messages", () => {
 	it("withholds a message an honoured labeler hid", async () => {
 		const visible = nextTid();
 		const withheld = nextTid();
+
 		await putMessage(visible, { text: "fine" });
 		await putMessage(withheld, { text: "spam" });
 		await putLabel(withheld, "hidden");
 
 		const page = await views.messages(SPACE, AUTHOR_B, { limit: 10 });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([visible]);
 	});
 
@@ -590,6 +636,7 @@ describe("ChannelViews.messages", () => {
 		const older = nextTid();
 		const shown = nextTid();
 		const other = nextTid();
+
 		await putMessage(older);
 		await putMessage(shown);
 		await putMessage(other, { author: AUTHOR_B });
@@ -597,6 +644,7 @@ describe("ChannelViews.messages", () => {
 		await putLabel(shown, "hidden", { subjectDid: AUTHOR_B });
 
 		const page = await views.messages(SPACE, AUTHOR_B, { limit: 2 });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([other, shown]);
 		expect(page.messages.every((message) => message.labels.length === 0)).toBe(true);
 	});
@@ -606,8 +654,11 @@ describe("ChannelViews.messages", () => {
 		const hidden = nextTid();
 		const anchor = nextTid();
 		const newer = nextTid();
+
 		for (const rkey of [older, hidden, anchor, newer]) await putMessage(rkey);
+
 		await putLabel(hidden, "hidden");
+
 		await database.db.insert(database.tables.reactions).values([
 			{
 				space: SPACE,
@@ -629,6 +680,7 @@ describe("ChannelViews.messages", () => {
 
 		const page = await views.messages(SPACE, AUTHOR_B, { limit: 6, around: anchor });
 		const byRkey = new Map(page.messages.map((message) => [message.rkey, message]));
+
 		expect([...byRkey.keys()]).toEqual([newer, anchor, older]);
 		expect(byRkey.get(older)?.reactions.map((reaction) => reaction.emoji)).toEqual(["thumbsup"]);
 		expect(byRkey.get(newer)?.reactions.map((reaction) => reaction.emoji)).toEqual(["tada"]);
@@ -637,15 +689,18 @@ describe("ChannelViews.messages", () => {
 
 	it("ignores a hidden label from a labeler the community does not name", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 		await putLabel(rkey, "hidden", { src: OTHER_LABELER });
 
 		const page = await views.messages(SPACE, AUTHOR_B, { limit: 10 });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([rkey]);
 	});
 
 	it("serves a hidden message back once the label is retracted", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 		await putLabel(rkey, "hidden");
 
@@ -654,16 +709,20 @@ describe("ChannelViews.messages", () => {
 		await putLabel(rkey, "hidden", { negated: true });
 
 		const page = await views.messages(SPACE, AUTHOR_B, { limit: 10 });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([rkey]);
 	});
 
 	it("still shows a hidden message to its own author, with the label attached", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 		await putLabel(rkey, "hidden", { negated: false });
 
 		const page = await views.messages(SPACE, AUTHOR_A, { limit: 10 });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([rkey]);
+
 		expect(page.messages[0]?.labels).toEqual([
 			expect.objectContaining({ src: LABELER, val: "hidden" }),
 		]);
@@ -671,6 +730,7 @@ describe("ChannelViews.messages", () => {
 
 	it("still shows a hidden message to a moderator holding label.apply", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 		await putLabel(rkey, "hidden");
 
@@ -683,6 +743,7 @@ describe("ChannelViews.messages", () => {
 			channelOverrides: [],
 			protected: false,
 		});
+
 		await database.db.insert(database.tables.members).values({
 			community: COMMUNITY,
 			did: AUTHOR_B,
@@ -691,15 +752,18 @@ describe("ChannelViews.messages", () => {
 		});
 
 		const page = await views.messages(SPACE, AUTHOR_B, { limit: 10 });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([rkey]);
 	});
 
 	it("keeps spoiler labels on the messages it does serve", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 		await putLabel(rkey, "spoiler");
 
 		const page = await views.messages(SPACE, AUTHOR_B, { limit: 10 });
+
 		expect(page.messages[0]?.labels).toEqual([
 			expect.objectContaining({ src: LABELER, val: "spoiler" }),
 		]);
@@ -708,20 +772,24 @@ describe("ChannelViews.messages", () => {
 	it("stands a withheld parent in as a deleted message", async () => {
 		const parentRkey = nextTid();
 		const childRkey = nextTid();
+
 		await putMessage(parentRkey, { text: "hidden parent" });
 		await putMessage(childRkey, { text: "reply", parentAuthor: AUTHOR_A, parentRkey });
 		await putLabel(parentRkey, "hidden");
 
 		const page = await views.messages(SPACE, AUTHOR_B, { limit: 10 });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([childRkey]);
 
 		const child = page.messages[0];
+
 		expect(asMessageView(child?.parent)).toBeUndefined();
 		expect(asDeletedView(child?.parent)).toMatchObject({ rkey: parentRkey, channel: SPACE });
 	});
 
 	it("stands a parent that no longer exists in as a deleted message", async () => {
 		const childRkey = nextTid();
+
 		await putMessage(childRkey, {
 			text: "orphan",
 			parentAuthor: AUTHOR_A,
@@ -729,42 +797,55 @@ describe("ChannelViews.messages", () => {
 		});
 
 		const page = await views.messages(SPACE, AUTHOR_B, { limit: 10 });
+
 		expect(asDeletedView(page.messages[0]?.parent)).toBeDefined();
 	});
 
 	it("shows a moderator the real parent where others see a stand-in", async () => {
 		const parentRkey = nextTid();
 		const childRkey = nextTid();
+
 		await putMessage(parentRkey, { text: "hidden parent" });
 		await putMessage(childRkey, { text: "reply", parentAuthor: AUTHOR_A, parentRkey });
 		await putLabel(parentRkey, "hidden");
 
 		const page = await views.messages(SPACE, AUTHOR_A, { limit: 10 });
 		const child = page.messages.find((message) => message.rkey === childRkey);
+
 		expect(asMessageView(child?.parent)).toMatchObject({ text: "hidden parent" });
 	});
 
 	it("marks messages from a migrated legacy repo", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey, { fromLegacyRepo: true });
 
 		const page = await views.messages(SPACE, null, { limit: 10 });
+
 		expect(page.messages[0]?.legacy).toBe(true);
 	});
 
 	it("drops custom emoji the community's policy disallows and keeps the text", async () => {
 		const own = `at://${COMMUNITY}/blue.moji.collection.item/shipit`;
 		const foreign = "at://did:plc:otherspaceotherspaceother/blue.moji.collection.item/owl";
-		const emoji = (byteStart: number, uri: string) => ({
-			index: { byteStart, byteEnd: byteStart + 4 },
-			features: [{ $type: "social.colibri.beta.richtext.facet#customEmoji", uri }],
-		});
+
+		const emoji = (byteStart: number, uri: string) => {
+			return {
+				index: { byteStart, byteEnd: byteStart + 4 },
+				features: [{ $type: "social.colibri.beta.richtext.facet#customEmoji", uri }],
+			};
+		};
+
 		const rkey = nextTid();
+
 		await putMessage(rkey, { text: "🚀 🦉", facets: [emoji(0, own), emoji(5, foreign)] });
+
 		const uris = async () => {
 			const page = await views.messages(SPACE, null, { limit: 10 });
 			const message = page.messages[0];
+
 			expect(message?.text).toBe("🚀 🦉");
+
 			return (message?.facets ?? []).map(
 				(facet) => (facet.features[0] as { uri?: string } | undefined)?.uri,
 			);
@@ -772,11 +853,12 @@ describe("ChannelViews.messages", () => {
 
 		expect(await uris()).toEqual([own, foreign]);
 
-		const setPolicy = (customEmoji: string) =>
-			database.db
+		const setPolicy = (customEmoji: string) => {
+			return database.db
 				.update(database.tables.communities)
 				.set({ customEmoji })
 				.where(eq(database.tables.communities.did, COMMUNITY));
+		};
 
 		await setPolicy("local");
 		expect(await uris()).toEqual([own]);
@@ -787,22 +869,30 @@ describe("ChannelViews.messages", () => {
 
 	it("attaches resolved link previews to the message and leaves its parent bare", async () => {
 		const tenor = "https://tenor.com/view/touhou-fumo-plushie-plush-hello-gif-21004226";
+
 		const link = {
 			index: { byteStart: 0, byteEnd: tenor.length },
 			features: [{ $type: "social.colibri.beta.richtext.facet#link", uri: tenor }],
 		};
+
 		const requested: string[][] = [];
+
 		ctx.linkEmbeds = {
 			peek: () => undefined,
 			resolve: async (uris) => {
 				requested.push([...uris]);
+
 				return new Map([[tenor, { uri: `${tenor}#fragment`, siteName: "Tenor" }]]);
 			},
 			settle: async () => {},
 		};
+
 		const parent = nextTid();
+
 		await putMessage(parent, { text: tenor, facets: [link] });
+
 		const reply = nextTid();
+
 		await putMessage(reply, {
 			text: tenor,
 			facets: [link],
@@ -821,14 +911,17 @@ describe("ChannelViews.messages", () => {
 	it("attaches resolved link previews to a forwarded body", async () => {
 		const post = "https://witchsky.app/profile/did:plc:abc/post/3n3esuzfkh22f";
 		const requested: string[][] = [];
+
 		ctx.linkEmbeds = {
 			peek: () => undefined,
 			resolve: async (uris) => {
 				requested.push([...uris]);
+
 				return new Map([[post, { uri: post, siteName: "Witchsky" }]]);
 			},
 			settle: async () => {},
 		};
+
 		await putMessage(nextTid(), {
 			text: "",
 			forward: {
@@ -850,6 +943,7 @@ describe("ChannelViews.messages", () => {
 		expect(view?.forward?.embeds).toEqual([
 			expect.objectContaining({ uri: post, siteName: "Witchsky" }),
 		]);
+
 		expect(view?.embeds).toBeUndefined();
 		expect(requested.flat()).toEqual([post]);
 	});
@@ -857,14 +951,17 @@ describe("ChannelViews.messages", () => {
 	it("skips links the author suppressed", async () => {
 		const uri = "https://example.test/";
 		const requested: string[][] = [];
+
 		ctx.linkEmbeds = {
 			peek: () => undefined,
 			resolve: async (uris) => {
 				requested.push([...uris]);
+
 				return new Map();
 			},
 			settle: async () => {},
 		};
+
 		await putMessage(nextTid(), {
 			text: uri,
 			facets: [
@@ -887,15 +984,19 @@ describe("ChannelViews late previews", () => {
 	it("returns a page without waiting and names each message whose preview is still loading", async () => {
 		const uri = "https://example.test/article";
 		const waits: number[] = [];
+
 		ctx.linkEmbeds = {
 			peek: () => undefined,
 			resolve: async (_uris, waitMs) => {
 				waits.push(waitMs);
+
 				return new Map();
 			},
 			settle: async () => {},
 		};
+
 		const rkey = nextTid();
+
 		await putMessage(rkey, {
 			text: uri,
 			facets: [
@@ -905,7 +1006,9 @@ describe("ChannelViews late previews", () => {
 				},
 			],
 		});
+
 		await putMessage(nextTid());
+
 		const late: unknown[] = [];
 
 		const page = await views.messages(
@@ -917,6 +1020,7 @@ describe("ChannelViews late previews", () => {
 
 		expect(page.messages).toHaveLength(2);
 		expect(waits).toEqual([0]);
+
 		expect(late).toEqual([
 			{
 				target: { space: SPACE, readingSpace: SPACE, author: AUTHOR_A, rkey },
@@ -929,12 +1033,15 @@ describe("ChannelViews late previews", () => {
 describe("ChannelViews late forward previews", () => {
 	it("names a message whose forwarded link preview is still loading", async () => {
 		const uri = "https://example.test/forwarded";
+
 		ctx.linkEmbeds = {
 			peek: () => undefined,
 			resolve: async () => new Map(),
 			settle: async () => {},
 		};
+
 		const rkey = nextTid();
+
 		await putMessage(rkey, {
 			text: "",
 			forward: {
@@ -948,6 +1055,7 @@ describe("ChannelViews late forward previews", () => {
 				],
 			},
 		});
+
 		const late: unknown[] = [];
 
 		await views.messages(
@@ -969,6 +1077,7 @@ describe("ChannelViews late forward previews", () => {
 describe("ChannelViews attachments", () => {
 	it("builds a blob url from an attachment stored in json form", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey, {
 			attachments: [
 				{
@@ -985,6 +1094,7 @@ describe("ChannelViews attachments", () => {
 
 		const { messages } = await views.messages(SPACE, null, { limit: 1 });
 		const [attachment] = messages[0]?.attachments ?? [];
+
 		expect(attachment?.name).toBe("shot.png");
 		expect(attachment?.mimeType).toBe("image/png");
 		expect(attachment?.url).toContain(`cid=${ATTACHMENT_CID}`);
@@ -997,6 +1107,7 @@ describe("ChannelViews attachments", () => {
 		["a bare ipld link", { "/": ATTACHMENT_CID }],
 	])("builds a blob url from a ref stored as %s", async (_, ref) => {
 		const rkey = nextTid();
+
 		await putMessage(rkey, {
 			attachments: [
 				{
@@ -1008,6 +1119,7 @@ describe("ChannelViews attachments", () => {
 
 		const { messages } = await views.messages(SPACE, null, { limit: 1 });
 		const [attachment] = messages[0]?.attachments ?? [];
+
 		expect(attachment?.url).toContain(`cid=${ATTACHMENT_CID}`);
 		expect(attachment?.url).not.toContain("object");
 	});
@@ -1061,12 +1173,15 @@ describe("ChannelViews attachments", () => {
 		});
 
 		const { messages } = await views.messages(SPACE, null, { limit: 1 });
+
 		const signed = views.forViewer(
 			messages[0] as social.colibri.beta.channel.defs.MessageView,
 			VIEWER,
 		);
+
 		const [attachment] = signed.attachments;
 		const preview = new URL(String(attachment?.previewUrl));
+
 		const grant = (viewer: string) => {
 			return {
 				did: String(preview.searchParams.get("did")),
@@ -1075,6 +1190,7 @@ describe("ChannelViews attachments", () => {
 				viewer,
 			};
 		};
+
 		const now = Math.floor(Date.now() / 1000);
 		const expiresAt = Number(preview.searchParams.get("exp"));
 		const signature = String(preview.searchParams.get("sig"));
@@ -1082,6 +1198,7 @@ describe("ChannelViews attachments", () => {
 		expect(preview.searchParams.get("viewer")).toBe(VIEWER);
 		expect(preview.searchParams.get("variant")).toBe("timeline");
 		expect(verifyMediaGrant(key, grant(VIEWER), expiresAt, signature, now)).toBe(true);
+
 		expect(verifyMediaGrant(key, grant("did:plc:someoneelse"), expiresAt, signature, now)).toBe(
 			false,
 		);
@@ -1089,12 +1206,14 @@ describe("ChannelViews attachments", () => {
 
 	it("passes the spoiler flag through and omits it when unset", async () => {
 		const rkey = nextTid();
+
 		const blob = {
 			$type: "blob",
 			ref: { $link: ATTACHMENT_CID },
 			mimeType: "image/png",
 			size: 1234,
 		};
+
 		await putMessage(rkey, {
 			attachments: [
 				{ name: "hidden.png", blob, spoiler: true },
@@ -1105,6 +1224,7 @@ describe("ChannelViews attachments", () => {
 
 		const { messages } = await views.messages(SPACE, null, { limit: 1 });
 		const [hidden, plain, off] = messages[0]?.attachments ?? [];
+
 		expect(hidden?.spoiler).toBe(true);
 		expect(plain).not.toHaveProperty("spoiler");
 		expect(off).not.toHaveProperty("spoiler");
@@ -1112,12 +1232,14 @@ describe("ChannelViews attachments", () => {
 
 	it("passes dimensions through only when both are positive integers", async () => {
 		const rkey = nextTid();
+
 		const blob = {
 			$type: "blob",
 			ref: { $link: ATTACHMENT_CID },
 			mimeType: "image/png",
 			size: 1234,
 		};
+
 		await putMessage(rkey, {
 			attachments: [
 				{ name: "sized.png", blob, width: 160, height: 120 },
@@ -1128,6 +1250,7 @@ describe("ChannelViews attachments", () => {
 
 		const { messages } = await views.messages(SPACE, null, { limit: 1 });
 		const [sized, half, bad] = messages[0]?.attachments ?? [];
+
 		expect(sized).toMatchObject({ width: 160, height: 120 });
 		expect(half).not.toHaveProperty("width");
 		expect(bad).not.toHaveProperty("width");
@@ -1136,12 +1259,14 @@ describe("ChannelViews attachments", () => {
 
 	it("passes alt text through and omits it when empty", async () => {
 		const rkey = nextTid();
+
 		const blob = {
 			$type: "blob",
 			ref: { $link: ATTACHMENT_CID },
 			mimeType: "image/png",
 			size: 1234,
 		};
+
 		await putMessage(rkey, {
 			attachments: [
 				{ name: "bird.png", blob, alt: "A colibri hovering at a flower" },
@@ -1152,6 +1277,7 @@ describe("ChannelViews attachments", () => {
 
 		const { messages } = await views.messages(SPACE, null, { limit: 1 });
 		const [described, plain, empty] = messages[0]?.attachments ?? [];
+
 		expect(described?.alt).toBe("A colibri hovering at a flower");
 		expect(plain).not.toHaveProperty("alt");
 		expect(empty).not.toHaveProperty("alt");
@@ -1159,6 +1285,7 @@ describe("ChannelViews attachments", () => {
 
 	it("points a moved message's attachment at the space it is being read in", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey, {
 			attachments: [
 				{
@@ -1172,11 +1299,13 @@ describe("ChannelViews attachments", () => {
 				},
 			],
 		});
+
 		await putThread();
 		await putMovedLabel(rkey, THREAD, nextTid());
 
 		const { messages } = await views.messages(THREAD, null, { limit: 1 });
 		const [attachment] = messages[0]?.attachments ?? [];
+
 		expect(messages[0]?.channel).toBe(SPACE);
 		expect(attachment?.url).toContain(`space=${encodeURIComponent(THREAD)}`);
 	});
@@ -1195,6 +1324,7 @@ describe("ChannelViews.unreadStatus", () => {
 	it("computes hasUnread and unreadMentions relative to the read cursor", async () => {
 		const readRkey = nextTid();
 		const unreadRkey = nextTid();
+
 		await putMessage(readRkey);
 		await putMessage(unreadRkey);
 
@@ -1211,6 +1341,7 @@ describe("ChannelViews.unreadStatus", () => {
 		});
 
 		const beforeReading = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
 		expect(beforeReading).toHaveLength(1);
 		expect(beforeReading[0]).toMatchObject({ hasUnread: true, unreadMentions: 1 });
 
@@ -1222,6 +1353,7 @@ describe("ChannelViews.unreadStatus", () => {
 		});
 
 		const afterReadingFirst = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
 		expect(afterReadingFirst[0]).toMatchObject({ hasUnread: true, unreadMentions: 1 });
 
 		await database.db
@@ -1235,13 +1367,16 @@ describe("ChannelViews.unreadStatus", () => {
 			);
 
 		const afterReadingAll = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
 		expect(afterReadingAll[0]).toMatchObject({ hasUnread: false, unreadMentions: 0 });
 	});
 
 	it("counts replies as pings and leaves plain message notifications out", async () => {
 		const notify = async (kind: "mention" | "reply" | "message") => {
 			const rkey = nextTid();
+
 			await putMessage(rkey);
+
 			await database.db.insert(database.tables.notifications).values({
 				id: nextTid(),
 				recipient: AUTHOR_B,
@@ -1254,11 +1389,13 @@ describe("ChannelViews.unreadStatus", () => {
 				indexedAt: NOW,
 			});
 		};
+
 		await notify("mention");
 		await notify("reply");
 		await notify("message");
 
 		const status = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
 		expect(status[0]).toMatchObject({ hasUnread: true, unreadMentions: 2 });
 	});
 
@@ -1266,18 +1403,22 @@ describe("ChannelViews.unreadStatus", () => {
 		await putMessage(nextTid(), { author: AUTHOR_B });
 
 		const own = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
 		expect(own).toHaveLength(1);
 		expect(own[0]).toMatchObject({ hasUnread: false, unreadMentions: 0 });
 
 		await putMessage(nextTid());
 
 		const fromSomeoneElse = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
 		expect(fromSomeoneElse[0]).toMatchObject({ hasUnread: true });
 	});
 
 	it("does not count a hidden message as unread, nor its mention", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
+
 		await database.db.insert(database.tables.notifications).values({
 			id: nextTid(),
 			recipient: AUTHOR_B,
@@ -1291,17 +1432,21 @@ describe("ChannelViews.unreadStatus", () => {
 		});
 
 		const before = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
 		expect(before[0]).toMatchObject({ hasUnread: true, unreadMentions: 1 });
 
 		await putLabel(rkey, "hidden");
 
 		const after = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
 		expect(after[0]).toMatchObject({ hasUnread: false, unreadMentions: 0 });
 	});
 
 	it("does not count a mention whose message was deleted", async () => {
 		const kept = nextTid();
+
 		await putMessage(kept);
+
 		for (const rkey of [kept, nextTid()]) {
 			await database.db.insert(database.tables.notifications).values({
 				id: nextTid(),
@@ -1317,6 +1462,7 @@ describe("ChannelViews.unreadStatus", () => {
 		}
 
 		const status = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
 		expect(status[0]).toMatchObject({ unreadMentions: 1 });
 	});
 });
@@ -1324,54 +1470,66 @@ describe("ChannelViews.unreadStatus", () => {
 describe("ChannelViews.messages with moved messages", () => {
 	it("withholds a moved message from the space it came from", async () => {
 		const rkeys = [nextTid(), nextTid()];
+
 		for (const rkey of rkeys) await putMessage(rkey);
+
 		await putThread();
 		await putMovedLabel(rkeys[0] as string, THREAD, nextTid());
 
 		const page = await views.messages(SPACE, null, { limit: 10 });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([rkeys[1]]);
 	});
 
 	it("serves a moved message in its destination at its own record key", async () => {
 		const older = nextTid();
 		const newer = nextTid();
+
 		await putMessage(older);
 		await putMessage(newer);
 		await putThread();
 
 		const native = nextTid();
+
 		await putMessage(native, { space: THREAD });
 
 		const batch = nextTid();
+
 		await putMovedLabel(older, THREAD, batch);
 		await putMovedLabel(newer, THREAD, batch);
 
 		const page = await views.messages(THREAD, null, { limit: 10, reverse: true });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([older, newer, native]);
 		expect(page.messages.map((message) => message.channel)).toEqual([SPACE, SPACE, THREAD]);
 	});
 
 	it("pages a moved message that lands before the newest page", async () => {
 		const older = nextTid();
+
 		await putMessage(older);
 		await putThread();
 
 		const natives = [nextTid(), nextTid(), nextTid()];
+
 		for (const rkey of natives) await putMessage(rkey, { space: THREAD });
 
 		await putMovedLabel(older, THREAD, nextTid());
 
 		const first = await views.messages(THREAD, null, { limit: 2 });
+
 		expect(first.messages.map((message) => message.rkey)).toEqual([natives[2], natives[1]]);
 		expect(first.cursor).toBe(natives[1]);
 
 		const second = await views.messages(THREAD, null, { limit: 2, cursor: first.cursor });
+
 		expect(second.messages.map((message) => message.rkey)).toEqual([natives[0], older]);
 		expect(second.cursor).toBeUndefined();
 	});
 
 	it("follows the newest move when a message is moved on to a second thread", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 		await putThread();
 		await putThread({ space: SECOND_THREAD, skey: SECOND_THREAD_SKEY });
@@ -1379,26 +1537,32 @@ describe("ChannelViews.messages with moved messages", () => {
 		await putMovedLabel(rkey, SECOND_THREAD, nextTid());
 
 		const first = await views.messages(THREAD, null, { limit: 10 });
+
 		expect(first.messages).toEqual([]);
 
 		const second = await views.messages(SECOND_THREAD, null, { limit: 10 });
+
 		expect(second.messages.map((message) => message.rkey)).toEqual([rkey]);
 
 		const source = await views.messages(SPACE, null, { limit: 10 });
+
 		expect(source.messages).toEqual([]);
 	});
 
 	it("keeps a message whose move was retracted", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 		await putThread();
 		await putMovedLabel(rkey, THREAD, nextTid());
 		await putMovedLabel(rkey, THREAD, nextTid(), { negated: true });
 
 		const source = await views.messages(SPACE, null, { limit: 10 });
+
 		expect(source.messages.map((message) => message.rkey)).toEqual([rkey]);
 
 		const destination = await views.messages(THREAD, null, { limit: 10 });
+
 		expect(destination.messages).toEqual([]);
 	});
 });
@@ -1406,7 +1570,9 @@ describe("ChannelViews.messages with moved messages", () => {
 describe("ChannelViews.messages around a message", () => {
 	const seed = async (count: number) => {
 		const rkeys = Array.from({ length: count }, () => nextTid());
+
 		for (const rkey of rkeys) await putMessage(rkey);
+
 		return rkeys;
 	};
 
@@ -1414,16 +1580,19 @@ describe("ChannelViews.messages around a message", () => {
 		const rkeys = await seed(7);
 
 		const page = await views.messages(SPACE, null, { limit: 4, around: rkeys[3] });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([
 			rkeys[5],
 			rkeys[4],
 			rkeys[3],
 			rkeys[2],
 		]);
+
 		expect(page.cursor).toBe(rkeys[2]);
 		expect(page.forwardCursor).toBe(rkeys[5]);
 
 		const older = await views.messages(SPACE, null, { limit: 10, cursor: page.cursor });
+
 		expect(older.messages.map((message) => message.rkey)).toEqual([rkeys[1], rkeys[0]]);
 
 		const newer = await views.messages(SPACE, null, {
@@ -1431,6 +1600,7 @@ describe("ChannelViews.messages around a message", () => {
 			cursor: page.forwardCursor,
 			reverse: true,
 		});
+
 		expect(newer.messages.map((message) => message.rkey)).toEqual([rkeys[6]]);
 	});
 
@@ -1438,6 +1608,7 @@ describe("ChannelViews.messages around a message", () => {
 		const rkeys = await seed(3);
 
 		const page = await views.messages(SPACE, null, { limit: 10, around: rkeys[1] });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([rkeys[2], rkeys[1], rkeys[0]]);
 		expect(page.cursor).toBeUndefined();
 		expect(page.forwardCursor).toBeUndefined();
@@ -1452,6 +1623,7 @@ describe("ChannelViews.messages around a message", () => {
 			cursor: rkeys[0],
 			reverse: true,
 		});
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([rkeys[2], rkeys[1]]);
 	});
 
@@ -1459,6 +1631,7 @@ describe("ChannelViews.messages around a message", () => {
 		const rkeys = await seed(3);
 
 		const page = await views.messages(SPACE, null, { limit: 1, around: rkeys[1] });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([rkeys[1]]);
 		expect(page.cursor).toBe(rkeys[1]);
 		expect(page.forwardCursor).toBe(rkeys[1]);
@@ -1466,9 +1639,11 @@ describe("ChannelViews.messages around a message", () => {
 
 	it("leaves out a withheld message at the centre", async () => {
 		const rkeys = await seed(3);
+
 		await putLabel(rkeys[1] as string, "hidden");
 
 		const page = await views.messages(SPACE, null, { limit: 4, around: rkeys[1] });
+
 		expect(page.messages.map((message) => message.rkey)).toEqual([rkeys[2], rkeys[0]]);
 	});
 });
@@ -1498,11 +1673,13 @@ describe("ChannelViews.summaries", () => {
 	const asListSummariesOutput = (body: unknown): void => {
 		const { output } = l.getMain(social.colibri.beta.channel.listSummaries);
 		const result = output.schema.safeValidate(body);
+
 		if (!result.success) throw new Error(result.reason.message);
 	};
 
-	const summariesFor = async (did: string) =>
-		views.summaries(COMMUNITY, did, await ctx.loader.authz(COMMUNITY, did));
+	const summariesFor = async (did: string) => {
+		return views.summaries(COMMUNITY, did, await ctx.loader.authz(COMMUNITY, did));
+	};
 
 	beforeEach(async () => {
 		await database.db.insert(database.tables.members).values({
@@ -1518,22 +1695,31 @@ describe("ChannelViews.summaries", () => {
 		await putChannel(QUIET, SPACE_TYPES.channelText, "3lkquiettest00");
 		await putChannel(PRIVATE, SPACE_TYPES.channelText, "3lkprivatetest0", [AUTHOR_A]);
 		await putMessage(nextTid(), { text: "older" });
+
 		const latest = nextTid();
-		const blob = (mimeType: string) => ({
-			blob: { $type: "blob", ref: { $link: ATTACHMENT_CID }, mimeType, size: 10 },
-		});
+
+		const blob = (mimeType: string) => {
+			return {
+				blob: { $type: "blob", ref: { $link: ATTACHMENT_CID }, mimeType, size: 10 },
+			};
+		};
+
 		await putMessage(latest, {
 			author: AUTHOR_B,
 			text: "",
 			attachments: [blob("video/mp4"), blob("application/pdf")],
 			createdAt: "2026-08-24T00:00:00.000Z",
 		});
+
 		const voiceLatest = nextTid();
+
 		await putMessage(voiceLatest, { space: VOICE, text: "brb" });
 		await putMessage(nextTid(), { space: PRIVATE });
 
 		const summaries = await summariesFor(AUTHOR_B);
+
 		asListSummariesOutput({ summaries });
+
 		expect(summaries).toEqual([
 			{
 				channel: SPACE,
@@ -1559,12 +1745,14 @@ describe("ChannelViews.summaries", () => {
 
 	it("flags a forward and leaves attachmentKind out when there are no attachments", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey, {
 			text: "",
 			forward: { source: { space: SPACE, did: AUTHOR_B, rkey: nextTid() }, text: "hi" },
 		});
 
 		const [summary] = await summariesFor(AUTHOR_B);
+
 		expect(summary).toMatchObject({ rkey, forward: true, attachmentCount: 0 });
 		expect(summary).not.toHaveProperty("attachmentKind");
 	});
@@ -1572,16 +1760,22 @@ describe("ChannelViews.summaries", () => {
 	it("carries the latest message's facets and drops custom emoji the policy disallows", async () => {
 		const own = `at://${COMMUNITY}/blue.moji.collection.item/kek`;
 		const foreign = "at://did:plc:otherspaceotherspaceother/blue.moji.collection.item/owl";
-		const emoji = (byteStart: number, byteEnd: number, uri: string) => ({
-			index: { byteStart, byteEnd },
-			features: [{ $type: "social.colibri.beta.richtext.facet#customEmoji", uri }],
-		});
+
+		const emoji = (byteStart: number, byteEnd: number, uri: string) => {
+			return {
+				index: { byteStart, byteEnd },
+				features: [{ $type: "social.colibri.beta.richtext.facet#customEmoji", uri }],
+			};
+		};
+
 		await putMessage(nextTid(), {
 			text: "fine :kek: :owl:",
 			facets: [emoji(5, 10, own), emoji(11, 16, foreign)],
 		});
+
 		const uris = async () => {
 			const [summary] = await summariesFor(AUTHOR_B);
+
 			return (summary?.facets ?? []).map(
 				(facet) => (facet.features[0] as { uri?: string } | undefined)?.uri,
 			);
@@ -1593,13 +1787,16 @@ describe("ChannelViews.summaries", () => {
 			.update(database.tables.communities)
 			.set({ customEmoji: "local" })
 			.where(eq(database.tables.communities.did, COMMUNITY));
+
 		expect(await uris()).toEqual([own]);
 
 		await database.db
 			.update(database.tables.communities)
 			.set({ customEmoji: "none" })
 			.where(eq(database.tables.communities.did, COMMUNITY));
+
 		const [summary] = await summariesFor(AUTHOR_B);
+
 		expect(summary).not.toHaveProperty("facets");
 	});
 
@@ -1618,16 +1815,21 @@ describe("ChannelViews.summaries", () => {
 		});
 
 		const summaries = await summariesFor(AUTHOR_B);
+
 		asListSummariesOutput({ summaries });
+
 		const [summary] = summaries;
 
 		expect(summary?.author).toBe(COMMUNITY);
+
 		expect(summary?.authorProfile).toMatchObject({
 			did: COMMUNITY,
 			displayName: "Alice Elsewhere",
 			bridge: { registration: "3lkbridgeaaaa", platform: "chat", remoteId: "alice-1" },
 		});
+
 		const avatar = new URL(summary?.authorProfile?.avatar ?? "");
+
 		expect(avatar.searchParams.get("space")).toBe(SPACE);
 	});
 
@@ -1650,11 +1852,13 @@ describe("ChannelViews.summaries", () => {
 	it("skips a withheld message, but shows it to its own author", async () => {
 		const visible = nextTid();
 		const hidden = nextTid();
+
 		await putMessage(visible);
 		await putMessage(hidden);
 		await putLabel(hidden, "hidden");
 
 		const [forMember] = await summariesFor(AUTHOR_B);
+
 		expect(forMember?.rkey).toBe(visible);
 
 		await database.db.insert(database.tables.members).values({
@@ -1663,12 +1867,15 @@ describe("ChannelViews.summaries", () => {
 			roles: [],
 			joinedAt: NOW,
 		});
+
 		const [forAuthor] = await summariesFor(AUTHOR_A);
+
 		expect(forAuthor?.rkey).toBe(hidden);
 	});
 
 	it("leaves out a channel whose only message was moved away", async () => {
 		const rkey = nextTid();
+
 		await putMessage(rkey);
 		await putThread();
 		await putMovedLabel(rkey, THREAD, nextTid());

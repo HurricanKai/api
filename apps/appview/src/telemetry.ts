@@ -53,6 +53,7 @@ const databaseVersion = async (database: TelemetryDeps["database"]): Promise<str
 				execute: (query: unknown) => Promise<{ rows: { version: string }[] }>;
 			}
 		).execute(sql`select current_setting('server_version_num') as version`)) ?? { rows: [] };
+
 		const number = Number(result.rows[0]?.version ?? 0);
 
 		return `postgres ${Math.floor(number / 10_000)}`;
@@ -67,12 +68,14 @@ const databaseVersion = async (database: TelemetryDeps["database"]): Promise<str
 
 export const createTelemetry = (deps: TelemetryDeps): Telemetry => {
 	const now = deps.now ?? (() => new Date());
+
 	const send =
 		deps.send ??
 		((url, heartbeat) =>
 			sendHeartbeat(url, heartbeat, {
 				userAgent: `colibri-appview/${deps.version}`,
 			}));
+
 	const { primary, tables } = deps.database;
 	const voiceSamples: number[] = [];
 	let disabledLogged = false;
@@ -108,6 +111,7 @@ export const createTelemetry = (deps: TelemetryDeps): Telemetry => {
 	const collect = async (state: State): Promise<Heartbeat> => {
 		const since = new Date(now().getTime() - 30 * 24 * 60 * 60_000).toISOString();
 		const [spaces] = await deps.database.db.select({ value: count() }).from(tables.communities);
+
 		const [users] = await deps.database.db
 			.select({ value: count() })
 			.from(tables.userPresence)
@@ -133,6 +137,7 @@ export const createTelemetry = (deps: TelemetryDeps): Telemetry => {
 		tick: async () => {
 			if (!deps.enabled) {
 				if (!disabledLogged) deps.log.info("telemetry.disabled");
+
 				disabledLogged = true;
 
 				return "disabled";
@@ -185,12 +190,15 @@ export const createTelemetry = (deps: TelemetryDeps): Telemetry => {
 
 export const startTelemetry = (deps: TelemetryDeps): Telemetry & { stop: () => void } => {
 	const telemetry = createTelemetry(deps);
+
 	const run = () => {
 		void telemetry
 			.tick()
 			.catch((error: unknown) => deps.log.warn({ err: error }, "telemetry.failed"));
 	};
+
 	const checks = setInterval(run, CHECK_MS);
+
 	const samples = deps.voice
 		? setInterval(() => {
 				void telemetry
@@ -207,7 +215,9 @@ export const startTelemetry = (deps: TelemetryDeps): Telemetry & { stop: () => v
 		...telemetry,
 		stop: () => {
 			clearInterval(checks);
+
 			if (samples) clearInterval(samples);
+
 			telemetry.stop();
 		},
 	};

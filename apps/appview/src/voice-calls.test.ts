@@ -128,6 +128,7 @@ describe("createVoiceCalls", () => {
 			serverMuted: true,
 			serverDeafened: true,
 		});
+
 		expect(await restarted.moderationOf("did:plc:other", ALICE)).toEqual({
 			serverMuted: false,
 			serverDeafened: false,

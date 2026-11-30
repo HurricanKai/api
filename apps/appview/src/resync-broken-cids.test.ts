@@ -12,11 +12,15 @@ const silent = { info: () => {} };
 
 let database: TestDatabase;
 
-const attachmentRecord = (link: string) => ({
-	text: "",
-	createdAt: NOW,
-	attachments: [{ blob: { $type: "blob", mimeType: "image/png", size: 4, ref: { $link: link } } }],
-});
+const attachmentRecord = (link: string) => {
+	return {
+		text: "",
+		createdAt: NOW,
+		attachments: [
+			{ blob: { $type: "blob", mimeType: "image/png", size: 4, ref: { $link: link } } },
+		],
+	};
+};
 
 const insertRepo = async (author: string, link: string) => {
 	await database.db.insert(database.tables.spaceRepos).values({
@@ -26,6 +30,7 @@ const insertRepo = async (author: string, link: string) => {
 		setHashBase64: "hash",
 		state: "active",
 	});
+
 	await database.db.insert(database.tables.records).values({
 		space: CHANNEL,
 		author,
@@ -37,10 +42,11 @@ const insertRepo = async (author: string, link: string) => {
 	});
 };
 
-const cursorOf = async (author: string) =>
-	(await database.db.select().from(database.tables.spaceRepos)).find(
+const cursorOf = async (author: string) => {
+	return (await database.db.select().from(database.tables.spaceRepos)).find(
 		(row) => row.author === author,
 	);
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -64,11 +70,13 @@ describe("resyncBrokenCids", () => {
 
 		expect(broken).toEqual([{ space: CHANNEL, author: BROKEN }]);
 		expect(queued).toEqual([`${CHANNEL} ${BROKEN}`]);
+
 		expect(await cursorOf(BROKEN)).toMatchObject({
 			appliedRev: null,
 			setHashBase64: null,
 			state: "pending",
 		});
+
 		expect(await cursorOf(HEALTHY)).toMatchObject({ appliedRev: "3lkrev0000001", state: "active" });
 	});
 });

@@ -24,37 +24,48 @@ const startServer = async (
 	reply: () => Reply,
 ): Promise<{ url: string; received: Received[]; server: Http2Server }> => {
 	const received: Received[] = [];
+
 	const server = createServer((request, response) => {
 		let body = "";
+
 		request.setEncoding("utf8");
+
 		request.on("data", (chunk: string) => {
 			body += chunk;
 		});
+
 		request.on("end", () => {
 			received.push({ headers: request.headers, body });
+
 			const { status, reason } = reply();
+
 			response.writeHead(status, { "content-type": "application/json" });
 			response.end(reason ? JSON.stringify({ reason }) : "");
 		});
 	});
+
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
 	const { port } = server.address() as AddressInfo;
+
 	return { url: `http://127.0.0.1:${port}`, received, server };
 };
 
-const subscription = (overrides: Partial<PushSubscriptionRow> = {}): PushSubscriptionRow => ({
-	id: "sub1",
-	actor: "did:plc:actor",
-	provider: "apns",
-	platform: "ios",
-	endpoint: null,
-	p256dh: null,
-	auth: null,
-	token: TOKEN,
-	environment: "production",
-	createdAt: "2026-10-02T00:00:00.000Z",
-	...overrides,
-});
+const subscription = (overrides: Partial<PushSubscriptionRow> = {}): PushSubscriptionRow => {
+	return {
+		id: "sub1",
+		actor: "did:plc:actor",
+		provider: "apns",
+		platform: "ios",
+		endpoint: null,
+		p256dh: null,
+		auth: null,
+		token: TOKEN,
+		environment: "production",
+		createdAt: "2026-10-02T00:00:00.000Z",
+		...overrides,
+	};
+};
 
 const payload: PushPayload = {
 	type: "message",
@@ -105,6 +116,7 @@ beforeEach(async () => {
 	productionReply = { status: 200 };
 	production = await startServer(() => productionReply);
 	sandbox = await startServer(() => ({ status: 200 }));
+
 	sender = apnsSender(
 		{ key: pem, keyId: "KEY1234567", teamId: "TEAM123456", topic: "social.colibri.app" },
 		{ hosts: { production: production.url, sandbox: sandbox.url } },
@@ -122,6 +134,7 @@ describe("apnsSender", () => {
 		expect(await sender.send(subscription(), payload)).toBe("delivered");
 
 		const [request] = production.received;
+
 		expect(request?.headers[":path"]).toBe(`/3/device/${TOKEN}`);
 		expect(request?.headers["apns-push-type"]).toBe("alert");
 		expect(request?.headers["apns-topic"]).toBe("social.colibri.app");
@@ -130,11 +143,14 @@ describe("apnsSender", () => {
 
 		const jwt = String(request?.headers.authorization).replace(/^bearer /, "");
 		const [header, claims, signature] = jwt.split(".");
+
 		expect(JSON.parse(Buffer.from(header ?? "", "base64url").toString())).toEqual({
 			alg: "ES256",
 			kid: "KEY1234567",
 		});
+
 		expect(JSON.parse(Buffer.from(claims ?? "", "base64url").toString()).iss).toBe("TEAM123456");
+
 		expect(
 			verify(
 				"sha256",
@@ -149,6 +165,7 @@ describe("apnsSender", () => {
 
 	it("posts read, delete and edit updates as background pushes", async () => {
 		expect(await sender.send(subscription(), readPayload)).toBe("delivered");
+
 		expect(
 			await sender.send(subscription(), {
 				...payload,
@@ -158,9 +175,11 @@ describe("apnsSender", () => {
 		).toBe("delivered");
 
 		const [read, edit] = production.received;
+
 		expect(read?.headers["apns-push-type"]).toBe("background");
 		expect(read?.headers["apns-priority"]).toBe("5");
 		expect(read?.headers["apns-collapse-id"]).toBeUndefined();
+
 		expect(JSON.parse(read?.body ?? "")).toEqual({
 			aps: { "content-available": 1, badge: 2 },
 			type: "read",
@@ -219,6 +238,7 @@ describe("apnsBody", () => {
 
 	it("puts every data field next to aps", () => {
 		const { aps: _aps, ...rest } = apnsBody(payload);
+
 		expect(rest).toEqual(payload.data);
 	});
 
@@ -227,6 +247,7 @@ describe("apnsBody", () => {
 			...payload,
 			data: { ...payload.data, imageUrl: "https://appview.example/blob" },
 		});
+
 		expect(body.imageUrl).toBe("https://appview.example/blob");
 		expect((body.aps as { alert: { body: string } }).alert.body).toBe("hello there");
 	});
@@ -235,11 +256,13 @@ describe("apnsBody", () => {
 		const aps = apnsBody({ ...payload, kind: "message", title: "New message" }).aps as {
 			"interruption-level": string;
 		};
+
 		expect(aps["interruption-level"]).toBe("active");
 	});
 
 	it("sends a zero badge when the count is missing or malformed", () => {
 		const aps = apnsBody({ ...readPayload, data: { ...readPayload.data, badge: "x" } }).aps;
+
 		expect(aps).toEqual({ "content-available": 1, badge: 0 });
 	});
 });

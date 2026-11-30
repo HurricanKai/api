@@ -25,28 +25,34 @@ async function createRoom(rawRouter = createFakeRouter()) {
 			webRtcTransportOptions,
 		},
 	);
+
 	return { room, rawRouter };
 }
 
 describe("mediaCodecs", () => {
 	it("asks opus for inband fec and dtx", () => {
 		const opus = mediaCodecs().find((codec) => codec.mimeType === "audio/opus");
+
 		expect(opus?.parameters).toMatchObject({ useinbandfec: 1, usedtx: 1 });
 	});
 
 	it("keeps VP8 as the default video codec and offers VP9 and H264 up to 1080p", () => {
 		const video = mediaCodecs().filter((codec) => codec.kind === "video");
+
 		expect(video.map((codec) => codec.mimeType)).toEqual([
 			"video/VP8",
 			"video/VP9",
 			"video/H264",
 			"video/H264",
 		]);
+
 		expect(video[1]?.parameters).toEqual({ "profile-id": 0 });
+
 		expect(video.slice(2).map((codec) => codec.parameters?.["profile-level-id"])).toEqual([
 			"42e028",
 			"640028",
 		]);
+
 		for (const codec of video) {
 			expect(codec.rtcpFeedback).toContainEqual({ type: "nack", parameter: "pli" });
 			expect(codec.rtcpFeedback).toContainEqual({ type: "transport-cc" });
@@ -57,6 +63,7 @@ describe("mediaCodecs", () => {
 describe("buildWebRtcTransportOptions", () => {
 	it("declares both a udp and a tcp listen info", () => {
 		const options = buildWebRtcTransportOptions({ listenIp: "0.0.0.0" });
+
 		expect(options.listenInfos).toEqual([
 			{ ip: "0.0.0.0", announcedAddress: undefined, protocol: "udp" },
 			{ ip: "0.0.0.0", announcedAddress: undefined, protocol: "tcp" },
@@ -65,6 +72,7 @@ describe("buildWebRtcTransportOptions", () => {
 
 	it("omits the initial outgoing bitrate when none is configured", () => {
 		const options = buildWebRtcTransportOptions({ listenIp: "0.0.0.0" });
+
 		expect(options.initialAvailableOutgoingBitrate).toBeUndefined();
 	});
 
@@ -73,6 +81,7 @@ describe("buildWebRtcTransportOptions", () => {
 			listenIp: "0.0.0.0",
 			initialAvailableOutgoingBitrate: 300_000,
 		});
+
 		expect(options.initialAvailableOutgoingBitrate).toBe(300_000);
 	});
 
@@ -81,6 +90,7 @@ describe("buildWebRtcTransportOptions", () => {
 			listenIp: "0.0.0.0",
 			announcedIp: "203.0.113.1",
 		});
+
 		expect(options.listenInfos).toEqual([
 			{ ip: "0.0.0.0", announcedAddress: "203.0.113.1", protocol: "udp" },
 			{ ip: "0.0.0.0", announcedAddress: "203.0.113.1", protocol: "tcp" },
@@ -89,6 +99,7 @@ describe("buildWebRtcTransportOptions", () => {
 
 	it("routes transports through the worker's WebRtcServer when one is given", () => {
 		const webRtcServer = { id: "server-1" } as unknown as WebRtcServer;
+
 		const options = buildWebRtcTransportOptions({
 			listenIp: "0.0.0.0",
 			webRtcServer,
@@ -109,6 +120,7 @@ describe("VoiceRoom", () => {
 	it("emits participant-joined the first time a did creates a transport", async () => {
 		const { room } = await createRoom();
 		const joined: string[] = [];
+
 		room.on("participant-joined", ({ did }) => joined.push(did));
 
 		await room.createTransport("did:plc:a", "send");
@@ -121,9 +133,11 @@ describe("VoiceRoom", () => {
 	it("produces, tracks and reports producers in a snapshot", async () => {
 		const { room } = await createRoom();
 		const added: unknown[] = [];
+
 		room.on("producer-added", (event) => added.push(event));
 
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const producer = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -133,6 +147,7 @@ describe("VoiceRoom", () => {
 		expect(added).toEqual([
 			{ did: "did:plc:a", producerId: producer.id, kind: "audio", source: "mic", paused: false },
 		]);
+
 		expect(room.snapshotProducers()).toEqual([
 			{ did: "did:plc:a", producerId: producer.id, kind: "audio", source: "mic", paused: false },
 		]);
@@ -141,6 +156,7 @@ describe("VoiceRoom", () => {
 	it("registers mic producers with the audio level observer", async () => {
 		const { room, rawRouter } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const producer = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -155,6 +171,7 @@ describe("VoiceRoom", () => {
 	it("does not register a screen share audio producer with the audio level observer", async () => {
 		const { room, rawRouter } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -167,9 +184,11 @@ describe("VoiceRoom", () => {
 	it("closes a producer and removes it from the snapshot", async () => {
 		const { room } = await createRoom();
 		const removed: unknown[] = [];
+
 		room.on("producer-removed", (event) => removed.push(event));
 
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const producer = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -185,14 +204,17 @@ describe("VoiceRoom", () => {
 	it("reports camera and screen sharing from the participant's video producers", async () => {
 		const { room } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
-		const produce = (kind: "audio" | "video", source: string) =>
-			room.produce("did:plc:a", transport.id, { kind, rtpParameters: {} as never, source });
+
+		const produce = (kind: "audio" | "video", source: string) => {
+			return room.produce("did:plc:a", transport.id, { kind, rtpParameters: {} as never, source });
+		};
 
 		await produce("audio", "mic");
 		await produce("audio", "screen");
 		expect(room.getSharing("did:plc:a")).toEqual({ camera: false, screen: false });
 
 		const camera = await produce("video", "camera");
+
 		await produce("video", "screen");
 		expect(room.getSharing("did:plc:a")).toEqual({ camera: true, screen: true });
 
@@ -204,9 +226,11 @@ describe("VoiceRoom", () => {
 	it("removes a participant and their producers on leave", async () => {
 		const { room } = await createRoom();
 		const left: unknown[] = [];
+
 		room.on("participant-left", (event) => left.push(event));
 
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -225,6 +249,7 @@ describe("VoiceRoom voice state", () => {
 	it("starts a mic producer paused when the participant is already muted", async () => {
 		const { room } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		await room.setServerState("did:plc:a", { muted: true });
 
 		const producer = await room.produce("did:plc:a", transport.id, {
@@ -239,6 +264,7 @@ describe("VoiceRoom voice state", () => {
 	it("pauses an existing mic producer when muted and resumes it when unmuted", async () => {
 		const { room } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const producer = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -255,6 +281,7 @@ describe("VoiceRoom voice state", () => {
 	it("does not pause a non mic producer when muted", async () => {
 		const { room } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const producer = await room.produce("did:plc:a", transport.id, {
 			kind: "video",
 			rtpParameters: {} as never,
@@ -268,6 +295,7 @@ describe("VoiceRoom voice state", () => {
 	it("keeps screen share sound running when the sharer mutes", async () => {
 		const { room } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const screenSound = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -284,6 +312,7 @@ describe("VoiceRoom voice state", () => {
 	it("resumes screen share sound when a server mute lifts while the sharer stays self-muted", async () => {
 		const { room } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const screenSound = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -301,6 +330,7 @@ describe("VoiceRoom voice state", () => {
 	it("starts screen share sound unpaused while the sharer is muted", async () => {
 		const { room } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		await room.setSelfState("did:plc:a", { muted: true });
 
 		const screenSound = await room.produce("did:plc:a", transport.id, {
@@ -315,6 +345,7 @@ describe("VoiceRoom voice state", () => {
 	it("pauses consumers when deafened and refuses to resume them until undeafened", async () => {
 		const { room } = await createRoom();
 		const sendTransport = await room.createTransport("did:plc:speaker", "send");
+
 		const producer = await room.produce("did:plc:speaker", sendTransport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -322,6 +353,7 @@ describe("VoiceRoom voice state", () => {
 		});
 
 		const recvTransport = await room.createTransport("did:plc:listener", "recv");
+
 		const consumer = await room.consume("did:plc:listener", recvTransport.id, {
 			producerId: producer.id,
 			rtpCapabilities: {},
@@ -341,6 +373,7 @@ describe("VoiceRoom voice state", () => {
 	it("keeps video running for a deafened listener", async () => {
 		const { room } = await createRoom();
 		const sendTransport = await room.createTransport("did:plc:sharer", "send");
+
 		const producer = await room.produce("did:plc:sharer", sendTransport.id, {
 			kind: "video",
 			rtpParameters: {} as never,
@@ -348,10 +381,12 @@ describe("VoiceRoom voice state", () => {
 		});
 
 		const recvTransport = await room.createTransport("did:plc:listener", "recv");
+
 		const consumer = await room.consume("did:plc:listener", recvTransport.id, {
 			producerId: producer.id,
 			rtpCapabilities: {},
 		});
+
 		await room.setSelfState("did:plc:listener", { deafened: true });
 		await room.resumeConsumer("did:plc:listener", consumer.id);
 		expect(consumer.paused).toBe(false);
@@ -364,11 +399,13 @@ describe("VoiceRoom voice state", () => {
 	it("asks for a keyframe when a video consumer resumes", async () => {
 		const { room } = await createRoom();
 		const sendTransport = await room.createTransport("did:plc:sharer", "send");
+
 		const video = await room.produce("did:plc:sharer", sendTransport.id, {
 			kind: "video",
 			rtpParameters: {} as never,
 			source: "screen",
 		});
+
 		const audio = await room.produce("did:plc:sharer", sendTransport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -376,19 +413,23 @@ describe("VoiceRoom voice state", () => {
 		});
 
 		const recvTransport = await room.createTransport("did:plc:viewer", "recv");
+
 		const videoConsumer = await room.consume("did:plc:viewer", recvTransport.id, {
 			producerId: video.id,
 			rtpCapabilities: {},
 		});
+
 		const audioConsumer = await room.consume("did:plc:viewer", recvTransport.id, {
 			producerId: audio.id,
 			rtpCapabilities: {},
 		});
+
 		await room.resumeConsumer("did:plc:viewer", videoConsumer.id);
 		await room.resumeConsumer("did:plc:viewer", audioConsumer.id);
 
 		const fakeVideo = videoConsumer as unknown as { requestKeyFrame: ReturnType<typeof vi.fn> };
 		const fakeAudio = audioConsumer as unknown as { requestKeyFrame: ReturnType<typeof vi.fn> };
+
 		expect(fakeVideo.requestKeyFrame).toHaveBeenCalledTimes(1);
 		expect(fakeAudio.requestKeyFrame).not.toHaveBeenCalled();
 	});
@@ -397,11 +438,13 @@ describe("VoiceRoom voice state", () => {
 		const { room } = await createRoom();
 		const sendTransport = await room.createTransport("did:plc:sharer", "send");
 		const produce = (sendTransport as unknown as { produce: ReturnType<typeof vi.fn> }).produce;
+
 		await room.produce("did:plc:sharer", sendTransport.id, {
 			kind: "video",
 			rtpParameters: {} as never,
 			source: "screen",
 		});
+
 		await room.produce("did:plc:sharer", sendTransport.id, {
 			kind: "video",
 			rtpParameters: {} as never,
@@ -411,12 +454,14 @@ describe("VoiceRoom voice state", () => {
 		expect(produce.mock.calls[0]?.[0]).toMatchObject({
 			keyFrameRequestDelay: SCREEN_KEYFRAME_REQUEST_DELAY_MS,
 		});
+
 		expect(produce.mock.calls[1]?.[0]).not.toHaveProperty("keyFrameRequestDelay");
 	});
 
 	it("emits voice-state-changed with the resulting state and its origin", async () => {
 		const { room } = await createRoom();
 		const changes: unknown[] = [];
+
 		room.on("voice-state-changed", (event) => changes.push(event));
 
 		await room.createTransport("did:plc:a", "send");
@@ -441,6 +486,7 @@ describe("VoiceRoom voice state", () => {
 				serverDeafened: false,
 			},
 		]);
+
 		expect(room.getVoiceState("did:plc:a")).toEqual({
 			muted: true,
 			deafened: true,
@@ -452,6 +498,7 @@ describe("VoiceRoom voice state", () => {
 	it("keeps a permission mute in place when a moderator unmutes", async () => {
 		const { room } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const mic = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -464,6 +511,7 @@ describe("VoiceRoom voice state", () => {
 		await room.setSelfState("did:plc:a", { muted: false });
 
 		expect(mic.paused).toBe(true);
+
 		expect(room.getVoiceState("did:plc:a")).toEqual({
 			muted: true,
 			deafened: false,
@@ -479,6 +527,7 @@ describe("VoiceRoom voice state", () => {
 
 	it("keeps a moderator mute in place when the permission comes back", async () => {
 		const { room } = await createRoom();
+
 		await room.createTransport("did:plc:a", "send");
 
 		await room.setRestriction("did:plc:a", { muted: true, deafened: false });
@@ -491,6 +540,7 @@ describe("VoiceRoom voice state", () => {
 	it("silences only the microphone of a member without voice.speak", async () => {
 		const { room } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		await room.setRestriction("did:plc:a", { muted: true, deafened: false });
 
 		const mic = await room.produce("did:plc:a", transport.id, {
@@ -498,6 +548,7 @@ describe("VoiceRoom voice state", () => {
 			rtpParameters: {} as never,
 			source: "mic",
 		});
+
 		const screenSound = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -511,11 +562,13 @@ describe("VoiceRoom voice state", () => {
 	it("deafens a member without voice.listen and still sends them video", async () => {
 		const { room } = await createRoom();
 		const sendTransport = await room.createTransport("did:plc:sharer", "send");
+
 		const audio = await room.produce("did:plc:sharer", sendTransport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
 			source: "mic",
 		});
+
 		const video = await room.produce("did:plc:sharer", sendTransport.id, {
 			kind: "video",
 			rtpParameters: {} as never,
@@ -523,14 +576,17 @@ describe("VoiceRoom voice state", () => {
 		});
 
 		const recvTransport = await room.createTransport("did:plc:listener", "recv");
+
 		const audioConsumer = await room.consume("did:plc:listener", recvTransport.id, {
 			producerId: audio.id,
 			rtpCapabilities: {},
 		});
+
 		const videoConsumer = await room.consume("did:plc:listener", recvTransport.id, {
 			producerId: video.id,
 			rtpCapabilities: {},
 		});
+
 		await room.resumeConsumer("did:plc:listener", audioConsumer.id);
 		await room.resumeConsumer("did:plc:listener", videoConsumer.id);
 
@@ -540,6 +596,7 @@ describe("VoiceRoom voice state", () => {
 
 		expect(audioConsumer.paused).toBe(true);
 		expect(videoConsumer.paused).toBe(false);
+
 		expect(room.getVoiceState("did:plc:listener")).toMatchObject({
 			deafened: true,
 			serverDeafened: true,
@@ -552,6 +609,7 @@ describe("VoiceRoom voice state", () => {
 
 	it("reports a silent default for a did that never joined", async () => {
 		const { room } = await createRoom();
+
 		expect(room.getVoiceState("did:plc:unknown")).toEqual({
 			muted: false,
 			deafened: false,
@@ -563,6 +621,7 @@ describe("VoiceRoom voice state", () => {
 	it("does not let a participant unmute themselves out of a server mute", async () => {
 		const { room } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const producer = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -579,6 +638,7 @@ describe("VoiceRoom voice state", () => {
 	it("keeps a self mute after a moderator lifts a server mute", async () => {
 		const { room } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const producer = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -605,14 +665,18 @@ describe("VoiceRoom speaking detection", () => {
 
 	it("emits speaking-changed start immediately and stop after the debounce window", async () => {
 		const rawRouter = createFakeRouter();
+
 		const room = await VoiceRoom.create(asRouter(rawRouter), "channel", {
 			webRtcTransportOptions,
 			speakingDebounceMs: 1_000,
 		});
+
 		const events: unknown[] = [];
+
 		room.on("speaking-changed", (event) => events.push(event));
 
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const producer = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -626,6 +690,7 @@ describe("VoiceRoom speaking detection", () => {
 		expect(events).toEqual([{ did: "did:plc:a", speaking: true }]);
 
 		await vi.advanceTimersByTimeAsync(1_000);
+
 		expect(events).toEqual([
 			{ did: "did:plc:a", speaking: true },
 			{ did: "did:plc:a", speaking: false },
@@ -634,14 +699,18 @@ describe("VoiceRoom speaking detection", () => {
 
 	it("stops a speaker that leaves mid-word", async () => {
 		const rawRouter = createFakeRouter();
+
 		const room = await VoiceRoom.create(asRouter(rawRouter), "channel", {
 			webRtcTransportOptions,
 			speakingDebounceMs: 1_000,
 		});
+
 		const events: unknown[] = [];
+
 		room.on("speaking-changed", (event) => events.push(event));
 
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const producer = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -659,20 +728,26 @@ describe("VoiceRoom speaking detection", () => {
 
 	it("lets setSpeaking override the level observer for that peer only", async () => {
 		const rawRouter = createFakeRouter();
+
 		const room = await VoiceRoom.create(asRouter(rawRouter), "channel", {
 			webRtcTransportOptions,
 			speakingDebounceMs: 1_000,
 		});
+
 		const events: unknown[] = [];
+
 		room.on("speaking-changed", (event) => events.push(event));
 
 		const transportA = await room.createTransport("did:plc:a", "send");
+
 		const producerA = await room.produce("did:plc:a", transportA.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
 			source: "mic",
 		});
+
 		const transportB = await room.createTransport("did:plc:b", "send");
+
 		const producerB = await room.produce("did:plc:b", transportB.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -683,6 +758,7 @@ describe("VoiceRoom speaking detection", () => {
 		expect(events).toEqual([{ did: "did:plc:a", speaking: true }]);
 
 		room.setSpeaking("did:plc:a", false);
+
 		expect(events).toEqual([
 			{ did: "did:plc:a", speaking: true },
 			{ did: "did:plc:a", speaking: false },
@@ -692,6 +768,7 @@ describe("VoiceRoom speaking detection", () => {
 			{ producer: { id: producerA.id }, volume: -20 },
 			{ producer: { id: producerB.id }, volume: -20 },
 		]);
+
 		expect(events).toEqual([
 			{ did: "did:plc:a", speaking: true },
 			{ did: "did:plc:a", speaking: false },
@@ -701,6 +778,7 @@ describe("VoiceRoom speaking detection", () => {
 		room.setSpeaking("did:plc:a", true);
 		rawRouter.audioLevelObserver.emit("silence");
 		await vi.advanceTimersByTimeAsync(1_000);
+
 		expect(events).toEqual([
 			{ did: "did:plc:a", speaking: true },
 			{ did: "did:plc:a", speaking: false },
@@ -712,10 +790,13 @@ describe("VoiceRoom speaking detection", () => {
 
 	it("forces a client-reported speaker to false on self mute and server mute", async () => {
 		const rawRouter = createFakeRouter();
+
 		const room = await VoiceRoom.create(asRouter(rawRouter), "channel", {
 			webRtcTransportOptions,
 		});
+
 		const events: unknown[] = [];
+
 		room.on("speaking-changed", (event) => events.push(event));
 		await room.createTransport("did:plc:a", "send");
 
@@ -744,6 +825,7 @@ describe("VoiceRoom transport lifecycle", () => {
 
 	it("rejects work against a closed room", async () => {
 		const { room } = await createRoom(router);
+
 		await room.close();
 		await expect(room.createTransport("did:plc:a", "send")).rejects.toThrow(/closed/);
 	});
@@ -751,9 +833,11 @@ describe("VoiceRoom transport lifecycle", () => {
 	it("closes a transport mediasoup reports as dead, and drops its producers", async () => {
 		const { room } = await createRoom(router);
 		const rawTransport = createFakeTransport();
+
 		router.createWebRtcTransport.mockResolvedValueOnce(rawTransport);
 
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -764,6 +848,7 @@ describe("VoiceRoom transport lifecycle", () => {
 
 		expect(rawTransport.close).toHaveBeenCalled();
 		expect(room.snapshotProducers()).toEqual([]);
+
 		await expect(room.connectTransport("did:plc:a", rawTransport.id, {} as never)).rejects.toThrow(
 			/no transport/,
 		);
@@ -772,6 +857,7 @@ describe("VoiceRoom transport lifecycle", () => {
 	it("closes a transport that fails ice, not only one that closes", async () => {
 		const { room } = await createRoom(router);
 		const rawTransport = createFakeTransport();
+
 		router.createWebRtcTransport.mockResolvedValueOnce(rawTransport);
 
 		await room.createTransport("did:plc:a", "send");
@@ -784,11 +870,14 @@ describe("VoiceRoom transport lifecycle", () => {
 describe("VoiceRoom moderation", () => {
 	it("keeps a server mute across a rejoin", async () => {
 		const { room } = await createRoom();
+
 		await room.createTransport("did:plc:a", "send");
 		await room.setServerState("did:plc:a", { muted: true });
 
 		await room.leave("did:plc:a");
+
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const producer = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -802,6 +891,7 @@ describe("VoiceRoom moderation", () => {
 	it("pauses every audio producer a mute applies to, whatever its source", async () => {
 		const { room } = await createRoom();
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const screenAudio = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -815,9 +905,11 @@ describe("VoiceRoom moderation", () => {
 
 	it("records a mute for someone who has joined but carries no media yet", async () => {
 		const { room } = await createRoom();
+
 		await room.setServerState("did:plc:a", { muted: true });
 
 		const transport = await room.createTransport("did:plc:a", "send");
+
 		const producer = await room.produce("did:plc:a", transport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -832,6 +924,7 @@ describe("VoiceRoom participant creation", () => {
 	it("does not invent a participant from a frame naming an unknown transport", async () => {
 		const { room } = await createRoom();
 		const joined: string[] = [];
+
 		room.on("participant-joined", ({ did }) => joined.push(did));
 
 		await expect(
@@ -847,14 +940,18 @@ describe("VoiceRoom codec support", () => {
 	async function shareScreen(rawRouter = createFakeRouter()) {
 		const { room } = await createRoom(rawRouter);
 		const sendTransport = await room.createTransport("did:plc:sharer", "send");
+
 		const screen = await room.produce("did:plc:sharer", sendTransport.id, {
 			kind: "video",
 			rtpParameters: {} as never,
 			source: "screen",
 		});
+
 		const recvTransport = await room.createTransport("did:plc:viewer", "recv");
 		const reports: Array<{ did: string; producerId: string }> = [];
+
 		room.on("codec-unsupported", (event) => reports.push(event));
+
 		return { room, rawRouter, sendTransport, screen, recvTransport, reports };
 	}
 
@@ -867,16 +964,20 @@ describe("VoiceRoom codec support", () => {
 		});
 
 		expect(consumer.producerId).toBe(screen.id);
+
 		expect(rawRouter.canConsume).toHaveBeenCalledWith({
 			producerId: screen.id,
 			rtpCapabilities: {},
 		});
+
 		expect(reports).toEqual([]);
 	});
 
 	it("refuses a screen share the viewer cannot decode and tells its owner once", async () => {
 		const { room, rawRouter, screen, recvTransport, reports } = await shareScreen();
+
 		rawRouter.canConsume.mockReturnValue(false);
+
 		const consume = (recvTransport as unknown as { consume: ReturnType<typeof vi.fn> }).consume;
 
 		for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -894,7 +995,9 @@ describe("VoiceRoom codec support", () => {
 
 	it("tells the owner once even when several viewers cannot decode the screen share", async () => {
 		const { room, rawRouter, screen, recvTransport, reports } = await shareScreen();
+
 		rawRouter.canConsume.mockReturnValue(false);
+
 		const secondTransport = await room.createTransport("did:plc:second", "recv");
 
 		await expect(
@@ -903,6 +1006,7 @@ describe("VoiceRoom codec support", () => {
 				rtpCapabilities: {},
 			}),
 		).rejects.toThrow();
+
 		await expect(
 			room.consume("did:plc:second", secondTransport.id, {
 				producerId: screen.id,
@@ -915,6 +1019,7 @@ describe("VoiceRoom codec support", () => {
 
 	it("reports a new screen share producer again after the old one closed", async () => {
 		const { room, rawRouter, sendTransport, screen, recvTransport, reports } = await shareScreen();
+
 		rawRouter.canConsume.mockReturnValue(false);
 
 		await expect(
@@ -923,6 +1028,7 @@ describe("VoiceRoom codec support", () => {
 				rtpCapabilities: {},
 			}),
 		).rejects.toThrow();
+
 		room.closeProducer("did:plc:sharer", screen.id);
 
 		const next = await room.produce("did:plc:sharer", sendTransport.id, {
@@ -930,6 +1036,7 @@ describe("VoiceRoom codec support", () => {
 			rtpParameters: {} as never,
 			source: "screen",
 		});
+
 		await expect(
 			room.consume("did:plc:viewer", recvTransport.id, {
 				producerId: next.id,
@@ -945,12 +1052,15 @@ describe("VoiceRoom codec support", () => {
 
 	it("leaves microphone and camera consumption to mediasoup", async () => {
 		const { room, rawRouter, sendTransport, recvTransport, reports } = await shareScreen();
+
 		rawRouter.canConsume.mockReturnValue(false);
+
 		const camera = await room.produce("did:plc:sharer", sendTransport.id, {
 			kind: "video",
 			rtpParameters: {} as never,
 			source: "camera",
 		});
+
 		const mic = await room.produce("did:plc:sharer", sendTransport.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -961,6 +1071,7 @@ describe("VoiceRoom codec support", () => {
 			producerId: camera.id,
 			rtpCapabilities: {},
 		});
+
 		const micConsumer = await room.consume("did:plc:viewer", recvTransport.id, {
 			producerId: mic.id,
 			rtpCapabilities: {},
@@ -978,11 +1089,13 @@ type FakeConsumer = ReturnType<typeof createFakeConsumer>;
 async function consumeMedia(source: "camera" | "screen" = "camera") {
 	const { room, rawRouter } = await createRoom();
 	const sendTransport = await room.createTransport("did:plc:sharer", "send");
+
 	const video = await room.produce("did:plc:sharer", sendTransport.id, {
 		kind: "video",
 		rtpParameters: {} as never,
 		source,
 	});
+
 	const audio = await room.produce("did:plc:sharer", sendTransport.id, {
 		kind: "audio",
 		rtpParameters: {} as never,
@@ -990,10 +1103,12 @@ async function consumeMedia(source: "camera" | "screen" = "camera") {
 	});
 
 	const recvTransport = await room.createTransport("did:plc:viewer", "recv");
+
 	const videoConsumer = await room.consume("did:plc:viewer", recvTransport.id, {
 		producerId: video.id,
 		rtpCapabilities: {},
 	});
+
 	const audioConsumer = await room.consume("did:plc:viewer", recvTransport.id, {
 		producerId: audio.id,
 		rtpCapabilities: {},
@@ -1040,16 +1155,21 @@ describe("VoiceRoom consumer preferences", () => {
 	it("skips layers for a consumer of a single layer producer", async () => {
 		const { room, rawRouter } = await createRoom();
 		const sendTransport = await room.createTransport("did:plc:sharer", "send");
+
 		const video = await room.produce("did:plc:sharer", sendTransport.id, {
 			kind: "video",
 			rtpParameters: {} as never,
 			source: "camera",
 		});
+
 		const rawRecv = createFakeTransport();
 		const simple = createFakeConsumer(video.id, "video", "simple");
+
 		rawRecv.consume.mockResolvedValueOnce(simple);
 		rawRouter.createWebRtcTransport.mockResolvedValueOnce(rawRecv);
+
 		const recvTransport = await room.createTransport("did:plc:viewer", "recv");
+
 		await room.consume("did:plc:viewer", recvTransport.id, {
 			producerId: video.id,
 			rtpCapabilities: {},
@@ -1066,6 +1186,7 @@ describe("VoiceRoom consumer preferences", () => {
 
 	it("pauses a video consumer and resumes it with a keyframe", async () => {
 		const { room, videoConsumer } = await consumeMedia();
+
 		await room.resumeConsumer("did:plc:viewer", videoConsumer.id);
 		videoConsumer.requestKeyFrame.mockClear();
 
@@ -1073,6 +1194,7 @@ describe("VoiceRoom consumer preferences", () => {
 			spatialLayer: 0,
 			paused: true,
 		});
+
 		expect(videoConsumer.paused).toBe(true);
 		expect(videoConsumer.requestKeyFrame).not.toHaveBeenCalled();
 
@@ -1080,12 +1202,14 @@ describe("VoiceRoom consumer preferences", () => {
 			spatialLayer: 2,
 			paused: false,
 		});
+
 		expect(videoConsumer.paused).toBe(false);
 		expect(videoConsumer.requestKeyFrame).toHaveBeenCalledTimes(1);
 	});
 
 	it("does not ask for a keyframe when a running consumer only changes layers", async () => {
 		const { room, videoConsumer } = await consumeMedia();
+
 		await room.resumeConsumer("did:plc:viewer", videoConsumer.id);
 		videoConsumer.requestKeyFrame.mockClear();
 
@@ -1105,6 +1229,7 @@ describe("VoiceRoom consumer preferences", () => {
 			spatialLayer: 0,
 			paused: true,
 		});
+
 		await room.resumeConsumer("did:plc:viewer", videoConsumer.id);
 
 		expect(videoConsumer.paused).toBe(true);
@@ -1112,6 +1237,7 @@ describe("VoiceRoom consumer preferences", () => {
 
 	it("never resumes a consumer that deafen keeps paused", async () => {
 		const { room, audioConsumer } = await consumeMedia();
+
 		await room.resumeConsumer("did:plc:viewer", audioConsumer.id);
 		await room.setSelfState("did:plc:viewer", { deafened: true });
 		audioConsumer.resume.mockClear();
@@ -1127,7 +1253,9 @@ describe("VoiceRoom consumer preferences", () => {
 
 	it("keeps a viewer paused consumer paused when the viewer undeafens", async () => {
 		const { room, audioConsumer } = await consumeMedia();
+
 		await room.resumeConsumer("did:plc:viewer", audioConsumer.id);
+
 		await room.setConsumerPreference("did:plc:viewer", audioConsumer.id, {
 			spatialLayer: 0,
 			paused: true,
@@ -1141,6 +1269,7 @@ describe("VoiceRoom consumer preferences", () => {
 
 	it("keeps video preferences independent of deafen", async () => {
 		const { room, videoConsumer } = await consumeMedia();
+
 		await room.setSelfState("did:plc:viewer", { deafened: true });
 
 		await room.setConsumerPreference("did:plc:viewer", videoConsumer.id, {
@@ -1153,6 +1282,7 @@ describe("VoiceRoom consumer preferences", () => {
 
 	it("rejects a preference for a consumer another participant owns", async () => {
 		const { room, sendTransport, video, videoConsumer } = await consumeMedia();
+
 		await room.consume("did:plc:sharer", sendTransport.id, {
 			producerId: video.id,
 			rtpCapabilities: {},
@@ -1164,6 +1294,7 @@ describe("VoiceRoom consumer preferences", () => {
 				paused: true,
 			}),
 		).rejects.toThrow(/no consumer/);
+
 		expect(videoConsumer.pause).not.toHaveBeenCalled();
 		expect(videoConsumer.setPreferredLayers).not.toHaveBeenCalled();
 	});
@@ -1195,6 +1326,7 @@ describe("VoiceRoom bandwidth", () => {
 		const { room, rawRouter } = await createRoom();
 		const rawSend = createFakeTransport();
 		const rawRecv = createFakeTransport();
+
 		rawRouter.createWebRtcTransport.mockResolvedValueOnce(rawSend);
 		rawRouter.createWebRtcTransport.mockResolvedValueOnce(rawRecv);
 
@@ -1210,11 +1342,15 @@ describe("VoiceRoom across workers", () => {
 	async function spreadRoom(participantsPerRouter = 2) {
 		const primary = createFakeRouter();
 		const extras: ReturnType<typeof createFakeRouter>[] = [];
+
 		const extraRouter = vi.fn(async (_busy: readonly number[]) => {
 			const router = createFakeRouter();
+
 			extras.push(router);
+
 			return { router: asRouter(router), webRtcTransportOptions, worker: extras.length };
 		});
+
 		const room = await VoiceRoom.create(asRouter(primary), "at://did:plc:c/vc", {
 			webRtcTransportOptions,
 			worker: 0,
@@ -1254,12 +1390,15 @@ describe("VoiceRoom across workers", () => {
 		const { room, primary, extras } = await spreadRoom(1);
 
 		const sendA = await room.createTransport("did:plc:a", "send");
+
 		await room.produce("did:plc:a", sendA.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
 			source: "mic",
 		});
+
 		const sendB = await room.createTransport("did:plc:b", "send");
+
 		const fromB = await room.produce("did:plc:b", sendB.id, {
 			kind: "audio",
 			rtpParameters: {} as never,
@@ -1271,10 +1410,12 @@ describe("VoiceRoom across workers", () => {
 		expect(primary.pipeToRouter).toHaveBeenCalledWith(
 			expect.objectContaining({ router: asRouter(extra as ReturnType<typeof createFakeRouter>) }),
 		);
+
 		expect(extra?.pipeToRouter).toHaveBeenCalledWith({
 			producerId: fromB.id,
 			router: asRouter(primary),
 		});
+
 		expect(primary.audioLevelObserver.addProducer).toHaveBeenCalledWith({
 			producerId: fromB.id,
 		});

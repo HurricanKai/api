@@ -49,9 +49,12 @@ const fakeWriter = (): CommunityWriter => {
 		spaces: (community: string) => communitySpaces(community),
 		put: async (community: string, write: RecordWrite) => {
 			writes.push({ community, write });
+
 			const rkey = write.rkey ?? `generated-${writes.length}`;
+
 			if (write.collection === COLLECTIONS.member) {
 				const record = write.record as { subject: string; roles?: string[]; joinedAt: string };
+
 				await database.db
 					.insert(database.tables.members)
 					.values({
@@ -66,8 +69,10 @@ const fakeWriter = (): CommunityWriter => {
 						set: { roles: record.roles ?? [] },
 					});
 			}
+
 			if (write.collection === COLLECTIONS.category) {
 				const record = write.record as CategoryRecord;
+
 				const fields = {
 					name: record.name,
 					channelOrder: record.channelOrder,
@@ -78,6 +83,7 @@ const fakeWriter = (): CommunityWriter => {
 					visibleToMembers: record.visibleToMembers ?? [],
 					permissionOverrides: record.permissionOverrides ?? null,
 				};
+
 				await database.db
 					.insert(database.tables.categories)
 					.values({ community, rkey, ...fields })
@@ -86,12 +92,14 @@ const fakeWriter = (): CommunityWriter => {
 						set: fields,
 					});
 			}
+
 			return { uri: `at://${community}/${write.collection}/${rkey}`, rkey };
 		},
 		remove: async () => undefined,
 		createSpaceFor: async () => ({ space: "at://space" }),
 		deleteSpaceFor: async () => undefined,
 	};
+
 	return fake as unknown as CommunityWriter;
 };
 
@@ -101,8 +109,8 @@ const addRole = (
 	isProtected = false,
 	permissions: string[] = [],
 	isDefault = false,
-) =>
-	database.db.insert(database.tables.roles).values({
+) => {
+	return database.db.insert(database.tables.roles).values({
 		community: COMMUNITY,
 		rkey,
 		name: rkey,
@@ -115,18 +123,20 @@ const addRole = (
 		isDefault,
 		channelOverrides: [],
 	});
+};
 
-const addMember = (did: string, roles: string[]) =>
-	database.db.insert(database.tables.members).values({
+const addMember = (did: string, roles: string[]) => {
+	return database.db.insert(database.tables.members).values({
 		community: COMMUNITY,
 		did,
 		roles,
 		joinedAt: NOW,
 		nickname: null,
 	});
+};
 
-const addChannel = (skey: string, category: string | null, visibleToMembers: string[] = []) =>
-	database.db.insert(database.tables.channels).values({
+const addChannel = (skey: string, category: string | null, visibleToMembers: string[] = []) => {
+	return database.db.insert(database.tables.channels).values({
 		space: channelSpace(COMMUNITY, SPACE_TYPES.channelText, skey),
 		community: COMMUNITY,
 		spaceType: SPACE_TYPES.channelText,
@@ -143,9 +153,11 @@ const addChannel = (skey: string, category: string | null, visibleToMembers: str
 		linkEmbeds: null,
 		migratedFrom: null,
 	});
+};
 
 const readable = async (did: string) => {
 	const authz = await ctx.loader.authz(COMMUNITY, did);
+
 	return (await communities.channels(COMMUNITY, authz)).map((channel) => channel.name).sort();
 };
 
@@ -153,7 +165,9 @@ beforeEach(async () => {
 	database = await openTestDatabase();
 	writes = [];
 	announced = [];
+
 	const loader = new CommunityLoader({ db: database.db, tables: database.tables });
+
 	ctx = {
 		announce: {
 			...silentAnnouncer,
@@ -174,11 +188,13 @@ beforeEach(async () => {
 				new Map(dids.map((did) => [did, null])),
 		},
 	} as unknown as AppContext;
+
 	communities = new CommunityViews(ctx, new ActorViews(ctx));
 	writer = fakeWriter();
 	membership = new Membership({ db: database.db, tables: database.tables, loader, writer });
 
 	const spaces = communitySpaces(COMMUNITY);
+
 	await database.db.insert(database.tables.communities).values({
 		did: COMMUNITY,
 		name: "Test",
@@ -191,6 +207,7 @@ beforeEach(async () => {
 		moderationSpace: spaces.moderation,
 		indexedAt: NOW,
 	});
+
 	await addRole("owner", 1000, true);
 	await addRole("mod", 100, false, ["category.create", "category.update", "role.manage"]);
 	await addRole("editor", 80, false, ["category.create", "category.update"]);
@@ -213,12 +230,16 @@ describe("transferOwnership", () => {
 			community: COMMUNITY,
 			subject: MEMBER,
 		});
+
 		expect(result.owner.roles).toEqual(["owner"]);
 		expect(result.previousOwner.roles).toEqual([]);
+
 		expect(
 			announced.map((entry) => (entry.frame.member as { actor: { did: string } }).actor.did),
 		).toEqual([MEMBER, OWNER]);
+
 		const authz = await ctx.loader.authz(COMMUNITY, MEMBER);
+
 		expect(authz.roles.some((role) => role.protected)).toBe(true);
 	});
 
@@ -242,6 +263,7 @@ describe("transferOwnership", () => {
 
 	it("refuses a subject who already holds the owner role", async () => {
 		await addMember("did:plc:coowner", ["owner"]);
+
 		await expect(
 			handleTransferOwnership(ctx, new ActorViews(ctx), membership, OWNER, {
 				community: COMMUNITY,
@@ -259,6 +281,7 @@ const HIDDEN: PermissionOverride[] = [
 describe("category permissions", () => {
 	beforeEach(async () => {
 		await addRole("members", 0, false, [], true);
+
 		for (const [did, roles] of [
 			[MEMBER, ["members"]],
 			[STAFFER, ["staff", "members"]],
@@ -275,13 +298,16 @@ describe("category permissions", () => {
 			name: "Staff",
 			permissionOverrides: [...HIDDEN, { member: STAFFER, allow: ["message.send"], deny: [] }],
 		});
+
 		expect(category).toMatchObject({
 			name: "Staff",
 			permissionOverrides: [...HIDDEN, { member: STAFFER, allow: ["message.send"], deny: [] }],
 			private: true,
 		});
+
 		const record = writes.find((entry) => entry.write.collection === COLLECTIONS.category)?.write
 			.record as CategoryRecord;
+
 		expect(record).toEqual({
 			$type: COLLECTIONS.category,
 			name: "Staff",
@@ -294,6 +320,7 @@ describe("category permissions", () => {
 		const { category } = await handleCreateCategory(ctx, writer, communities, COMMUNITY, MOD, {
 			name: "Staff",
 		});
+
 		await addChannel("lounge", category.rkey);
 		await addChannel("general", null);
 		await addChannel("guests", category.rkey, [MEMBER]);
@@ -312,6 +339,7 @@ describe("category permissions", () => {
 			name: "Staff",
 			permissionOverrides: HIDDEN,
 		});
+
 		const updated = await handleUpdateCategory(
 			ctx,
 			writer,
@@ -321,7 +349,9 @@ describe("category permissions", () => {
 			category.rkey,
 			{ name: "Crew" },
 		);
+
 		expect(updated.category).toMatchObject({ name: "Crew", permissionOverrides: HIDDEN });
+
 		const [row] = await database.db
 			.select()
 			.from(database.tables.categories)
@@ -331,6 +361,7 @@ describe("category permissions", () => {
 					eq(database.tables.categories.rkey, category.rkey),
 				),
 			);
+
 		expect(row?.permissionOverrides).toEqual(HIDDEN);
 	});
 

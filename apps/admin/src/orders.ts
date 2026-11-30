@@ -18,12 +18,14 @@ export const sendOrder = (
 	return new Promise((resolve) => {
 		const timer = setTimeout(() => {
 			stop();
+
 			resolve({
 				id: order.id,
 				ok: false,
 				message: "the main node did not answer. Check that it is running",
 			});
 		}, timeoutMs);
+
 		const stop = bus.subscribe(({ message }) => {
 			if (message.t === "clusterOrderResult" && message.result.id === order.id) {
 				clearTimeout(timer);

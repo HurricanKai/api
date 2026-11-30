@@ -45,6 +45,7 @@ describe("legacyToOverrides", () => {
 			{ role: "everyone", allow: [], deny: ["voice.connect"] },
 			{ role: "leads", allow: ["voice.connect"], deny: [] },
 		]);
+
 		expect(
 			legacyToOverrides(
 				{ ...OPEN, ownerOnly: true, allowedRoles: ["leads"] },
@@ -89,19 +90,21 @@ describe("healPermissionOverrides", () => {
 
 	const records = new Map<string, Record<string, unknown>>();
 
-	const writer = (writes: RecordWrite[]) =>
-		({
+	const writer = (writes: RecordWrite[]) => {
+		return {
 			spaces: (community: string) => communitySpaces(community),
 			currentRecord: async (_community: string, space: string, collection: string, rkey: string) =>
 				records.get(`${space}|${collection}|${rkey}`) ?? null,
 			put: async (_community: string, write: RecordWrite) => {
 				writes.push(write);
+
 				return { uri: "", rkey: write.rkey ?? "" };
 			},
-		}) as unknown as CommunityWriter;
+		} as unknown as CommunityWriter;
+	};
 
-	const run = (writes: RecordWrite[]) =>
-		healPermissionOverrides(
+	const run = (writes: RecordWrite[]) => {
+		return healPermissionOverrides(
 			{
 				db: database.db,
 				tables: database.tables,
@@ -110,12 +113,14 @@ describe("healPermissionOverrides", () => {
 			},
 			COMMUNITY,
 		);
+	};
 
 	const space = `at://${COMMUNITY}/space/${SPACE_TYPES.channelVoice}/3lkvoice`;
 
 	beforeEach(async () => {
 		database = await openTestDatabase();
 		records.clear();
+
 		await database.db.insert(database.tables.roles).values([
 			{
 				community: COMMUNITY,
@@ -134,6 +139,7 @@ describe("healPermissionOverrides", () => {
 				channelOverrides: [{ channel: "3lkvoice", allow: [], deny: ["voice.camera"] }],
 			},
 		]);
+
 		await database.db.insert(database.tables.channels).values({
 			space,
 			community: COMMUNITY,
@@ -142,11 +148,13 @@ describe("healPermissionOverrides", () => {
 			name: "Stage",
 			allowedRoles: ["staff"],
 		});
+
 		records.set(`${space}|${COLLECTIONS.channel}|self`, {
 			$type: COLLECTIONS.channel,
 			name: "Stage",
 			allowedRoles: ["staff"],
 		});
+
 		records.set(`${communitySpaces(COMMUNITY).members}|${COLLECTIONS.role}|staff`, {
 			$type: COLLECTIONS.role,
 			name: "Staff",
@@ -183,6 +191,7 @@ describe("healPermissionOverrides", () => {
 				},
 			],
 		});
+
 		expect(roleWrite?.record).not.toHaveProperty("channelOverrides");
 	});
 

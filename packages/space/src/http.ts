@@ -24,14 +24,19 @@ export type XrpcClientOptions = {
 
 const encodeParams = (params: QueryParams): string => {
 	const search = new URLSearchParams();
+
 	for (const [key, value] of Object.entries(params)) {
 		if (value === undefined || value === null) continue;
+
 		if (Array.isArray(value)) {
 			for (const entry of value) search.append(key, String(entry));
+
 			continue;
 		}
+
 		search.append(key, String(value));
 	}
+
 	return search.toString();
 };
 
@@ -39,16 +44,20 @@ const parseFailure = async (response: Response, method: string): Promise<XrpcErr
 	const body = await response.text().catch(() => "");
 	let code = response.status === 401 ? "AuthRequired" : "UpstreamFailure";
 	let message = body || response.statusText;
+
 	try {
 		const parsed = JSON.parse(body) as { error?: string; message?: string };
+
 		if (parsed.error) code = parsed.error;
 		if (parsed.message) message = parsed.message;
 	} catch {}
+
 	return new XrpcError(response.status, code, message, method);
 };
 
-const idleTimeoutError = (method: string) =>
-	new XrpcError(504, "UpstreamTimeout", "the upstream body stalled", method);
+const idleTimeoutError = (method: string) => {
+	return new XrpcError(504, "UpstreamTimeout", "the upstream body stalled", method);
+};
 
 const withIdleTimeout = (
 	body: ReadableStream<Uint8Array>,
@@ -59,10 +68,13 @@ const withIdleTimeout = (
 	const reader = body.getReader();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let stalled = false;
+
 	const stop = () => {
 		if (timer) clearTimeout(timer);
+
 		timer = undefined;
 	};
+
 	return new ReadableStream<Uint8Array>({
 		async pull(out) {
 			timer = setTimeout(() => {
@@ -70,9 +82,12 @@ const withIdleTimeout = (
 				controller.abort(idleTimeoutError(method));
 				void reader.cancel().catch(() => undefined);
 			}, idleMs);
+
 			try {
 				const { done, value } = await reader.read();
+
 				stop();
+
 				if (stalled) out.error(idleTimeoutError(method));
 				else if (done) out.close();
 				else out.enqueue(value);
@@ -122,6 +137,7 @@ export class XrpcClient {
 		extraHeaders: Record<string, string> = {},
 	): Promise<{ body: T; headers: Headers }> {
 		const response = await this.send(nsid, "GET", params, undefined, auth, extraHeaders);
+
 		return { body: (await response.json()) as T, headers: response.headers };
 	}
 
@@ -131,8 +147,11 @@ export class XrpcClient {
 		auth: Auth = { kind: "none" },
 	): Promise<T> {
 		const response = await this.send(nsid, "POST", {}, body, auth);
+
 		if (response.status === 204) return undefined as T;
+
 		const text = await response.text();
+
 		return (text ? JSON.parse(text) : undefined) as T;
 	}
 
@@ -143,11 +162,14 @@ export class XrpcClient {
 		extraHeaders: Record<string, string> = {},
 	): Promise<Response> {
 		const controller = new AbortController();
+
 		const headersTimer = setTimeout(
 			() => controller.abort(new DOMException("headers timed out", "TimeoutError")),
 			this.timeoutMs,
 		);
+
 		let response: Response;
+
 		try {
 			response = await this.send(
 				nsid,
@@ -161,7 +183,9 @@ export class XrpcClient {
 		} finally {
 			clearTimeout(headersTimer);
 		}
+
 		if (!response.body) return response;
+
 		return new Response(withIdleTimeout(response.body, controller, this.idleTimeoutMs, nsid), {
 			status: response.status,
 			statusText: response.statusText,
@@ -171,11 +195,13 @@ export class XrpcClient {
 
 	private urlFor(nsid: string, params: QueryParams): string {
 		const query = encodeParams(params);
+
 		return `${this.options.service.replace(/\/$/, "")}/xrpc/${nsid}${query ? `?${query}` : ""}`;
 	}
 
 	private async headersFor(auth: Auth): Promise<Headers> {
 		const headers = new Headers({ accept: "application/json" });
+
 		if (this.options.userAgent) headers.set("user-agent", this.options.userAgent);
 
 		switch (auth.kind) {
@@ -184,12 +210,14 @@ export class XrpcClient {
 				break;
 			case "bearer":
 				headers.set("authorization", `Bearer ${auth.token}`);
+
 				break;
 			case "basic":
 				headers.set(
 					"authorization",
 					`Basic ${Buffer.from(`${auth.user}:${auth.password}`).toString("base64")}`,
 				);
+
 				break;
 			case "spaceCredential":
 				setAll(
@@ -199,8 +227,10 @@ export class XrpcClient {
 						audience: auth.audience,
 					}),
 				);
+
 				break;
 		}
+
 		return headers;
 	}
 
@@ -214,11 +244,16 @@ export class XrpcClient {
 		signal: AbortSignal = AbortSignal.timeout(this.timeoutMs),
 	): Promise<Response> {
 		const url = this.urlFor(nsid, params);
+
 		const attempt = async (): Promise<Response> => {
 			const headers = await this.headersFor(auth);
+
 			setAll(headers, extraHeaders);
+
 			if (body !== undefined) headers.set("content-type", "application/json");
+
 			const fetchImpl = auth.kind === "fetch" ? auth.fetch : this.fetchImpl;
+
 			return fetchImpl(url, {
 				method,
 				headers,
@@ -228,7 +263,9 @@ export class XrpcClient {
 		};
 
 		const response = await attempt();
+
 		if (!response.ok) throw await parseFailure(response, nsid);
+
 		return response;
 	}
 }

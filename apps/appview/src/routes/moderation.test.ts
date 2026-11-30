@@ -45,6 +45,7 @@ let announced: Array<{
 	frame: Record<string, unknown>;
 	permission?: string;
 }>;
+
 let database: TestDatabase;
 let ctx: AppContext;
 let loader: CommunityLoader;
@@ -59,9 +60,12 @@ const fakeWriter = (): CommunityWriter => {
 		spaces: (community: string) => communitySpaces(community),
 		put: async (community: string, write: RecordWrite) => {
 			writes.push({ community, write });
+
 			const rkey = write.rkey ?? `generated-${writes.length}`;
+
 			if (write.collection === COLLECTIONS.member) {
 				const record = write.record as { subject: string; roles?: string[]; joinedAt: string };
+
 				await database.db
 					.insert(database.tables.members)
 					.values({
@@ -76,6 +80,7 @@ const fakeWriter = (): CommunityWriter => {
 						set: { roles: record.roles ?? [] },
 					});
 			}
+
 			if (write.collection === COLLECTIONS.moderation) {
 				const record = write.record as {
 					action: "ban" | "unban" | "kick";
@@ -84,6 +89,7 @@ const fakeWriter = (): CommunityWriter => {
 					createdAt: string;
 					reason?: string;
 				};
+
 				await database.db.insert(database.tables.moderationLog).values({
 					community,
 					rkey,
@@ -94,6 +100,7 @@ const fakeWriter = (): CommunityWriter => {
 					createdAt: record.createdAt,
 				});
 			}
+
 			return { uri: `at://${community}/${write.collection}/${rkey}`, rkey };
 		},
 		remove: async (
@@ -101,6 +108,7 @@ const fakeWriter = (): CommunityWriter => {
 			params: { space: string; collection: string; rkey: string },
 		) => {
 			removals.push({ community, collection: params.collection, rkey: params.rkey });
+
 			if (params.collection === COLLECTIONS.member) {
 				await database.db
 					.delete(database.tables.members)
@@ -115,6 +123,7 @@ const fakeWriter = (): CommunityWriter => {
 		createSpaceFor: async () => ({ space: "at://space" }),
 		deleteSpaceFor: async () => undefined,
 	};
+
 	return writer as unknown as CommunityWriter;
 };
 
@@ -124,8 +133,8 @@ const addRole = (
 	position: number,
 	isProtected = false,
 	permissions: string[] = [],
-) =>
-	database.db.insert(database.tables.roles).values({
+) => {
+	return database.db.insert(database.tables.roles).values({
 		community,
 		rkey,
 		name: rkey,
@@ -137,18 +146,21 @@ const addRole = (
 		protected: isProtected,
 		channelOverrides: [],
 	});
+};
 
-const addMember = (community: string, did: string, roles: string[]) =>
-	database.db.insert(database.tables.members).values({
+const addMember = (community: string, did: string, roles: string[]) => {
+	return database.db.insert(database.tables.members).values({
 		community,
 		did,
 		roles,
 		joinedAt: NOW.toISOString(),
 		nickname: null,
 	});
+};
 
 const addCommunity = (did: string) => {
 	const spaces = communitySpaces(did);
+
 	return database.db.insert(database.tables.communities).values({
 		did,
 		handle: null,
@@ -168,8 +180,8 @@ const addCommunity = (did: string) => {
 	});
 };
 
-const addChannel = (community: string, skey: string) =>
-	database.db.insert(database.tables.channels).values({
+const addChannel = (community: string, skey: string) => {
+	return database.db.insert(database.tables.channels).values({
 		space: channelSpace(community, SPACE_TYPES.channelText, skey),
 		community,
 		spaceType: SPACE_TYPES.channelText,
@@ -186,6 +198,7 @@ const addChannel = (community: string, skey: string) =>
 		linkEmbeds: null,
 		migratedFrom: null,
 	});
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -194,7 +207,9 @@ beforeEach(async () => {
 	removals = [];
 
 	loader = new CommunityLoader({ db: database.db, tables: database.tables });
+
 	const writer = fakeWriter();
+
 	membership = new Membership({
 		db: database.db,
 		tables: database.tables,
@@ -202,6 +217,7 @@ beforeEach(async () => {
 		writer,
 		now: () => NOW,
 	});
+
 	moderation = new Moderation({
 		db: database.db,
 		tables: database.tables,
@@ -235,10 +251,12 @@ beforeEach(async () => {
 			resolveVerifiedHandles: async () => new Map(),
 		},
 	} as unknown as AppContext;
+
 	actors = new ActorViews(ctx);
 
 	await addCommunity(COMMUNITY);
 	await addRole(COMMUNITY, "owner", 1000, true, [...PERMISSIONS]);
+
 	await addRole(COMMUNITY, "mod", 100, false, [
 		"member.kick",
 		"member.ban",
@@ -247,6 +265,7 @@ beforeEach(async () => {
 		"moderation.viewLog",
 		"label.apply",
 	]);
+
 	await addMember(COMMUNITY, OWNER, ["owner"]);
 	await addMember(COMMUNITY, MOD, ["mod"]);
 	await addMember(COMMUNITY, MEMBER, []);
@@ -267,39 +286,49 @@ describe("permission checks", () => {
 		await expect(handleKick(ctx, moderation, MEMBER, COMMUNITY, MOD)).rejects.toMatchObject({
 			customErrorName: "Forbidden",
 		});
+
 		await expect(handleBan(ctx, moderation, MEMBER, COMMUNITY, MOD)).rejects.toMatchObject({
 			customErrorName: "Forbidden",
 		});
+
 		await expect(handleUnban(ctx, moderation, MEMBER, COMMUNITY, MOD)).rejects.toMatchObject({
 			customErrorName: "Forbidden",
 		});
+
 		await expect(
 			handleListBans(ctx, moderation, actors, MEMBER, COMMUNITY, { limit: 50 }),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
+
 		await expect(
 			handleListApplications(ctx, actors, MEMBER, COMMUNITY, {
 				includeDismissed: false,
 				limit: 50,
 			}),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
+
 		await expect(
 			handleApproveApplication(ctx, actors, membership, MEMBER, COMMUNITY, APPLICANT),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
+
 		await expect(
 			handleDismissApplication(ctx, membership, MEMBER, COMMUNITY, APPLICANT),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
+
 		await expect(
 			handleUndismissApplication(ctx, membership, MEMBER, COMMUNITY, APPLICANT),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
+
 		await expect(
 			handleListModerationLog(ctx, actors, MEMBER, COMMUNITY, { limit: 50 }),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
 
 		const space = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannel1");
 		const subject = { did: MEMBER, collection: "social.colibri.beta.message", rkey: "3lkmsg1" };
+
 		await expect(
 			handleApplyLabel(ctx, moderation, MEMBER, { space, subject, val: "hidden" }),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
+
 		await expect(
 			handleNegateLabel(ctx, moderation, MEMBER, { space, subject, val: "hidden" }),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
@@ -316,11 +345,13 @@ describe("applyLabel", () => {
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
 
 		const ownSpace = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannel1");
+
 		const result = await handleApplyLabel(ctx, moderation, OWNER, {
 			space: ownSpace,
 			subject,
 			val: "hidden",
 		});
+
 		expect(result.label.val).toBe("hidden");
 	});
 });
@@ -339,8 +370,11 @@ describe("announcing moderation", () => {
 	const space = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannel1");
 	const subject = { did: MEMBER, collection: "social.colibri.beta.message", rkey: "3lkmsg1" };
 
-	const framesOfType = (suffix: string) =>
-		announced.filter((entry) => entry.frame.$type === `social.colibri.beta.sync.defs#${suffix}`);
+	const framesOfType = (suffix: string) => {
+		return announced.filter(
+			(entry) => entry.frame.$type === `social.colibri.beta.sync.defs#${suffix}`,
+		);
+	};
 
 	it("tells the channel the moment a message is hidden", async () => {
 		await handleApplyLabel(ctx, moderation, OWNER, { space, subject, val: "hidden" });
@@ -364,8 +398,10 @@ describe("announcing moderation", () => {
 		await handleBan(ctx, moderation, OWNER, COMMUNITY, MEMBER, "spam");
 
 		const [entry] = framesOfType("moderationEvent");
+
 		expect(entry?.target).toBe(COMMUNITY);
 		expect(entry?.permission).toBe("moderation.viewLog");
+
 		expect(entry?.frame.entry).toMatchObject({
 			action: "ban",
 			reason: "spam",
@@ -377,11 +413,13 @@ describe("announcing moderation", () => {
 		await handleBan(ctx, moderation, OWNER, COMMUNITY, MEMBER, "spam");
 
 		const unscoped = announced.filter((entry) => entry.permission === undefined);
+
 		expect(
 			unscoped.some(
 				(entry) => entry.frame.$type === "social.colibri.beta.sync.defs#moderationEvent",
 			),
 		).toBe(false);
+
 		expect(unscoped.map((entry) => entry.frame.$type)).toContain(
 			"social.colibri.beta.sync.defs#memberEvent",
 		);

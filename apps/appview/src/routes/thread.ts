@@ -9,19 +9,26 @@ import { ChannelViews } from "../views/channel.js";
 import { type ThreadRow, ThreadViews, toThreadState } from "../views/thread.js";
 import type { RouteDeps } from "./types.js";
 
-const threadNotFound = (thread: string) =>
-	new InvalidRequestError(`no thread matches ${thread}`, "ThreadNotFound");
+const threadNotFound = (thread: string) => {
+	return new InvalidRequestError(`no thread matches ${thread}`, "ThreadNotFound");
+};
 
-const forbidden = (message: string) => new InvalidRequestError(message, "Forbidden");
+const forbidden = (message: string) => {
+	return new InvalidRequestError(message, "Forbidden");
+};
 
-const pageCursor = (row: ThreadRow): string => `${row.lastActivityAt} ${row.space}`;
+const pageCursor = (row: ThreadRow): string => {
+	return `${row.lastActivityAt} ${row.space}`;
+};
 
 const followedSpaces = async (ctx: AppContext, did: string): Promise<string[]> => {
 	const table = ctx.database.tables.threadFollows;
+
 	const rows = await ctx.database.db
 		.select({ space: table.space })
 		.from(table)
 		.where(eq(table.did, did));
+
 	return rows.map((row) => row.space);
 };
 
@@ -40,10 +47,12 @@ export const handleGetThread = async (
 	viewer: string,
 ) => {
 	const row = await threads.row(thread);
+
 	if (!row) throw threadNotFound(thread);
 
 	const authz = await ctx.loader.authz(row.community, viewer);
 	const own = await threads.view(row, authz, viewer, { anchorMessages: true });
+
 	const view =
 		own ??
 		(await threads.view(row, authz, viewer, {
@@ -63,11 +72,13 @@ export const handleListThreads = async (
 	viewer: string,
 ) => {
 	const community = await ctx.loader.community(params.community);
+
 	if (!community) {
 		throw new InvalidRequestError(`no community matches ${params.community}`, "CommunityNotFound");
 	}
 
 	const authz = await ctx.loader.authz(params.community, viewer);
+
 	const bridged =
 		!authz.member &&
 		!authz.isOwner &&
@@ -80,6 +91,7 @@ export const handleListThreads = async (
 
 	if (params.channel) {
 		const channel = await ctx.loader.channel(params.channel);
+
 		if (!channel) {
 			throw new InvalidRequestError(`no channel matches ${params.channel}`, "ChannelNotFound");
 		}
@@ -87,11 +99,15 @@ export const handleListThreads = async (
 
 	const table = ctx.database.tables.threads;
 	const filters = [eq(table.community, params.community)];
+
 	if (params.channel) filters.push(eq(table.channel, params.channel));
 	if (params.cursor) filters.push(lt(table.lastActivityAt, params.cursor.split(" ")[0] ?? ""));
+
 	if (params.filter === "following") {
 		const followed = await followedSpaces(ctx, viewer);
+
 		if (followed.length === 0) return { threads: [] };
+
 		filters.push(inArray(table.space, followed));
 	}
 
@@ -130,18 +146,22 @@ export const registerThreadRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.required,
 		handler: async ({ params, auth: caller }) => {
 			const row = await threads.row(params.thread);
+
 			if (!row) throw threadNotFound(params.thread);
 
 			const viewer = caller.credentials.did;
+
 			const [authz, channel] = await Promise.all([
 				ctx.loader.authz(row.community, viewer),
 				ctx.loader.channel(row.channel),
 			]);
+
 			if (!channel || !canReadThread(authz, channel, toThreadState(row))) {
 				throw forbidden("the requester may not read this thread");
 			}
 
 			const members = await threads.members(row);
+
 			return {
 				encoding: "application/json" as const,
 				body: { members: members.map(asDid) },

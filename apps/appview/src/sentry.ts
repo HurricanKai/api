@@ -30,6 +30,7 @@ export const keepsTransaction = (
 	const duration = (event.timestamp ?? 0) - (event.start_timestamp ?? 0);
 	const trace = event.contexts?.trace;
 	const code = Number(trace?.data?.["http.response.status_code"] ?? 0);
+
 	const failed =
 		code >= 500 ||
 		(code === 0 &&
@@ -57,6 +58,7 @@ export const startErrorReporting = (config: Config, release: string): boolean =>
 			return keepsTransaction(event, config.SENTRY_TRACES_SAMPLE_RATE) ? event : null;
 		},
 	});
+
 	Sentry.setTag("appview.flavor", config.APPVIEW_FLAVOR);
 	Sentry.setTag("appview.did", config.APPVIEW_DID);
 
@@ -67,11 +69,13 @@ export const startErrorReporting = (config: Config, release: string): boolean =>
 	}
 
 	reporting = true;
+
 	return true;
 };
 
 const onFatal = async (error: unknown, stage: string): Promise<never> => {
 	if (handlingFatal) return process.exit(1);
+
 	handlingFatal = true;
 
 	fatalLogger?.fatal({ err: error, stage }, "fatal");
@@ -95,7 +99,9 @@ export const reportFailure = (
 	context: { stage: string } & Record<string, string | number | undefined>,
 ): void => {
 	if (!reporting) return;
+
 	const { stage, ...rest } = context;
+
 	Sentry.captureException(error, {
 		tags: Object.fromEntries(
 			Object.entries({ stage, ...rest }).filter(([, value]) => value !== undefined),
@@ -105,6 +111,7 @@ export const reportFailure = (
 
 export const stopErrorReporting = async (): Promise<void> => {
 	if (!reporting) return;
+
 	reporting = false;
 	await Sentry.close(FLUSH_TIMEOUT_MS).catch(() => undefined);
 };

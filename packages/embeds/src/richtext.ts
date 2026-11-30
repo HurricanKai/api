@@ -13,14 +13,18 @@ const ITALIC_TAGS = new Set(["i", "em"]);
 
 const attribute = (pattern: RegExp, attrs: string): string | undefined => {
 	const match = pattern.exec(attrs);
+
 	if (!match) return undefined;
+
 	return decodeEntities(match[1] ?? match[2] ?? match[3] ?? "");
 };
 
 const safeHref = (raw: string | undefined): string | undefined => {
 	if (!raw) return undefined;
+
 	try {
 		const url = new URL(raw.trim());
+
 		return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined;
 	} catch {
 		return undefined;
@@ -39,23 +43,33 @@ export const sliceWhole = (text: string, end: number): string => {
 	return text.slice(0, cut);
 };
 
-const sameFormat = (a: Format, b: Format): boolean =>
-	a.bold === b.bold && a.italic === b.italic && a.href === b.href;
+const sameFormat = (a: Format, b: Format): boolean => {
+	return a.bold === b.bold && a.italic === b.italic && a.href === b.href;
+};
 
 const trimBlock = (spans: RichSpan[]): RichSpan[] => {
 	const out = spans.map((span) => ({ ...span }));
+
 	while (out.length > 0) {
 		const first = out[0] as RichSpan;
+
 		first.text = first.text.replace(/^\s+/, "");
+
 		if (first.text.length > 0) break;
+
 		out.shift();
 	}
+
 	while (out.length > 0) {
 		const last = out[out.length - 1] as RichSpan;
+
 		last.text = last.text.replace(/\s+$/, "");
+
 		if (last.text.length > 0) break;
+
 		out.pop();
 	}
+
 	return out;
 };
 
@@ -74,60 +88,83 @@ export function htmlToRichBlocks(html: string, maxLength = MAX_RICH_TEXT_LENGTH)
 
 	const flush = () => {
 		const trimmed = trimBlock(spans);
+
 		spans = [];
-		if (trimmed.length > 0)
+
+		if (trimmed.length > 0) {
 			blocks.push({ kind: quoteDepth > 0 ? "quote" : "paragraph", spans: trimmed });
+		}
 	};
 
 	const append = (raw: string) => {
 		if (full || raw.length === 0) return;
+
 		let text = raw;
+
 		if (length + text.length > maxLength) {
 			text = `${sliceWhole(text, Math.max(0, maxLength - length))}...`;
 			full = true;
 		}
+
 		length += text.length;
+
 		const href = hrefs.findLast((entry) => entry !== undefined);
+
 		const format: Format = {
 			...(boldDepth > 0 ? { bold: true } : {}),
 			...(italicDepth > 0 ? { italic: true } : {}),
 			...(href ? { href } : {}),
 		};
+
 		const previous = spans[spans.length - 1];
+
 		if (previous && sameFormat(previous, format)) {
 			previous.text += text;
+
 			return;
 		}
+
 		spans.push({ text, ...format });
 	};
 
 	for (const match of html.matchAll(TOKEN_PATTERN)) {
 		const [, closing, rawName, attrs = "", text] = match;
+
 		if (text !== undefined || match[0] === "<") {
 			if (skipDepth > 0 || hiddenDepth > 0) continue;
+
 			append(decodeEntities((text ?? "<").replace(/\s+/g, " ")));
+
 			continue;
 		}
+
 		if (!rawName) continue;
+
 		const name = rawName.toLowerCase();
 		const opening = closing !== "/";
 
 		if (SKIPPED_TAGS.has(name)) {
 			skipDepth = Math.max(0, skipDepth + (opening ? 1 : -1));
+
 			continue;
 		}
+
 		if (skipDepth > 0) continue;
 
 		if (name === "span") {
 			if (opening && !attrs.trimEnd().endsWith("/")) {
 				const hidden = /\binvisible\b/.test(attribute(CLASS_PATTERN, attrs) ?? "");
+
 				spanHidden.push(hidden);
+
 				if (hidden) hiddenDepth += 1;
 			} else if (!opening && spanHidden.pop()) {
 				hiddenDepth = Math.max(0, hiddenDepth - 1);
 			}
+
 			continue;
 		}
+
 		if (hiddenDepth > 0) continue;
 
 		if (name === "br") {
@@ -146,9 +183,12 @@ export function htmlToRichBlocks(html: string, maxLength = MAX_RICH_TEXT_LENGTH)
 			else hrefs.pop();
 		}
 	}
+
 	flush();
+
 	return blocks;
 }
 
-export const richBlocksText = (blocks: readonly RichBlock[]): string =>
-	blocks.map((block) => block.spans.map((span) => span.text).join("")).join("\n\n");
+export const richBlocksText = (blocks: readonly RichBlock[]): string => {
+	return blocks.map((block) => block.spans.map((span) => span.text).join("")).join("\n\n");
+};

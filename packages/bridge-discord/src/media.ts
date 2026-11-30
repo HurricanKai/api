@@ -26,6 +26,7 @@ const truncate = (value: string, length: number): string => {
 
 export const remoteAttachment = (attachment: DiscordAttachment): RemoteAttachment => {
 	const spoiler = attachment.spoiler || attachment.name.startsWith(SPOILER_PREFIX);
+
 	const name = attachment.name.startsWith(SPOILER_PREFIX)
 		? attachment.name.slice(SPOILER_PREFIX.length) || attachment.name
 		: attachment.name;
@@ -52,6 +53,7 @@ export const attachmentPayload = (attachment: OutboundAttachment): AttachmentPay
 
 export const embedColor = (themeColor: string | undefined): number | undefined => {
 	const hex = themeColor?.trim().match(HEX_COLOR)?.[1];
+
 	if (!hex) return undefined;
 
 	const full = hex.length === 3 ? [...hex].map((digit) => `${digit}${digit}`).join("") : hex;

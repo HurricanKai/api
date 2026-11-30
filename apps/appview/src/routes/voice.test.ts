@@ -32,31 +32,35 @@ const moderatorRole: RoleState = {
 	channelOverrides: [{ channel: "stage", allow: [], deny: ["voice.moderate"] }],
 };
 
-const authzOf = (did: string, roles: RoleState[]): ActorAuthz => ({
-	actor: did,
-	community: COMMUNITY,
-	isOwner: false,
-	isBanned: false,
-	member: {
-		did,
-		roles: roles.map((role) => role.rkey),
-		joinedAt: "2026-01-01T00:00:00.000Z",
-		nickname: null,
-	},
-	roles,
-	baseline: BASELINE_PERMISSIONS,
-});
+const authzOf = (did: string, roles: RoleState[]): ActorAuthz => {
+	return {
+		actor: did,
+		community: COMMUNITY,
+		isOwner: false,
+		isBanned: false,
+		member: {
+			did,
+			roles: roles.map((role) => role.rkey),
+			joinedAt: "2026-01-01T00:00:00.000Z",
+			nickname: null,
+		},
+		roles,
+		baseline: BASELINE_PERMISSIONS,
+	};
+};
 
-const channel = (space: string, skey: string, allowedRoles: string[] = []): ChannelState => ({
-	space,
-	skey,
-	voice: true,
-	ownerOnly: false,
-	allowedRoles,
-	allowedMembers: [],
-	visibleToRoles: [],
-	visibleToMembers: [],
-});
+const channel = (space: string, skey: string, allowedRoles: string[] = []): ChannelState => {
+	return {
+		space,
+		skey,
+		voice: true,
+		ownerOnly: false,
+		allowedRoles,
+		allowedMembers: [],
+		visibleToRoles: [],
+		visibleToMembers: [],
+	};
+};
 
 const channels = new Map<string, ChannelState>([
 	[GENERAL, channel(GENERAL, "general")],
@@ -69,6 +73,7 @@ let roster: {
 	isJoined: ReturnType<typeof vi.fn>;
 	apply: ReturnType<typeof vi.fn>;
 };
+
 let voiceCommand: ReturnType<typeof vi.fn>;
 let participant: ReturnType<typeof vi.fn>;
 let grantMove: ReturnType<typeof vi.fn>;
@@ -83,9 +88,11 @@ beforeEach(() => {
 		isJoined: vi.fn(() => true),
 		apply: vi.fn(async () => {}),
 	};
+
 	voiceCommand = vi.fn();
 	participant = vi.fn(async () => null);
 	grantMove = vi.fn(async () => {});
+
 	ctx = {
 		nodeId: "node-a",
 		announce: { voiceCommand },
@@ -119,6 +126,7 @@ describe("handleModerateVoice across nodes", () => {
 			subject: MEMBER,
 			muted: true,
 		});
+
 		expect(roster.apply).not.toHaveBeenCalled();
 	});
 
@@ -167,6 +175,7 @@ describe("handleModerateVoice moveTo", () => {
 		await expect(
 			handleModerateVoice(ctx, MOD, { channel: GENERAL, subject: MEMBER, moveTo: FOREIGN }),
 		).rejects.toMatchObject({ customErrorName: "NotVoiceChannel" });
+
 		expect(roster.apply).not.toHaveBeenCalled();
 	});
 
@@ -180,14 +189,17 @@ describe("handleModerateVoice moveTo", () => {
 		await expect(
 			handleModerateVoice(ctx, MOD, { channel: GENERAL, subject: MEMBER, moveTo: STAGE }),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
+
 		expect(roster.apply).not.toHaveBeenCalled();
 	});
 
 	it("grants a call in a destination the subject cannot join on their own", async () => {
 		channels.set(LOUNGE, channel(LOUNGE, "lounge", ["speakers"]));
+
 		roster.apply.mockImplementation(async () => {
 			expect(grantMove).toHaveBeenCalledWith(MEMBER, LOUNGE, MOD);
 		});
+
 		try {
 			await handleModerateVoice(ctx, MOD, { channel: GENERAL, subject: MEMBER, moveTo: LOUNGE });
 		} finally {
@@ -202,9 +214,11 @@ describe("handleModerateVoice moveTo", () => {
 		ctx.voice = { presenceOf: () => undefined } as unknown as AppContext["voice"];
 		roster.isJoined.mockReturnValue(false);
 		participant.mockResolvedValue({ did: MEMBER, channel: GENERAL, nodeId: "node-b" });
+
 		voiceCommand.mockImplementation(() => {
 			expect(grantMove).toHaveBeenCalledWith(MEMBER, LOUNGE, MOD);
 		});
+
 		try {
 			await handleModerateVoice(ctx, MOD, { channel: GENERAL, subject: MEMBER, moveTo: LOUNGE });
 		} finally {
@@ -224,6 +238,7 @@ describe("handleModerateVoice moveTo", () => {
 		channels.set(LOUNGE, channel(LOUNGE, "lounge", ["speakers"]));
 		roster.isJoined.mockReturnValue(false);
 		ctx.voice = { presenceOf: () => undefined } as unknown as AppContext["voice"];
+
 		try {
 			await expect(
 				handleModerateVoice(ctx, MOD, { channel: GENERAL, subject: MEMBER, moveTo: LOUNGE }),

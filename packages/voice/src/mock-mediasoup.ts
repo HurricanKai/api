@@ -18,12 +18,14 @@ const producerKinds = new Map<string, MediaKind>();
 
 function id(prefix: string): string {
 	nextId += 1;
+
 	return `${prefix}-${nextId}`;
 }
 
 export function createFakeProducer(kind: MediaKind) {
 	const emitter = new EventEmitter();
 	let paused = false;
+
 	const producer = Object.assign(emitter, {
 		id: id("producer"),
 		kind,
@@ -35,7 +37,9 @@ export function createFakeProducer(kind: MediaKind) {
 		}),
 		close: vi.fn(),
 	});
+
 	Object.defineProperty(producer, "paused", { get: () => paused, enumerable: true });
+
 	return producer as typeof producer & { paused: boolean };
 }
 
@@ -46,6 +50,7 @@ export function createFakeConsumer(
 ) {
 	const emitter = new EventEmitter();
 	let paused = true;
+
 	const consumer = Object.assign(emitter, {
 		id: id("consumer"),
 		producerId,
@@ -64,12 +69,15 @@ export function createFakeConsumer(
 		setPriority: vi.fn(async (_priority: number) => {}),
 		close: vi.fn(),
 	});
+
 	Object.defineProperty(consumer, "paused", { get: () => paused, enumerable: true });
+
 	return consumer as typeof consumer & { paused: boolean };
 }
 
 export function createFakeAudioLevelObserver() {
 	const emitter = new EventEmitter();
+
 	return Object.assign(emitter, {
 		id: id("audio-level-observer"),
 		addProducer: vi.fn(async () => {}),
@@ -92,15 +100,20 @@ export function createFakeTransport() {
 		]),
 		close: vi.fn(() => {
 			for (const producer of producers.values()) producer.emit("transportclose");
+
 			emitter.emit("transportclose");
 		}),
 		produce: vi.fn(async (options: { kind: MediaKind; paused?: boolean }) => {
 			const producer = createFakeProducer(options.kind);
+
 			producerKinds.set(producer.id, options.kind);
+
 			if (options.paused) {
 				await producer.pause();
 			}
+
 			producers.set(producer.id, producer);
+
 			return producer;
 		}),
 		consume: vi.fn(async (options: { producerId: string; kind?: MediaKind }) => {
@@ -120,12 +133,14 @@ export function createFakeRouter(rtpCapabilities: RtpCapabilities = {}) {
 	let closed = false;
 
 	const observer = new EventEmitter();
+
 	const router = Object.assign(emitter, {
 		id: id("router"),
 		rtpCapabilities,
 		observer,
 		close: vi.fn(() => {
 			if (closed) return;
+
 			closed = true;
 			observer.emit("close");
 		}),
@@ -139,7 +154,9 @@ export function createFakeRouter(rtpCapabilities: RtpCapabilities = {}) {
 			emitter.emit("workerclose");
 		},
 	});
+
 	Object.defineProperty(router, "closed", { get: () => closed, enumerable: true });
+
 	return router as typeof router & { closed: boolean };
 }
 
@@ -151,6 +168,7 @@ export function createFakeWorker(pid: number, options: { autoExit?: boolean } = 
 
 	const exitSubprocess = () => {
 		if (subprocessClosed) return;
+
 		subprocessClosed = true;
 		emitter.emit("subprocessclose");
 	};
@@ -159,7 +177,9 @@ export function createFakeWorker(pid: number, options: { autoExit?: boolean } = 
 		pid,
 		close: vi.fn(() => {
 			if (closed) return;
+
 			closed = true;
+
 			if (autoExit) exitSubprocess();
 		}),
 		exitSubprocess,
@@ -173,6 +193,7 @@ export function createFakeWorker(pid: number, options: { autoExit?: boolean } = 
 	});
 
 	Object.defineProperty(worker, "closed", { get: () => closed, enumerable: true });
+
 	Object.defineProperty(worker, "subprocessClosed", {
 		get: () => subprocessClosed,
 		enumerable: true,

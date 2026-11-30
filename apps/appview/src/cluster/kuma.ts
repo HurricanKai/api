@@ -253,6 +253,7 @@ export const planMonitors = (
 		pause: [],
 		resume: [],
 	};
+
 	const wanted = new Map(desired.map((monitor) => [monitor.key, monitor]));
 	const kept = new Set<string>();
 
@@ -265,6 +266,7 @@ export const planMonitors = (
 
 		if (!target || kept.has(key) || monitor.type !== "http" || monitor.url !== target.url) {
 			plan.remove.push(monitor.id);
+
 			continue;
 		}
 
@@ -305,6 +307,7 @@ export const statusGroups = (
 
 		return name === API_GROUP ? -1 : index === -1 ? AREA_ORDER.length : index;
 	};
+
 	const names = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 
 	return names.map((name) => ({
@@ -370,6 +373,7 @@ export const connectKuma = (options: {
 			reconnection: true,
 			autoConnect: true,
 		});
+
 	let latest: KumaMonitor[] = [];
 	let latestMaintenances: KumaMaintenance[] = [];
 	let ready: Promise<void> | null = null;
@@ -388,6 +392,7 @@ export const connectKuma = (options: {
 				resolve();
 			};
 		});
+
 		greeted.catch(() => {});
 	};
 
@@ -441,10 +446,13 @@ export const connectKuma = (options: {
 	socket.on("monitorList", (list: unknown) => {
 		latest = toMonitors(list);
 	});
+
 	socket.on("maintenanceList", (list: unknown) => {
 		latestMaintenances = toMaintenances(list);
 	});
+
 	socket.on("info", () => greet());
+
 	socket.on("disconnect", () => {
 		ready = null;
 		awaitGreeting();
@@ -509,6 +517,7 @@ export const connectKuma = (options: {
 				found.push(...(page.incidents ?? []));
 
 				if (!page.hasMore || !page.nextCursor) break;
+
 				cursor = page.nextCursor;
 			}
 
@@ -567,6 +576,7 @@ export const connectKuma = (options: {
 				weekdays: [],
 				daysOfMonth: [],
 			});
+
 			const id = Number(answer.maintenanceID);
 
 			if (links.statusPage !== null) {
@@ -607,6 +617,7 @@ export const createKumaSync = (options: KumaSyncOptions) => {
 		const monitors = await options.api.monitors();
 		const groups = statusGroups(desired, monitors);
 		const css = await options.css();
+
 		const fingerprint = JSON.stringify({
 			groups,
 			css,
@@ -652,6 +663,7 @@ export const createKumaSync = (options: KumaSyncOptions) => {
 				: config.icon,
 			groups,
 		);
+
 		savedPage = fingerprint;
 		options.log.info({ slug: options.slug, groups: groups.length }, "kuma.statusPageSaved");
 	};

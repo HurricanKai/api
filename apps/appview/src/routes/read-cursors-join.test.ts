@@ -38,14 +38,17 @@ let membership: Membership;
 let announced: { did: string; frame: ServerFrame }[];
 let warnings: { detail: Record<string, unknown>; event: string }[];
 
-const space = (skey: string) => channelSpace(COMMUNITY, SPACE_TYPES.channelText, skey);
+const space = (skey: string) => {
+	return channelSpace(COMMUNITY, SPACE_TYPES.channelText, skey);
+};
 
-const fakeWriter = (): CommunityWriter =>
-	({
+const fakeWriter = (): CommunityWriter => {
+	return {
 		spaces: (community: string) => communitySpaces(community),
 		put: async (community: string, write: RecordWrite) => {
 			if (write.collection === COLLECTIONS.member) {
 				const record = write.record as { subject: string; roles?: string[]; joinedAt: string };
+
 				await database.db.insert(database.tables.members).values({
 					community,
 					did: record.subject,
@@ -54,12 +57,14 @@ const fakeWriter = (): CommunityWriter =>
 					nickname: null,
 				});
 			}
+
 			return { uri: `at://${community}/${write.collection}/${write.rkey}`, rkey: write.rkey };
 		},
-	}) as unknown as CommunityWriter;
+	} as unknown as CommunityWriter;
+};
 
-const addChannel = (skey: string, visibleToRoles: string[] = []) =>
-	database.db.insert(database.tables.channels).values({
+const addChannel = (skey: string, visibleToRoles: string[] = []) => {
+	return database.db.insert(database.tables.channels).values({
 		space: space(skey),
 		community: COMMUNITY,
 		spaceType: SPACE_TYPES.channelText,
@@ -76,9 +81,10 @@ const addChannel = (skey: string, visibleToRoles: string[] = []) =>
 		linkEmbeds: null,
 		migratedFrom: null,
 	});
+};
 
-const post = (skey: string, rkey: string) =>
-	database.db.insert(database.tables.messages).values({
+const post = (skey: string, rkey: string) => {
+	return database.db.insert(database.tables.messages).values({
 		space: space(skey),
 		author: AUTHOR,
 		rkey,
@@ -88,9 +94,10 @@ const post = (skey: string, rkey: string) =>
 		fromLegacyRepo: false,
 		indexedAt: NOW.toISOString(),
 	});
+};
 
-const stored = async () =>
-	(
+const stored = async () => {
+	return (
 		await database.db
 			.select({
 				channel: database.tables.readCursors.channel,
@@ -99,11 +106,13 @@ const stored = async () =>
 			.from(database.tables.readCursors)
 			.where(eq(database.tables.readCursors.did, JOINER))
 	).sort((a, b) => a.channel.localeCompare(b.channel));
+};
 
-const unread = async () =>
-	(await channels.unreadStatus(JOINER, { community: COMMUNITY }))
+const unread = async () => {
+	return (await channels.unreadStatus(JOINER, { community: COMMUNITY }))
 		.filter((status) => status.hasUnread)
 		.map((status) => status.channel);
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -111,6 +120,7 @@ beforeEach(async () => {
 	warnings = [];
 
 	const loader = new CommunityLoader({ db: database.db, tables: database.tables });
+
 	membership = new Membership({
 		db: database.db,
 		tables: database.tables,
@@ -136,10 +146,12 @@ beforeEach(async () => {
 			resolveVerifiedHandles: async () => new Map(),
 		},
 	} as unknown as AppContext;
+
 	actors = new ActorViews(ctx);
 	channels = new ChannelViews(ctx, actors);
 
 	const spaces = communitySpaces(COMMUNITY);
+
 	await database.db.insert(database.tables.communities).values({
 		did: COMMUNITY,
 		name: "Protocol Nerds",
@@ -150,6 +162,7 @@ beforeEach(async () => {
 		moderationSpace: spaces.moderation,
 		indexedAt: NOW.toISOString(),
 	});
+
 	await database.db.insert(database.tables.roles).values([
 		{
 			community: COMMUNITY,
@@ -177,6 +190,7 @@ beforeEach(async () => {
 			channelOverrides: [],
 		},
 	]);
+
 	await database.db.insert(database.tables.members).values({
 		community: COMMUNITY,
 		did: OWNER,
@@ -184,6 +198,7 @@ beforeEach(async () => {
 		joinedAt: NOW.toISOString(),
 		nickname: null,
 	});
+
 	await addChannel(GENERAL);
 	await addChannel(RANDOM);
 	await addChannel(SECRET, ["owner"]);
@@ -198,8 +213,11 @@ afterEach(async () => {
 
 const expectSeeded = async () => {
 	const cursors = await stored();
+
 	expect(cursors.map((entry) => entry.channel)).toEqual([GENERAL, RANDOM]);
+
 	const [first] = cursors;
+
 	expect(cursors.every((entry) => entry.cursor === first?.cursor)).toBe(true);
 
 	expect(announced).toContainEqual({
@@ -227,7 +245,9 @@ describe("read cursors on join", () => {
 
 	it("marks every readable channel read when an application is approved", async () => {
 		await database.db.update(database.tables.communities).set({ requiresApproval: true });
+
 		const applied = await handleJoinCommunity(ctx, actors, membership, JOINER, COMMUNITY);
+
 		expect(applied.status).toBe("pending");
 		expect(await stored()).toEqual([]);
 
@@ -238,6 +258,7 @@ describe("read cursors on join", () => {
 
 	it("keeps the join when seeding fails and logs the failure", async () => {
 		const failure = new Error("authz unavailable");
+
 		const failing = {
 			...ctx,
 			loader: {
@@ -251,6 +272,7 @@ describe("read cursors on join", () => {
 
 		expect(result.status).toBe("joined");
 		expect(await stored()).toEqual([]);
+
 		expect(warnings).toEqual([
 			{
 				detail: { community: COMMUNITY, did: JOINER, error: failure },

@@ -13,11 +13,14 @@ export const mapWithConcurrency = async <T, R>(
 	const worker = async (): Promise<void> => {
 		while (true) {
 			const index = next++;
+
 			if (index >= items.length) return;
+
 			results[index] = await fn(items[index] as T, index);
 		}
 	};
 
 	await Promise.all(Array.from({ length: bound }, worker));
+
 	return results;
 };

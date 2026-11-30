@@ -31,6 +31,7 @@ const setup = (options: {
 	const forget = vi.fn(async () => {});
 	const forward = vi.fn(options.forward ?? (async () => answer(200, {})));
 	const host = "host" in options ? options.host : REMOTE;
+
 	const remote = createRemoteCommunities({
 		enabled: options.enabled ?? true,
 		hosts: {
@@ -58,12 +59,14 @@ describe("createRemoteCommunities", () => {
 		const request = forward.mock.calls[0]?.[1] as ForwardRequest;
 
 		expect(forward.mock.calls[0]?.[0]).toBe(REMOTE);
+
 		expect(request).toMatchObject({
 			method: "GET",
 			nsid: "social.colibri.beta.community.getCommunity",
 			actingFor: USER,
 			timeoutMs: REMOTE_COMMUNITY_TIMEOUT_MS,
 		});
+
 		expect(request.path).toBe(
 			`/xrpc/social.colibri.beta.community.getCommunity?community=${encodeURIComponent(SPACE)}`,
 		);
@@ -121,6 +124,7 @@ describe("createRemoteCommunities", () => {
 		await expect(failing.remote.fetch(USER, [ROW])).resolves.toEqual([
 			{ kind: "unavailable", did: SPACE, managingApp: THEIRS },
 		]);
+
 		await expect(missing.remote.fetch(USER, [ROW])).resolves.toEqual([{ kind: "gone" }]);
 	});
 
@@ -158,6 +162,7 @@ describe("createRemoteCommunities", () => {
 		await expect(remote.fetch(USER, [ROW])).resolves.toEqual([
 			{ kind: "unavailable", did: SPACE, managingApp: THEIRS },
 		]);
+
 		expect(forward).not.toHaveBeenCalled();
 	});
 });

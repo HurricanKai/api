@@ -32,22 +32,31 @@ import type { RouteDeps } from "./types.js";
 
 type ChannelRow = Awaited<ReturnType<typeof loadChannelRow>>;
 
-const communityNotFound = () =>
-	new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
+const communityNotFound = () => {
+	return new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
+};
 
-const categoryNotFound = () =>
-	new InvalidRequestError("no category exists at that record key", "CategoryNotFound");
+const categoryNotFound = () => {
+	return new InvalidRequestError("no category exists at that record key", "CategoryNotFound");
+};
 
-const channelNotFound = (channel: string) =>
-	new InvalidRequestError(`no channel matches ${channel}`, "ChannelNotFound");
+const channelNotFound = (channel: string) => {
+	return new InvalidRequestError(`no channel matches ${channel}`, "ChannelNotFound");
+};
 
-const forbidden = (message: string) => new InvalidRequestError(message, "Forbidden");
+const forbidden = (message: string) => {
+	return new InvalidRequestError(message, "Forbidden");
+};
 
-const invalidRequest = (message: string) => new InvalidRequestError(message, "InvalidRequest");
+const invalidRequest = (message: string) => {
+	return new InvalidRequestError(message, "InvalidRequest");
+};
 
 const requireCommunity = async (ctx: AppContext, community: string) => {
 	const row = await ctx.loader.community(community);
+
 	if (!row) throw communityNotFound();
+
 	return row;
 };
 
@@ -58,7 +67,9 @@ const requirePermission = async (
 	permission: "channel.create" | "channel.update" | "channel.delete",
 ) => {
 	const authz = await ctx.loader.authz(community, actor);
+
 	if (!has(authz, permission)) throw forbidden(`you lack the ${permission} permission`);
+
 	return authz;
 };
 
@@ -73,6 +84,7 @@ const loadCategoryRow = async (ctx: AppContext, community: string, rkey: string)
 			),
 		)
 		.limit(1);
+
 	return row ?? null;
 };
 
@@ -82,6 +94,7 @@ async function loadChannelRow(ctx: AppContext, space: string) {
 		.from(ctx.database.tables.channels)
 		.where(eq(ctx.database.tables.channels.space, space))
 		.limit(1);
+
 	return row ?? null;
 }
 
@@ -112,6 +125,7 @@ const existingOverrides = async (
 	row: NonNullable<ChannelRow>,
 ) => {
 	const roles = await ctx.loader.roles(community);
+
 	const roleOverrides = roles.flatMap((role) =>
 		role.channelOverrides
 			.filter((override) => override.channel === row.skey)
@@ -132,6 +146,7 @@ const categoriesListing = async (ctx: AppContext, community: string, skey: strin
 		.select()
 		.from(ctx.database.tables.categories)
 		.where(eq(ctx.database.tables.categories.community, community));
+
 	return rows.filter((row) => row.channelOrder.includes(skey));
 };
 
@@ -142,7 +157,9 @@ const dropFromCategories = async (
 	skey: string,
 ): Promise<void> => {
 	const placements = await loadChannelPlacements(ctx, community);
+
 	placements.delete(skey);
+
 	for (const category of await categoriesListing(ctx, community, skey)) {
 		await writeCategoryOrder(
 			writer,
@@ -150,6 +167,7 @@ const dropFromCategories = async (
 			category,
 			reconcileChannelOrder(category.rkey, category.channelOrder, placements),
 		);
+
 		ctx.announce.toCommunity(community, categoryEvent("update", community, category.rkey));
 	}
 };
@@ -170,9 +188,11 @@ export const handleCreateChannel = async (
 ): Promise<{ channel: ChannelView }> => {
 	try {
 		await requireCommunity(ctx, community);
+
 		const authz = await requirePermission(ctx, community, actor, "channel.create");
 
 		const category = await loadCategoryRow(ctx, community, input.category);
+
 		if (!category) throw categoryNotFound();
 
 		const permissionOverrides = input.permissionOverrides
@@ -187,12 +207,15 @@ export const handleCreateChannel = async (
 			description: input.description,
 			permissionOverrides,
 		});
+
 		const skey = space.split("/").pop() as string;
 
 		const placements = await loadChannelPlacements(ctx, community);
+
 		const order = reconcileChannelOrder(category.rkey, category.channelOrder, placements).filter(
 			(entry) => entry !== skey,
 		);
+
 		await writeCategoryOrder(writer, community, category, [...order, skey]);
 
 		const row = {
@@ -239,6 +262,7 @@ export const handleUpdateChannel = async (
 ): Promise<{ channel: ChannelView }> => {
 	try {
 		const existing = await loadChannelRow(ctx, space);
+
 		if (!existing) throw channelNotFound(space);
 
 		const community = parseSpaceRef(space).authority;
@@ -255,18 +279,24 @@ export const handleUpdateChannel = async (
 			: (existing.permissionOverrides ?? null);
 
 		let category = existing.category;
+
 		if (input.category !== undefined && input.category !== existing.category) {
 			const nextCategory = await loadCategoryRow(ctx, community, input.category);
+
 			if (!nextCategory) throw categoryNotFound();
 
 			const placements = await loadChannelPlacements(ctx, community);
 			const previousCategories = await categoriesListing(ctx, community, existing.skey);
+
 			if (existing.category && !previousCategories.some((row) => row.rkey === existing.category)) {
 				const previousCategory = await loadCategoryRow(ctx, community, existing.category);
+
 				if (previousCategory) previousCategories.push(previousCategory);
 			}
+
 			for (const previousCategory of previousCategories) {
 				if (previousCategory.rkey === nextCategory.rkey) continue;
+
 				await writeCategoryOrder(
 					writer,
 					community,
@@ -285,11 +315,13 @@ export const handleUpdateChannel = async (
 				),
 				existing.skey,
 			]);
+
 			category = nextCategory.rkey;
 		}
 
 		const name = input.name ?? existing.name;
 		const description = input.description ?? existing.description ?? undefined;
+
 		const linkEmbeds =
 			input.linkEmbeds ?? (input.removeLinkEmbeds ? undefined : (existing.linkEmbeds ?? undefined));
 
@@ -335,12 +367,15 @@ export const handleDeleteChannel = async (
 ): Promise<Record<string, never>> => {
 	try {
 		const existing = await loadChannelRow(ctx, space);
+
 		if (!existing) throw channelNotFound(space);
 
 		const community = parseSpaceRef(space).authority;
+
 		await requirePermission(ctx, community, actor, "channel.delete");
 
 		const host = await ctx.credentials.connect(community);
+
 		await ctx.provisioner.deleteChannel(host, space);
 		ctx.announce.channelChanged(community, space, "delete");
 
@@ -365,18 +400,23 @@ export const handleReorderChannels = async (
 ): Promise<Record<string, never>> => {
 	try {
 		await requireCommunity(ctx, community);
+
 		const authz = await requirePermission(ctx, community, actor, "channel.update");
 
 		const existing = await loadCategoryRow(ctx, community, category);
+
 		if (!existing) throw categoryNotFound();
 
 		const { order } = await repairCategoryOrder(ctx, writer, community, existing);
+
 		const visible = new Set(
 			(await communities.channels(community, authz)).map(
 				(channel) => channel.space.split("/").pop() as string,
 			),
 		);
+
 		const next = mergeVisibleOrder(order, visible, channels);
+
 		if (!next) {
 			throw invalidRequest(
 				"the given channels do not match the category's current set of channels",

@@ -24,6 +24,7 @@ describe("parseVoiceSfuConfig", () => {
 
 	it("keeps an explicit worker count", () => {
 		const config = parseVoiceSfuConfig({ workerCount: 4 });
+
 		expect(config.workerCount).toBe(4);
 	});
 
@@ -41,6 +42,7 @@ describe("parseVoiceSfuConfig", () => {
 
 	it("keeps an explicit initial outgoing bitrate", () => {
 		const config = parseVoiceSfuConfig({ initialAvailableOutgoingBitrate: 120_000 });
+
 		expect(config.initialAvailableOutgoingBitrate).toBe(120_000);
 	});
 
@@ -50,6 +52,7 @@ describe("parseVoiceSfuConfig", () => {
 
 	it("keeps an announced ip when given", () => {
 		const config = parseVoiceSfuConfig({ announcedIp: "203.0.113.1" });
+
 		expect(config.announcedIp).toBe("203.0.113.1");
 	});
 });
@@ -65,6 +68,7 @@ describe("parseIceServers", () => {
 		const raw = JSON.stringify([
 			{ urls: ["turn:turn.example.com:3478"], username: "user", credential: "pass" },
 		]);
+
 		expect(parseIceServers(raw)).toEqual([
 			{ urls: ["turn:turn.example.com:3478"], username: "user", credential: "pass" },
 		]);
@@ -72,6 +76,7 @@ describe("parseIceServers", () => {
 
 	it("accepts a single url string", () => {
 		const raw = JSON.stringify([{ urls: "stun:stun.example.com:3478" }]);
+
 		expect(parseIceServers(raw)).toEqual([{ urls: "stun:stun.example.com:3478" }]);
 	});
 

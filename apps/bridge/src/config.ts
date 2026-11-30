@@ -15,7 +15,10 @@ export type BridgeConfig = z.infer<typeof schema>;
 
 export const loadConfig = (env: NodeJS.ProcessEnv = process.env): BridgeConfig => {
 	const parsed = schema.safeParse(env);
+
 	if (parsed.success) return parsed.data;
+
 	const problems = parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
+
 	throw new Error(`the bridge is not configured correctly:\n${problems.join("\n")}`);
 };

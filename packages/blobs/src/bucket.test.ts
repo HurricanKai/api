@@ -41,6 +41,7 @@ const drain = async (
 
 const recordingClient = (respond: (command: unknown) => unknown) => {
 	const sent: unknown[] = [];
+
 	const client: BlobBucketClient = {
 		send: (async (command: unknown) => {
 			sent.push(command);
@@ -68,6 +69,7 @@ describe("S3BlobBucket", () => {
 		const [command] = sent;
 
 		expect(command).toBeInstanceOf(PutObjectCommand);
+
 		expect((command as PutObjectCommand).input).toMatchObject({
 			Bucket: "colibri-blobs",
 			Key: "polyfill/a/b",
@@ -78,6 +80,7 @@ describe("S3BlobBucket", () => {
 
 	it("creates a missing bucket and retries the upload once", async () => {
 		let puts = 0;
+
 		const { client, sent } = recordingClient((command) => {
 			if (command instanceof PutObjectCommand && puts++ === 0) {
 				throw Object.assign(new Error("missing"), { name: "NoSuchBucket" });
@@ -85,6 +88,7 @@ describe("S3BlobBucket", () => {
 
 			return {};
 		});
+
 		const bucket = new S3BlobBucket(CONFIG, client);
 
 		await bucket.put("polyfill/a/b", new Uint8Array([1]), "image/png");
@@ -98,6 +102,7 @@ describe("S3BlobBucket", () => {
 
 	it("tolerates a bucket another node created first", async () => {
 		let puts = 0;
+
 		const { client } = recordingClient((command) => {
 			if (command instanceof PutObjectCommand && puts++ === 0) {
 				throw Object.assign(new Error("missing"), { name: "NoSuchBucket" });
@@ -109,6 +114,7 @@ describe("S3BlobBucket", () => {
 
 			return {};
 		});
+
 		const bucket = new S3BlobBucket(CONFIG, client);
 
 		await expect(
@@ -123,6 +129,7 @@ describe("S3BlobBucket", () => {
 			})(),
 			ContentLength: 2,
 		}));
+
 		const bucket = new S3BlobBucket(CONFIG, client);
 
 		const object = await bucket.get("polyfill/a/b", { start: 1, end: 2 });
@@ -137,6 +144,7 @@ describe("S3BlobBucket", () => {
 		const { client } = recordingClient(() => {
 			throw new NoSuchKey({ message: "missing", $metadata: { httpStatusCode: 404 } });
 		});
+
 		const bucket = new S3BlobBucket(CONFIG, client);
 
 		expect(await bucket.get("polyfill/a/b")).toBeNull();
@@ -146,6 +154,7 @@ describe("S3BlobBucket", () => {
 		const { client } = recordingClient(() => {
 			throw Object.assign(new Error("denied"), { $metadata: { httpStatusCode: 403 } });
 		});
+
 		const bucket = new S3BlobBucket(CONFIG, client);
 
 		await expect(bucket.get("polyfill/a/b")).rejects.toThrow("denied");
@@ -158,6 +167,7 @@ describe("S3BlobBucket", () => {
 		await bucket.delete("polyfill/a/b");
 
 		expect(sent[0]).toBeInstanceOf(DeleteObjectCommand);
+
 		expect((sent[0] as DeleteObjectCommand).input).toEqual({
 			Bucket: "colibri-blobs",
 			Key: "polyfill/a/b",
@@ -220,6 +230,7 @@ describe("S3BlobBucket prefixes", () => {
 				? { Contents: [{ Key: "polyfill/a/1" }], IsTruncated: false }
 				: { Errors: [{ Key: "polyfill/a/1", Code: "AccessDenied" }] },
 		);
+
 		const bucket = new S3BlobBucket(CONFIG, client);
 
 		await expect(bucket.deletePrefix("polyfill/")).rejects.toThrow(/AccessDenied/);
@@ -229,6 +240,7 @@ describe("S3BlobBucket prefixes", () => {
 		const { client } = recordingClient(() => {
 			throw Object.assign(new Error("missing"), { name: "NoSuchBucket" });
 		});
+
 		const bucket = new S3BlobBucket(CONFIG, client);
 
 		expect(await bucket.countPrefix("polyfill/")).toBe(0);

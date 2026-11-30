@@ -36,6 +36,7 @@ const REWRITES = [
 		(_match, names) => {
 			const named = names.split(/[\s,]+/).filter(Boolean);
 			const imported = new Set([...named, "pgTable", "boolean", "jsonb"]);
+
 			return `import { ${[...imported].sort().join(", ")} } from "drizzle-orm/pg-core";`;
 		},
 	],
@@ -47,6 +48,7 @@ const fail = (message) => {
 };
 
 const original = readFileSync(source, "utf8");
+
 const withoutHelpers = original
 	.split("\n")
 	.filter((line) => !HELPER_LINE.test(line))
@@ -63,8 +65,9 @@ const generated = REWRITES.reduce(
 	original,
 );
 
-if (/sqlite/i.test(generated))
+if (/sqlite/i.test(generated)) {
 	fail("generated schema still mentions sqlite, so a rewrite did not fire");
+}
 
 writeFileSync(target, HEADER + generated);
 console.log(`generated ${target}`);

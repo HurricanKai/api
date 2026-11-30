@@ -36,8 +36,10 @@ const setup = () => {
 		{ id: 11, name: "eu-1", description: "colibri:node:eu-1", type: "http", url: "", active: true },
 		{ id: 12, name: "eu-2", description: "colibri:node:eu-2", type: "http", url: "", active: true },
 	]);
+
 	const printed: string[] = [];
 	let clock = NOW;
+
 	const deps: StatusDeps = {
 		kuma: kuma.api,
 		slug: "colibri",
@@ -59,6 +61,7 @@ const setup = () => {
 describe("incidents", () => {
 	it("opens, updates and resolves an incident with a timeline, newest first", async () => {
 		const { deps, incidents, advance } = setup();
+
 		const opened = await createIncident(deps, {
 			title: "Voice calls drop",
 			message: "We're looking into it.",
@@ -151,6 +154,7 @@ describe("scheduleMaintenance", () => {
 		await expect(
 			scheduleMaintenance(deps, { title: "x", start: "now", end: "+1h", nodes: "us-9" }),
 		).rejects.toThrow(/us-9/);
+
 		await expect(
 			scheduleMaintenance(deps, { title: "x", start: "+2h", end: "+1h" }),
 		).rejects.toThrow(/--end/);

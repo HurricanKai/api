@@ -37,7 +37,10 @@ export const createUserCount = (database: Database, options: UserCountOptions = 
 
 	const measure = async (): Promise<UserCount> => {
 		const at = now();
-		const since = (ms: number) => new Date(at - ms).toISOString();
+
+		const since = (ms: number) => {
+			return new Date(at - ms).toISOString();
+		};
 
 		const [row] = await db
 			.select({
@@ -67,6 +70,7 @@ export const createUserCount = (database: Database, options: UserCountOptions = 
 			const result = measure();
 
 			cached = { at: now(), count: result };
+
 			result.catch(() => {
 				if (cached?.count === result) cached = undefined;
 			});

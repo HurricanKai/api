@@ -29,8 +29,10 @@ export type OEmbedFetchOptions = {
 
 const httpUrl = (raw: string | undefined, base?: URL): string | undefined => {
 	if (!raw) return undefined;
+
 	try {
 		const url = new URL(raw.trim(), base);
+
 		return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined;
 	} catch {
 		return undefined;
@@ -39,15 +41,19 @@ const httpUrl = (raw: string | undefined, base?: URL): string | undefined => {
 
 export function findOEmbedUrl(links: readonly LinkTag[], base: URL): string | undefined {
 	const link = links.find((entry) => entry.rel.includes("alternate") && entry.type === OEMBED_TYPE);
+
 	return httpUrl(link?.href, base);
 }
 
-const looksLikeText = (value: string): boolean =>
-	value.includes("\n") || value.length > AUTHOR_NAME_MAX;
+const looksLikeText = (value: string): boolean => {
+	return value.includes("\n") || value.length > AUTHOR_NAME_MAX;
+};
 
 export function oEmbedFields(json: unknown): OEmbedFields | undefined {
 	const parsed = oEmbedSchema.safeParse(json);
+
 	if (!parsed.success) return undefined;
+
 	const data = parsed.data;
 
 	const providerName = data.provider_name?.trim();
@@ -56,18 +62,22 @@ export function oEmbedFields(json: unknown): OEmbedFields | undefined {
 	const authorUrl = httpUrl(data.author_url);
 
 	const fields: OEmbedFields = {};
+
 	if (providerName) {
 		fields.provider = { name: providerName, ...(providerUrl ? { url: providerUrl } : {}) };
 	}
+
 	if (authorName) {
 		if (looksLikeText(authorName)) fields.text = authorName;
 		else fields.author = { name: authorName, ...(authorUrl ? { url: authorUrl } : {}) };
 	}
+
 	return fields;
 }
 
 const parseJson = (result: GuardedFetchResult): unknown => {
 	if (result.statusCode < 200 || result.statusCode >= 300 || result.truncated) return undefined;
+
 	try {
 		return JSON.parse(result.body.toString("utf8"));
 	} catch {
@@ -80,6 +90,7 @@ export async function fetchOEmbed(
 	options: OEmbedFetchOptions = {},
 ): Promise<OEmbedFields | undefined> {
 	let result: GuardedFetchResult;
+
 	try {
 		result = await guardedFetch(url, {
 			headers: { accept: "application/json" },
@@ -91,5 +102,6 @@ export async function fetchOEmbed(
 	} catch {
 		return undefined;
 	}
+
 	return oEmbedFields(parseJson(result));
 }

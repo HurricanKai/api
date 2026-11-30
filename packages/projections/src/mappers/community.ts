@@ -12,7 +12,9 @@ import { and, asc, eq } from "drizzle-orm";
 import type { ProjectionDeps, RecordRef } from "../context.js";
 import { communityOf, type Projector } from "../projector.js";
 
-const isSelf = (ref: RecordRef) => ref.rkey === SELF;
+const isSelf = (ref: RecordRef) => {
+	return ref.rkey === SELF;
+};
 
 const ICON_BADGE = "social.colibri.beta.role#iconBadge";
 const IMAGE_BADGE = "social.colibri.beta.role#imageBadge";
@@ -22,23 +24,29 @@ const PICTOGRAPHIC = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
 const emojiBadgeFromRecord = (badge: object): RoleBadge | null => {
 	const value = badge as { emoji?: unknown; customEmoji?: unknown };
 	const custom = value.customEmoji as { uri?: unknown; cid?: unknown } | undefined;
+
 	if (custom && typeof custom === "object" && typeof custom.uri === "string") {
 		if (!custom.uri.startsWith("at://")) return null;
+
 		return {
 			kind: "customEmoji",
 			uri: custom.uri,
 			...(typeof custom.cid === "string" ? { cid: custom.cid } : {}),
 		};
 	}
+
 	if (typeof value.emoji === "string" && PICTOGRAPHIC.test(value.emoji)) {
 		return { kind: "emoji", emoji: value.emoji };
 	}
+
 	return null;
 };
 
 export const roleBadgeFromRecord = (badge: unknown): RoleBadge | null => {
 	if (!badge || typeof badge !== "object") return null;
+
 	const value = badge as { $type?: unknown; icon?: unknown; color?: unknown; image?: unknown };
+
 	if (value.$type === ICON_BADGE && typeof value.icon === "string") {
 		return {
 			kind: "icon",
@@ -46,10 +54,14 @@ export const roleBadgeFromRecord = (badge: unknown): RoleBadge | null => {
 			...(typeof value.color === "string" ? { color: value.color } : {}),
 		};
 	}
+
 	if (value.$type === IMAGE_BADGE) {
 		const cid = blobCid(value.image);
+
 		if (!cid) return null;
+
 		const image = value.image as { mimeType?: unknown; size?: unknown };
+
 		return {
 			kind: "image",
 			cid,
@@ -57,12 +69,15 @@ export const roleBadgeFromRecord = (badge: unknown): RoleBadge | null => {
 			size: typeof image.size === "number" ? image.size : 0,
 		};
 	}
+
 	if (value.$type === EMOJI_BADGE) return emojiBadgeFromRecord(badge);
+
 	return null;
 };
 
 const ensureCommunityRow = async (deps: ProjectionDeps, community: string) => {
 	const spaces = communitySpaces(community);
+
 	await deps.db
 		.insert(deps.tables.communities)
 		.values({
@@ -85,7 +100,9 @@ export const communityProfile: Projector<social.colibri.beta.community.Main> = {
 	rkey: isSelf,
 	put: async (deps, ref, value) => {
 		const community = communityOf(ref.space);
+
 		await ensureCommunityRow(deps, community);
+
 		await deps.db
 			.update(deps.tables.communities)
 			.set({
@@ -101,6 +118,7 @@ export const communityProfile: Projector<social.colibri.beta.community.Main> = {
 	},
 	remove: async (deps, ref) => {
 		const community = communityOf(ref.space);
+
 		await deps.db.delete(deps.tables.communities).where(eq(deps.tables.communities.did, community));
 	},
 };
@@ -113,7 +131,9 @@ export const communitySettings: Projector<social.colibri.beta.community.settings
 	rkey: isSelf,
 	put: async (deps, ref, value) => {
 		const community = communityOf(ref.space);
+
 		await ensureCommunityRow(deps, community);
+
 		await deps.db
 			.update(deps.tables.communities)
 			.set({
@@ -144,6 +164,7 @@ export const communitySettings: Projector<social.colibri.beta.community.settings
 	},
 	remove: async (deps, ref) => {
 		const community = communityOf(ref.space);
+
 		await deps.db
 			.update(deps.tables.communities)
 			.set({
@@ -165,6 +186,7 @@ export const category: Projector<social.colibri.beta.category.Main> = {
 	schema: social.colibri.beta.category,
 	put: async (deps, ref, value) => {
 		const community = communityOf(ref.space);
+
 		const fields = {
 			name: value.name,
 			channelOrder: [...value.channelOrder],
@@ -177,6 +199,7 @@ export const category: Projector<social.colibri.beta.category.Main> = {
 				? normalizePermissionOverrides(value.permissionOverrides)
 				: null,
 		};
+
 		await deps.db
 			.insert(deps.tables.categories)
 			.values({ community, rkey: ref.rkey, ...fields })
@@ -198,6 +221,7 @@ export const category: Projector<social.colibri.beta.category.Main> = {
 	},
 	remove: async (deps, ref) => {
 		const community = communityOf(ref.space);
+
 		await deps.db
 			.delete(deps.tables.categories)
 			.where(
@@ -206,6 +230,7 @@ export const category: Projector<social.colibri.beta.category.Main> = {
 					eq(deps.tables.categories.rkey, ref.rkey),
 				),
 			);
+
 		await deps.db
 			.update(deps.tables.channels)
 			.set({ category: null })
@@ -226,6 +251,7 @@ export const role: Projector<social.colibri.beta.role.Main> = {
 	put: async (deps, ref, value) => {
 		const community = communityOf(ref.space);
 		const isDefault = value.default ?? false;
+
 		const row = {
 			community,
 			rkey: ref.rkey,
@@ -244,6 +270,7 @@ export const role: Projector<social.colibri.beta.role.Main> = {
 				deny: [...(override.deny ?? [])],
 			})),
 		};
+
 		await deps.db
 			.insert(deps.tables.roles)
 			.values(row)
@@ -254,6 +281,7 @@ export const role: Projector<social.colibri.beta.role.Main> = {
 	},
 	remove: async (deps, ref) => {
 		const community = communityOf(ref.space);
+
 		await deps.db
 			.delete(deps.tables.roles)
 			.where(and(eq(deps.tables.roles.community, community), eq(deps.tables.roles.rkey, ref.rkey)));
@@ -268,6 +296,7 @@ export const member: Projector<social.colibri.beta.member.Main> = {
 	rkey: (ref) => ref.rkey.startsWith("did:"),
 	put: async (deps, ref, value) => {
 		const community = communityOf(ref.space);
+
 		const row = {
 			community,
 			did: value.subject,
@@ -275,6 +304,7 @@ export const member: Projector<social.colibri.beta.member.Main> = {
 			joinedAt: value.joinedAt,
 			nickname: value.nickname ?? null,
 		};
+
 		await deps.db
 			.insert(deps.tables.members)
 			.values(row)
@@ -285,6 +315,7 @@ export const member: Projector<social.colibri.beta.member.Main> = {
 	},
 	remove: async (deps, ref) => {
 		const community = communityOf(ref.space);
+
 		await deps.db
 			.delete(deps.tables.members)
 			.where(
@@ -304,6 +335,7 @@ const listingCategory = async (
 		.from(deps.tables.channels)
 		.where(eq(deps.tables.channels.space, space))
 		.limit(1);
+
 	if (existing?.category) return null;
 
 	const categories = await deps.db
@@ -314,10 +346,13 @@ const listingCategory = async (
 		.from(deps.tables.categories)
 		.where(eq(deps.tables.categories.community, community))
 		.orderBy(asc(deps.tables.categories.position), asc(deps.tables.categories.rkey));
+
 	for (const category of categories) {
 		const position = category.channelOrder.indexOf(skey);
+
 		if (position >= 0) return { category: category.rkey, position };
 	}
+
 	return null;
 };
 
@@ -329,6 +364,7 @@ export const channel: Projector<social.colibri.beta.channel.Main> = {
 	rkey: isSelf,
 	put: async (deps, ref, value) => {
 		const community = communityOf(ref.space);
+
 		const row = {
 			space: ref.space.uri,
 			community,
@@ -347,8 +383,10 @@ export const channel: Projector<social.colibri.beta.channel.Main> = {
 				? normalizePermissionOverrides(value.permissionOverrides)
 				: null,
 		};
+
 		const placement = await listingCategory(deps, community, ref.space.uri, ref.space.skey);
 		const placed = placement ? { ...row, ...placement } : row;
+
 		await deps.db
 			.insert(deps.tables.channels)
 			.values(placed)
@@ -366,6 +404,7 @@ export const moderation: Projector<social.colibri.beta.moderation.Main> = {
 	schema: social.colibri.beta.moderation,
 	put: async (deps, ref, value) => {
 		const community = communityOf(ref.space);
+
 		const row = {
 			community,
 			rkey: ref.rkey,
@@ -375,6 +414,7 @@ export const moderation: Projector<social.colibri.beta.moderation.Main> = {
 			createdBy: value.createdBy,
 			createdAt: value.createdAt,
 		};
+
 		await deps.db
 			.insert(deps.tables.moderationLog)
 			.values(row)
@@ -385,6 +425,7 @@ export const moderation: Projector<social.colibri.beta.moderation.Main> = {
 	},
 	remove: async (deps, ref) => {
 		const community = communityOf(ref.space);
+
 		await deps.db
 			.delete(deps.tables.moderationLog)
 			.where(

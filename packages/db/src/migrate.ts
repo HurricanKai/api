@@ -6,17 +6,21 @@ import { migrate as migrateLibsql } from "drizzle-orm/libsql/migrator";
 import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
 import type { Database } from "./client.js";
 
-const folderFor = (dialect: Database["dialect"]) =>
-	fileURLToPath(
+const folderFor = (dialect: Database["dialect"]) => {
+	return fileURLToPath(
 		new URL(`../migrations/${dialect === "postgres" ? "pg" : "sqlite"}`, import.meta.url),
 	);
+};
 
 export const runMigrations = async ({ db, dialect }: Database): Promise<void> => {
 	const migrationsFolder = folderFor(dialect);
+
 	if (dialect === "postgres") {
 		await migratePg(db as never, { migrationsFolder });
+
 		return;
 	}
+
 	await migrateLibsql(db, { migrationsFolder });
 };
 
@@ -42,6 +46,7 @@ export const acceptsWrites = async ({ primary, dialect }: Database): Promise<boo
 			sql`select pg_is_in_recovery() as recovery, current_setting('default_transaction_read_only') as read_only`,
 		)
 		.catch(() => null);
+
 	const row = result?.rows[0];
 
 	return row !== undefined && !row.recovery && row.read_only !== "on";
@@ -52,6 +57,7 @@ export const appliedMigrations = async ({ primary, dialect }: Database): Promise
 		const executor = primary as unknown as {
 			execute: (query: SQL) => Promise<{ rows: Record<string, unknown>[] }>;
 		};
+
 		const table = await executor.execute(
 			sql`select to_regclass('drizzle.__drizzle_migrations') is not null as present`,
 		);
@@ -70,6 +76,7 @@ export const appliedMigrations = async ({ primary, dialect }: Database): Promise
 	const reader = primary as unknown as {
 		get: (query: SQL) => Promise<{ count: number } | undefined>;
 	};
+
 	const table = await reader.get(
 		sql`select count(*) as count from sqlite_master where type = 'table' and name = '__drizzle_migrations'`,
 	);

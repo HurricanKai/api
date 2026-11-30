@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { type MainJobs, mainJobsSlot } from "./main-jobs.js";
 
 const pending = () => {
-	let resolve: (jobs: MainJobs) => void = () => undefined;
+	let resolve: (jobs: MainJobs) => void = () => {
+		return undefined;
+	};
+
 	const promise = new Promise<MainJobs>((done) => {
 		resolve = done;
 	});

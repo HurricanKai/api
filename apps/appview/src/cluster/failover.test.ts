@@ -92,6 +92,7 @@ describe("createFailoverWatch", () => {
 		const promote = vi.fn(async () => {});
 		const onPromoted = vi.fn();
 		let primaryDown: number | null = null;
+
 		const watch = createFailoverWatch({
 			nodeId: "fsn-1",
 			localUrl: "postgres://u:p@postgres:5432/db",
@@ -132,12 +133,14 @@ describe("createFailoverWatch", () => {
 		down(NOW - 90_000);
 
 		expect(await watch.tick()).toBe("promoted");
+
 		expect(promote).toHaveBeenCalledWith(
 			expect.objectContaining({
 				nodeId: "fsn-1",
 				slots: [slotName("hel-1"), slotName("eu-2")],
 			}),
 		);
+
 		expect(onPromoted).toHaveBeenCalledTimes(1);
 		expect(await watch.tick()).toBe("skipped");
 	});

@@ -93,21 +93,28 @@ type Upstream = {
 
 const streamOf = (response: Response): AsyncIterable<Uint8Array> => {
 	const body = response.body;
+
 	if (!body) return (async function* () {})();
+
 	return (async function* () {
 		const reader = body.getReader();
 		let finished = false;
+
 		try {
 			while (true) {
 				const { done, value } = await reader.read();
+
 				if (done) {
 					finished = true;
+
 					return;
 				}
+
 				if (value) yield value;
 			}
 		} finally {
 			if (!finished) await reader.cancel().catch(() => undefined);
+
 			reader.releaseLock();
 		}
 	})();
@@ -118,9 +125,12 @@ async function* capped(
 	maxBytes: number,
 ): AsyncGenerator<Uint8Array, void, unknown> {
 	let total = 0;
+
 	for await (const chunk of source) {
 		total += chunk.byteLength;
+
 		if (total > maxBytes) throw new BlobRejectedError("tooLarge");
+
 		yield chunk;
 	}
 }
@@ -130,14 +140,19 @@ async function* resumed(
 	rest: AsyncIterator<Uint8Array>,
 ): AsyncGenerator<Uint8Array, void, unknown> {
 	let completed = false;
+
 	try {
 		if (head.byteLength > 0) yield head;
+
 		while (true) {
 			const next = await rest.next();
+
 			if (next.done) {
 				completed = true;
+
 				return;
 			}
+
 			yield next.value;
 		}
 	} finally {
@@ -152,32 +167,43 @@ async function* sliced(
 ): AsyncGenerator<Uint8Array, void, unknown> {
 	let offset = 0;
 	let held: Uint8Array | null = null;
+
 	for await (const chunk of source) {
 		const chunkStart = offset;
+
 		offset += chunk.byteLength;
+
 		const from = Math.max(start - chunkStart, 0);
 		const to = Math.min(end + 1 - chunkStart, chunk.byteLength);
+
 		if (to <= from) continue;
 		if (held) yield held;
+
 		held = chunk.subarray(from, to);
 	}
+
 	if (held) yield held;
 }
 
 const concatBytes = (chunks: Uint8Array[], total: number): Uint8Array => {
 	const out = new Uint8Array(total);
 	let offset = 0;
+
 	for (const chunk of chunks) {
 		out.set(chunk, offset);
 		offset += chunk.byteLength;
 	}
+
 	return out;
 };
 
 const declaredSizeOf = (response: Response): number | null => {
 	const raw = response.headers.get("content-length");
+
 	if (raw === null || !/^\d+$/.test(raw)) return null;
+
 	const size = Number(raw);
+
 	return Number.isSafeInteger(size) ? size : null;
 };
 
@@ -208,13 +234,21 @@ const shareable = (): {
 	resolve: (entry: BlobCacheEntry | null) => void;
 	reject: (error: unknown) => void;
 } => {
-	let resolve: (entry: BlobCacheEntry | null) => void = () => undefined;
-	let reject: (error: unknown) => void = () => undefined;
+	let resolve: (entry: BlobCacheEntry | null) => void = () => {
+		return undefined;
+	};
+
+	let reject: (error: unknown) => void = () => {
+		return undefined;
+	};
+
 	const promise = new Promise<BlobCacheEntry | null>((onResolve, onReject) => {
 		resolve = onResolve;
 		reject = onReject;
 	});
+
 	promise.catch(() => undefined);
+
 	return { promise, resolve, reject };
 };
 
@@ -236,8 +270,10 @@ export class BlobService {
 	constructor(options: BlobServiceOptions) {
 		this.disk = options.disk;
 		this.originals = options.originals;
+
 		this.renderConcurrency =
 			options.renderConcurrency ?? Math.max(1, Math.floor(availableParallelism() / 2));
+
 		this.spaceClient = options.spaceClient;
 		this.hosts = options.hosts;
 		this.polyfill = options.polyfill;
@@ -250,6 +286,7 @@ export class BlobService {
 		const variant = params.variant ?? "full";
 		const key: OriginalKey = { did: params.did, cid: params.cid, space: params.space };
 		const cached = this.cache.get({ ...key, variant });
+
 		if (cached) return toBlobResult(cached, params.range);
 
 		if (variant !== "full" && this.disk) {
@@ -263,9 +300,11 @@ export class BlobService {
 		}
 
 		const original = await this.original(key, variant !== "full", params.range ?? null);
+
 		if (original.kind === "stream") return toStreamResult(original, params.range ?? null);
 		if (original.kind === "disk") return toDiskResult(original.original, params.range ?? null);
 		if (variant === "full") return toBlobResult(original.entry, params.range);
+
 		if (isDownloadMimeType(original.entry.mimeType)) {
 			throw new BlobRejectedError("mimeNotAllowed", "this blob has no previews");
 		}
@@ -331,29 +370,41 @@ export class BlobService {
 		range: string | null,
 	): Promise<Original> {
 		const cachedOriginal = this.cache.get({ ...key, variant: "full" });
+
 		if (cachedOriginal) return { kind: "bytes", entry: cachedOriginal };
 
 		const stored = needsBytes ? null : await this.storedOriginal(key);
+
 		if (stored) return { kind: "disk", original: stored };
 
 		const id = blobCacheKey(key);
 		const pending = this.inflight.get(id);
+
 		if (pending) {
 			const shared = await pending;
+
 			if (shared) return { kind: "bytes", entry: shared };
+
 			const filled = needsBytes ? null : await this.storedOriginal(key);
+
 			if (filled) return { kind: "disk", original: filled };
+
 			return this.load(key, needsBytes, range);
 		}
 
 		const shared = shareable();
+
 		this.inflight.set(id, shared.promise);
+
 		try {
 			const original = await this.load(key, needsBytes, range);
+
 			shared.resolve(original.kind === "bytes" ? original.entry : null);
+
 			return original;
 		} catch (error) {
 			shared.reject(error);
+
 			throw error;
 		} finally {
 			this.inflight.delete(id);
@@ -381,35 +432,45 @@ export class BlobService {
 	): Promise<Original> {
 		const upstream = await this.fetchUpstream(key.did, key.cid, key.space);
 		const declaredSize = upstream.declaredSize;
+
 		if (declaredSize !== null && declaredSize > this.maxBlobBytes) {
 			await upstream.cancel();
+
 			throw new BlobRejectedError("tooLarge");
 		}
 
 		const buffers =
 			needsBytes || (range !== null && declaredSize === null && this.originals === undefined);
+
 		const limit = buffers ? this.maxBlobBytes : this.cache.maxEntryBytes;
+
 		const iterator = verifyingStream(capped(upstream.stream, this.maxBlobBytes), key.cid)[
 			Symbol.asyncIterator
 		]();
 
 		const chunks: Uint8Array[] = [];
 		let total = 0;
+
 		try {
 			while (total <= limit) {
 				const next = await iterator.next();
+
 				if (next.done) {
 					const bytes = concatBytes(chunks, total);
 					const entry: BlobCacheEntry = { bytes, mimeType: await sniffServedType(bytes) };
+
 					this.cache.set({ ...key, variant: "full" }, entry);
+
 					return { kind: "bytes", entry };
 				}
+
 				chunks.push(next.value);
 				total += next.value.byteLength;
 			}
 
 			const head = concatBytes(chunks, total);
 			const mimeType = await sniffServedType(head);
+
 			const filled = needsBytes
 				? null
 				: (this.originals?.fill(key, mimeType, declaredSize, () => resumed(head, iterator)) ??
@@ -422,6 +483,7 @@ export class BlobService {
 			return { kind: "stream", head, rest: iterator, mimeType, declaredSize };
 		} catch (error) {
 			await iterator.return?.();
+
 			throw error;
 		}
 	}
@@ -472,6 +534,7 @@ export class BlobService {
 			return await this.spaceClient.getBlob(space, host, did, cid);
 		} catch (cause) {
 			if (cause instanceof XrpcError && cause.isNotFound) throw new BlobNotFoundError();
+
 			throw new BlobUpstreamError(`failed to fetch blob ${cid} for ${did}`, { cause });
 		}
 	}
@@ -479,15 +542,19 @@ export class BlobService {
 	private async fetchPublic(host: string, did: string, cid: string): Promise<Response> {
 		const url = `${host.replace(/\/$/, "")}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(cid)}`;
 		let response: Response;
+
 		try {
 			response = await this.fetchImpl(url);
 		} catch (cause) {
 			throw new BlobUpstreamError(`failed to reach ${host}`, { cause });
 		}
+
 		if (response.status === 404 || (await reportsBlobNotFound(response))) {
 			throw new BlobNotFoundError();
 		}
+
 		if (!response.ok) throw new BlobUpstreamError(`${host} responded ${response.status}`);
+
 		return response;
 	}
 }
@@ -499,6 +566,7 @@ const toStreamResult = (original: StreamedOriginal, rangeHeader: string | null):
 
 	if (parsed?.kind === "unsatisfiable" && total !== null) {
 		void original.rest.return?.();
+
 		return { status: "rangeNotSatisfiable", totalSize: total };
 	}
 
@@ -555,7 +623,9 @@ const toDiskResult = async (
 
 const reportsBlobNotFound = async (response: Response): Promise<boolean> => {
 	if (response.status !== 400) return false;
+
 	const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+
 	return body?.error === "BlobNotFound";
 };
 

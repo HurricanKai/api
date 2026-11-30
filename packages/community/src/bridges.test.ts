@@ -45,6 +45,7 @@ const fakeCredentials = (): CommunityCredentials => {
 			blob: { $type: "blob", ref: { $link: "bafyblob" }, mimeType, size: bytes.byteLength },
 		}),
 	};
+
 	return { connect: async () => ({ pds, session: {} }) } as unknown as CommunityCredentials;
 };
 
@@ -54,8 +55,8 @@ const expectFailure = async (work: Promise<unknown>, failure: BridgeFailure) => 
 
 type Limit = { capacity: number; refillPerSecond: number };
 
-const createBridges = (rateLimit?: Limit, importRateLimit?: Limit) =>
-	new Bridges({
+const createBridges = (rateLimit?: Limit, importRateLimit?: Limit) => {
+	return new Bridges({
 		db: database.db,
 		tables: database.tables,
 		loader: new CommunityLoader({ db: database.db, tables: database.tables }),
@@ -64,43 +65,56 @@ const createBridges = (rateLimit?: Limit, importRateLimit?: Limit) =>
 		...(rateLimit ? { rateLimit } : {}),
 		...(importRateLimit ? { importRateLimit } : {}),
 	});
+};
 
 const paired = async (): Promise<BridgeRegistration> => {
 	const { code } = await bridges.createPairing(BRIDGE, REMOTE);
+
 	return bridges.redeemPairing(COMMUNITY, ADMIN, code);
 };
 
 const linked = async (): Promise<BridgeRegistration> => {
 	const registration = await paired();
+
 	return bridges.update(
 		{ community: COMMUNITY, registration: registration.id },
 		{ links: [{ channel: GENERAL, remoteRoom: "room-1", remoteName: "general" }] },
 	);
 };
 
-const keyOf = (registration: BridgeRegistration) => ({
-	community: COMMUNITY,
-	registration: registration.id,
-});
+const keyOf = (registration: BridgeRegistration) => {
+	return {
+		community: COMMUNITY,
+		registration: registration.id,
+	};
+};
 
-const messages = () => database.db.select().from(database.tables.messages);
-const reactions = () => database.db.select().from(database.tables.reactions);
+const messages = () => {
+	return database.db.select().from(database.tables.messages);
+};
+
+const reactions = () => {
+	return database.db.select().from(database.tables.reactions);
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
 	clock = new Date("2026-09-24T12:00:00.000Z");
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(clock);
+
 	const projections: ProjectionDeps = {
 		db: database.db,
 		tables: database.tables,
 		now: () => clock.toISOString(),
 		admit: admitCommunityWrites(database.tables),
 	};
+
 	writer = new CommunityWriter({
 		credentials: fakeCredentials(),
 		mirror: { db: database.db, tables: database.tables, projections },
 	});
+
 	bridges = createBridges();
 
 	await database.db.insert(database.tables.communities).values({
@@ -119,6 +133,7 @@ beforeEach(async () => {
 		moderationSpace: SPACES.moderation,
 		indexedAt: clock.toISOString(),
 	});
+
 	for (const [space, name] of [
 		[GENERAL, "general"],
 		[RANDOM, "random"],
@@ -161,6 +176,7 @@ describe("pairing", () => {
 			enabled: true,
 			createdBy: ADMIN,
 		});
+
 		expect(await bridges.registrationsHeldBy(BRIDGE)).toHaveLength(1);
 	});
 
@@ -175,6 +191,7 @@ describe("pairing", () => {
 
 	it("refuses a code that was already used", async () => {
 		const { code } = await bridges.createPairing(BRIDGE, REMOTE);
+
 		await bridges.redeemPairing(COMMUNITY, ADMIN, code);
 
 		await expectFailure(bridges.redeemPairing(COMMUNITY, ADMIN, code), "pairingNotFound");
@@ -182,6 +199,7 @@ describe("pairing", () => {
 
 	it("refuses an expired code", async () => {
 		const { code } = await bridges.createPairing(BRIDGE, REMOTE);
+
 		clock = new Date(clock.getTime() + 11 * 60 * 1000);
 
 		await expectFailure(bridges.pairing(code), "pairingNotFound");
@@ -189,6 +207,7 @@ describe("pairing", () => {
 
 	it("refuses to connect the same remote space twice", async () => {
 		await paired();
+
 		const { code } = await bridges.createPairing(BRIDGE, REMOTE);
 
 		await expectFailure(bridges.redeemPairing(COMMUNITY, ADMIN, code), "alreadyRegistered");
@@ -216,13 +235,16 @@ describe("links", () => {
 
 	it("replaces the remote room list a bridge reports", async () => {
 		const registration = await paired();
+
 		await bridges.putRemoteRooms(BRIDGE, keyOf(registration), [
 			{ id: "room-1", name: "general" },
 			{ id: "room-2", name: "random", kind: "text", parent: "Chat" },
 		]);
+
 		await bridges.putRemoteRooms(BRIDGE, keyOf(registration), [{ id: "room-2", name: "random" }]);
 
 		const rooms = await bridges.remoteRooms(keyOf(registration));
+
 		expect(rooms.map((room) => room.remoteRoom)).toEqual(["room-2"]);
 	});
 
@@ -233,6 +255,7 @@ describe("links", () => {
 			{ id: "room-1", name: "general" },
 			{ id: "room-2", name: "random" },
 		]);
+
 		await bridges.putRemoteRooms(BRIDGE, keyOf(registration), [
 			{ id: "room-2", name: "off-topic", kind: "text" },
 			{ id: "room-1", name: "general" },
@@ -275,6 +298,7 @@ describe("installing", () => {
 			enabled: true,
 			createdBy: ADMIN,
 		});
+
 		expect(await bridges.registrationsHeldBy(BRIDGE)).toHaveLength(1);
 	});
 
@@ -317,6 +341,7 @@ describe("open channels", () => {
 				deletes: [],
 			},
 		);
+
 		await database.db
 			.update(database.tables.channels)
 			.set({ visibleToRoles: ["mods"] })
@@ -372,6 +397,7 @@ describe("open channels", () => {
 		await bridges.update(keyOf(registration), { channels: [] });
 
 		expect(await bridges.mayRead(BRIDGE, GENERAL)).toBe(false);
+
 		await expectFailure(
 			bridges.postMessage(BRIDGE, {
 				...keyOf(registration),
@@ -397,6 +423,7 @@ describe("bridged messages", () => {
 		});
 
 		const [row] = await messages();
+
 		expect(row).toMatchObject({
 			space: GENERAL,
 			author: COMMUNITY,
@@ -424,6 +451,7 @@ describe("bridged messages", () => {
 			}),
 			"channelNotLinked",
 		);
+
 		expect(await messages()).toEqual([]);
 	});
 
@@ -443,6 +471,7 @@ describe("bridged messages", () => {
 
 	it("refuses writes while an admin has paused the registration", async () => {
 		const registration = await linked();
+
 		await bridges.update(keyOf(registration), { enabled: false });
 
 		await expectFailure(
@@ -468,11 +497,13 @@ describe("bridged messages", () => {
 		});
 
 		const [row] = await messages();
+
 		expect(row?.createdAt).toBe(clock.toISOString());
 	});
 
 	it("edits and deletes its own messages", async () => {
 		const registration = await linked();
+
 		const { rkey } = await bridges.postMessage(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
@@ -486,7 +517,9 @@ describe("bridged messages", () => {
 			rkey,
 			text: "second",
 		});
+
 		const [edited] = await messages();
+
 		expect(edited?.text).toBe("second");
 		expect(edited?.updatedAt).toBe(clock.toISOString());
 		expect(edited?.bridged?.remoteId).toBe("alice-1");
@@ -497,6 +530,7 @@ describe("bridged messages", () => {
 
 	it("refuses to edit a community message that no bridge wrote", async () => {
 		const registration = await linked();
+
 		const { rkey } = await writer.put(COMMUNITY, {
 			space: GENERAL,
 			collection: "social.colibri.beta.message",
@@ -515,9 +549,11 @@ describe("bridged messages", () => {
 
 	it("stops accepting writes once the registration is revoked", async () => {
 		const registration = await linked();
+
 		await bridges.revoke(keyOf(registration));
 
 		expect(await bridges.registrationsHeldBy(BRIDGE)).toEqual([]);
+
 		await expectFailure(
 			bridges.postMessage(BRIDGE, {
 				...keyOf(registration),
@@ -531,14 +567,17 @@ describe("bridged messages", () => {
 
 	it("rate limits a registration that writes too quickly", async () => {
 		bridges = createBridges({ capacity: 2, refillPerSecond: 0 });
+
 		const registration = await linked();
-		const post = () =>
-			bridges.postMessage(BRIDGE, {
+
+		const post = () => {
+			return bridges.postMessage(BRIDGE, {
 				...keyOf(registration),
 				channel: GENERAL,
 				author: ALICE,
 				text: "spam",
 			});
+		};
 
 		await post();
 		await post();
@@ -549,12 +588,14 @@ describe("bridged messages", () => {
 describe("bridged reactions", () => {
 	it("counts two remote people reacting with the same emoji separately", async () => {
 		const registration = await linked();
+
 		const { rkey } = await bridges.postMessage(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
 			author: ALICE,
 			text: "react to me",
 		});
+
 		const target = { did: COMMUNITY, rkey };
 
 		await bridges.addReaction(BRIDGE, {
@@ -564,6 +605,7 @@ describe("bridged reactions", () => {
 			target,
 			emoji: "👍",
 		});
+
 		await bridges.addReaction(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
@@ -573,6 +615,7 @@ describe("bridged reactions", () => {
 		});
 
 		const rows = await reactions();
+
 		expect(rows.map((row) => row.bridgedFrom).sort()).toEqual([
 			`${registration.id} alice-1`,
 			`${registration.id} bob-1`,
@@ -581,12 +624,14 @@ describe("bridged reactions", () => {
 
 	it("refuses the same person reacting twice with one emoji, then removes the reaction", async () => {
 		const registration = await linked();
+
 		const { rkey } = await bridges.postMessage(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
 			author: ALICE,
 			text: "react to me",
 		});
+
 		const reaction = {
 			...keyOf(registration),
 			channel: GENERAL,
@@ -596,6 +641,7 @@ describe("bridged reactions", () => {
 		};
 
 		const added = await bridges.addReaction(BRIDGE, reaction);
+
 		await expectFailure(bridges.addReaction(BRIDGE, reaction), "alreadyReacted");
 
 		const removed = await bridges.removeReaction(BRIDGE, {
@@ -603,26 +649,30 @@ describe("bridged reactions", () => {
 			channel: GENERAL,
 			rkey: added.rkey,
 		});
+
 		expect(removed.emoji).toBe("🎉");
 		expect(await reactions()).toEqual([]);
 	});
 });
 
 describe("bridged record uris", () => {
-	const reactionRecords = () =>
-		database.db
+	const reactionRecords = () => {
+		return database.db
 			.select()
 			.from(database.tables.records)
 			.then((rows) => rows.filter((row) => row.collection === COLLECTIONS.reaction));
+	};
 
 	it("writes a reaction with both the target reference and its uri", async () => {
 		const registration = await linked();
+
 		const { rkey } = await bridges.postMessage(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
 			author: ALICE,
 			text: "react to me",
 		});
+
 		const uri = `${GENERAL}/${COMMUNITY}/${COLLECTIONS.message}/${rkey}`;
 
 		const added = await bridges.addReaction(BRIDGE, {
@@ -635,9 +685,13 @@ describe("bridged record uris", () => {
 		});
 
 		expect(added).toMatchObject({ target: { did: COMMUNITY, rkey }, uri });
+
 		const [record] = await reactionRecords();
+
 		expect(record?.value).toMatchObject({ target: { did: COMMUNITY, rkey }, uri });
+
 		const [row] = await reactions();
+
 		expect(row).toMatchObject({ targetAuthor: COMMUNITY, targetRkey: rkey });
 
 		const removed = await bridges.removeReaction(BRIDGE, {
@@ -645,6 +699,7 @@ describe("bridged record uris", () => {
 			channel: GENERAL,
 			rkey: added.rkey,
 		});
+
 		expect(removed).toMatchObject({ target: { did: COMMUNITY, rkey }, uri });
 	});
 
@@ -670,6 +725,7 @@ describe("bridged record uris", () => {
 	it("writes a reply with both the parent reference and its uri", async () => {
 		const registration = await linked();
 		const parent = { did: MEMBER, rkey: "3lkparent0001" };
+
 		await bridges.postMessage(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
@@ -679,11 +735,14 @@ describe("bridged record uris", () => {
 		});
 
 		const [row] = await messages();
+
 		expect(row).toMatchObject({ parentAuthor: MEMBER, parentRkey: parent.rkey });
+
 		const [record] = await database.db
 			.select()
 			.from(database.tables.records)
 			.then((rows) => rows.filter((entry) => entry.collection === COLLECTIONS.message));
+
 		expect(record?.value).toMatchObject({
 			parent,
 			parentUri: `${GENERAL}/${MEMBER}/${COLLECTIONS.message}/${parent.rkey}`,
@@ -697,6 +756,7 @@ const openThread = async (
 	extra: Record<string, unknown> = {},
 ): Promise<string> => {
 	const space = threadSpace(COMMUNITY, skey);
+
 	await writer.put(COMMUNITY, {
 		space,
 		collection: COLLECTIONS.thread,
@@ -710,6 +770,7 @@ const openThread = async (
 			...extra,
 		},
 	});
+
 	return space;
 };
 
@@ -726,7 +787,9 @@ describe("bridged threads", () => {
 		});
 
 		expect(await bridges.mayRead(BRIDGE, thread)).toBe(true);
+
 		const [row] = await messages();
+
 		expect(row).toMatchObject({ space: thread, author: COMMUNITY });
 	});
 
@@ -737,6 +800,7 @@ describe("bridged threads", () => {
 
 		for (const channel of [secret, elsewhere]) {
 			expect(await bridges.mayRead(BRIDGE, channel)).toBe(false);
+
 			await expectFailure(
 				bridges.postMessage(BRIDGE, { ...keyOf(registration), channel, author: ALICE, text: "x" }),
 				"channelNotLinked",
@@ -751,10 +815,12 @@ describe("bridged threads", () => {
 		expect((await bridges.threadOpener(BRIDGE, keyOf(registration), GENERAL)).id).toBe(
 			registration.id,
 		);
+
 		await expectFailure(
 			bridges.threadOpener(BRIDGE, keyOf(registration), thread),
 			"channelNotLinked",
 		);
+
 		await expectFailure(
 			bridges.threadOpener(BRIDGE, keyOf(registration), GENERAL, {
 				did: COMMUNITY,
@@ -771,10 +837,12 @@ describe("bridged threads", () => {
 		expect((await bridges.threadOpener(BRIDGE, keyOf(registration), GENERAL)).id).toBe(
 			registration.id,
 		);
+
 		await expectFailure(
 			bridges.threadOpener(BRIDGE, keyOf(registration), RANDOM),
 			"channelNotLinked",
 		);
+
 		await expectFailure(
 			bridges.threadOpener(BRIDGE, keyOf(registration), thread),
 			"channelNotLinked",
@@ -783,14 +851,17 @@ describe("bridged threads", () => {
 
 	it("changes only threads opened for the calling registration", async () => {
 		const registration = await linked();
+
 		const own = await openThread("3lkthread0005", GENERAL, {
 			bridged: { registration: registration.id, platform: "chat", remoteId: "t-1", name: "Alice" },
 		});
+
 		const members = await openThread("3lkthread0006", GENERAL);
 
 		expect((await bridges.ownThread(BRIDGE, keyOf(registration), own)).record.name).toBe(
 			"3lkthread0005",
 		);
+
 		await expectFailure(bridges.ownThread(BRIDGE, keyOf(registration), members), "notBridged");
 		await expectFailure(bridges.ownThread(BRIDGE, keyOf(registration), GENERAL), "threadNotFound");
 		await expectFailure(bridges.ownThread(OTHER_BRIDGE, keyOf(registration), own), "forbidden");
@@ -838,6 +909,7 @@ describe("member lookup", () => {
 
 		expect(standing).toMatchObject({ did: MEMBER, member: true, owner: false });
 		expect(standing.roles.map((role) => role.rkey)).toEqual([MOD, HELPER]);
+
 		expect(standing.permissions).toEqual(
 			expect.arrayContaining(["member.kick", "label.apply", "message.send"]),
 		);
@@ -847,6 +919,7 @@ describe("member lookup", () => {
 		const registration = await linked();
 
 		await seedMember(MEMBER, [HELPER]);
+
 		await database.db
 			.update(database.tables.channels)
 			.set({ permissionOverrides: [{ role: HELPER, allow: [], deny: ["message.send"] }] })
@@ -865,6 +938,7 @@ describe("member lookup", () => {
 		const banned = "did:plc:bannedxxxxxxxxxxxxxxxxxxxxxx";
 
 		await seedMember(banned, [MOD]);
+
 		await database.db.insert(database.tables.moderationLog).values({
 			community: COMMUNITY,
 			rkey: "3lkban0000001",
@@ -896,6 +970,7 @@ describe("member lookup", () => {
 				bridges.member(BRIDGE, keyOf(registration), MEMBER, channel),
 			).resolves.toMatchObject({ member: true });
 		}
+
 		await expectFailure(
 			bridges.member(BRIDGE, keyOf(registration), MEMBER, RANDOM),
 			"channelNotLinked",
@@ -926,28 +1001,34 @@ describe("leaving", () => {
 describe("avatar replacement", () => {
 	const OLD_CID = "bafkreif62j6x5eug3jub6ympnpsoqzzz5wrqnvxzrna4c4watqfkdxms4e";
 	const NEW_CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiibsojllbf5xhqzy6a";
-	const blob = (link: string) => ({
-		$type: "blob" as const,
-		ref: { $link: link },
-		mimeType: "image/png",
-		size: 1,
-	});
+
+	const blob = (link: string) => {
+		return {
+			$type: "blob" as const,
+			ref: { $link: link },
+			mimeType: "image/png",
+			size: 1,
+		};
+	};
 
 	it("swaps one author's avatar on their messages and threads", async () => {
 		const registration = await linked();
 		const old = blob(OLD_CID);
+
 		await bridges.postMessage(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
 			author: { ...ALICE, avatar: old },
 			text: "alice",
 		});
+
 		await bridges.postMessage(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
 			author: { ...BOB, avatar: old },
 			text: "bob",
 		});
+
 		const thread = await openThread("3lkthread0010", GENERAL, {
 			bridged: {
 				registration: registration.id,
@@ -966,19 +1047,25 @@ describe("avatar replacement", () => {
 
 		expect(replaced.messages).toHaveLength(1);
 		expect(replaced.threads).toEqual([thread]);
+
 		const rows = await messages();
+
 		expect(rows.find((row) => row.text === "alice")?.bridged?.avatar).toMatchObject({
 			ref: { $link: NEW_CID },
 		});
+
 		expect(rows.find((row) => row.text === "bob")?.bridged?.avatar).toMatchObject({
 			ref: { $link: OLD_CID },
 		});
+
 		const threadRecord = await writer.currentRecord(COMMUNITY, thread, COLLECTIONS.thread, SELF);
+
 		expect(threadRecord?.bridged).toMatchObject({ avatar: { ref: { $link: NEW_CID } } });
 	});
 
 	it("removes the avatar when none is given and skips records already up to date", async () => {
 		const registration = await linked();
+
 		await bridges.postMessage(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
@@ -990,6 +1077,7 @@ describe("avatar replacement", () => {
 			...keyOf(registration),
 			remoteId: "alice-1",
 		});
+
 		const again = await bridges.replaceAvatar(BRIDGE, {
 			...keyOf(registration),
 			remoteId: "alice-1",
@@ -997,7 +1085,9 @@ describe("avatar replacement", () => {
 
 		expect(removed.messages).toHaveLength(1);
 		expect(again.messages).toEqual([]);
+
 		const [row] = await messages();
+
 		expect(row?.bridged).not.toHaveProperty("avatar");
 	});
 
@@ -1029,6 +1119,7 @@ describe("moderation mirroring", () => {
 				deletes: [],
 			},
 		);
+
 		return { did: MEMBER, rkey: "3lkmember0001" };
 	};
 
@@ -1040,13 +1131,16 @@ describe("moderation mirroring", () => {
 		await expectFailure(bridges.hideable(BRIDGE, input), "moderationMirrorOff");
 
 		const mirrored = await bridges.update(keyOf(registration), { mirrorModeration: true });
+
 		expect(mirrored.mirrorModeration).toBe(true);
 		expect((await bridges.hideable(BRIDGE, input)).id).toBe(registration.id);
 	});
 
 	it("refuses to hide community messages and messages that do not exist", async () => {
 		const registration = await linked();
+
 		await bridges.update(keyOf(registration), { mirrorModeration: true });
+
 		const { rkey } = await bridges.postMessage(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
@@ -1062,6 +1156,7 @@ describe("moderation mirroring", () => {
 			}),
 			"notBridged",
 		);
+
 		await expectFailure(
 			bridges.hideable(BRIDGE, {
 				...keyOf(registration),
@@ -1078,6 +1173,7 @@ describe("history import", () => {
 
 	const requested = async (since?: string): Promise<BridgeRegistration> => {
 		const registration = await paired();
+
 		return bridges.update(keyOf(registration), {
 			links: [
 				{
@@ -1090,15 +1186,18 @@ describe("history import", () => {
 		});
 	};
 
-	const earlier = (remoteMessage: string, createdAt: string) => ({
-		author: ALICE,
-		text: `sent ${createdAt}`,
-		remoteMessage,
-		createdAt,
-	});
+	const earlier = (remoteMessage: string, createdAt: string) => {
+		return {
+			author: ALICE,
+			text: `sent ${createdAt}`,
+			remoteMessage,
+			createdAt,
+		};
+	};
 
 	it("writes imported messages at their original time, ordered among live ones", async () => {
 		const registration = await requested(SINCE);
+
 		const live = await bridges.postMessage(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
@@ -1116,9 +1215,12 @@ describe("history import", () => {
 		});
 
 		const [first, second] = results.map((result) => result.rkey);
+
 		expect(results.map((result) => result.remoteMessage)).toEqual(["old-1", "old-2"]);
 		expect(first && second && first < second && second < live.rkey).toBe(true);
+
 		const rows = await messages();
+
 		expect(rows.find((row) => row.rkey === first)).toMatchObject({
 			createdAt: "2026-09-05T08:00:00.000Z",
 			bridged: { remoteMessage: "old-1", imported: true },
@@ -1127,6 +1229,7 @@ describe("history import", () => {
 
 	it("keeps one record when the same message is imported twice", async () => {
 		const registration = await requested();
+
 		const input = {
 			...keyOf(registration),
 			channel: GENERAL,
@@ -1155,12 +1258,14 @@ describe("history import", () => {
 
 	it("refuses messages outside the requested range", async () => {
 		const registration = await requested(SINCE);
-		const importing = (createdAt: string) =>
-			bridges.importMessages(BRIDGE, {
+
+		const importing = (createdAt: string) => {
+			return bridges.importMessages(BRIDGE, {
 				...keyOf(registration),
 				channel: GENERAL,
 				messages: [earlier("old-1", createdAt)],
 			});
+		};
 
 		await expectFailure(importing("2026-08-31T23:59:59.000Z"), "outsideBackfillRange");
 		await expectFailure(importing("2026-09-24T12:00:01.000Z"), "outsideBackfillRange");
@@ -1172,18 +1277,22 @@ describe("history import", () => {
 			{ capacity: 1, refillPerSecond: 0 },
 			{ capacity: 3, refillPerSecond: 0 },
 		);
+
 		const registration = await requested();
-		const importing = (count: number) =>
-			bridges.importMessages(BRIDGE, {
+
+		const importing = (count: number) => {
+			return bridges.importMessages(BRIDGE, {
 				...keyOf(registration),
 				channel: GENERAL,
 				messages: Array.from({ length: count }, (_, index) =>
 					earlier(`old-${count}-${index}`, "2026-09-05T08:00:00.000Z"),
 				),
 			});
+		};
 
 		await importing(3);
 		await expectFailure(importing(1), "rateLimited");
+
 		await expect(
 			bridges.postMessage(BRIDGE, {
 				...keyOf(registration),
@@ -1196,6 +1305,7 @@ describe("history import", () => {
 
 	it("shows progress only for the import currently requested", async () => {
 		const registration = await requested(SINCE);
+
 		const report = {
 			...keyOf(registration),
 			channel: GENERAL,
@@ -1208,6 +1318,7 @@ describe("history import", () => {
 		};
 
 		await bridges.reportBackfill(BRIDGE, report);
+
 		expect(await bridges.backfills(registration)).toEqual([
 			expect.objectContaining({ channel: GENERAL, imported: 40, state: "running" }),
 		]);
@@ -1216,7 +1327,9 @@ describe("history import", () => {
 			bridges.reportBackfill(BRIDGE, { ...report, requestedAt: SINCE }),
 			"backfillNotRequested",
 		);
+
 		clock = new Date("2026-09-25T12:00:00.000Z");
+
 		const again = await bridges.update(keyOf(registration), {
 			links: [
 				{
@@ -1227,6 +1340,7 @@ describe("history import", () => {
 				},
 			],
 		});
+
 		expect(await bridges.backfills(again)).toEqual([]);
 	});
 });

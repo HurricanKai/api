@@ -89,13 +89,16 @@ export type PackCapableProvider = EmojiProvider &
 		collections: Required<EmojiProvider["collections"]>;
 	};
 
-export const supportsPacks = (provider: EmojiProvider): provider is PackCapableProvider =>
-	provider.collections.pack !== undefined &&
-	provider.collections.membership !== undefined &&
-	provider.parsePack !== undefined &&
-	provider.parseMembership !== undefined &&
-	provider.buildPack !== undefined &&
-	provider.buildMembership !== undefined;
+export const supportsPacks = (provider: EmojiProvider): provider is PackCapableProvider => {
+	return (
+		provider.collections.pack !== undefined &&
+		provider.collections.membership !== undefined &&
+		provider.parsePack !== undefined &&
+		provider.parseMembership !== undefined &&
+		provider.buildPack !== undefined &&
+		provider.buildMembership !== undefined
+	);
+};
 
 export const EMOJI_NAME = /^[a-z0-9_]{2,32}$/;
 

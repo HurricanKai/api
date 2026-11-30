@@ -50,6 +50,7 @@ describe.skipIf(!adminUrl)("a database with a read replica", () => {
 		await createMigrated(replicaName);
 
 		replica = openDatabase({ url: urlFor(replicaName), maxConnections: 2 });
+
 		database = openDatabase({
 			url: urlFor(primaryName),
 			readUrl: urlFor(replicaName),
@@ -70,6 +71,7 @@ describe.skipIf(!adminUrl)("a database with a read replica", () => {
 
 	it("reads from the replica", async () => {
 		const { db, tables } = database;
+
 		const rows = await db
 			.select({ value: tables.serviceState.value })
 			.from(tables.serviceState)
@@ -93,6 +95,7 @@ describe.skipIf(!adminUrl)("a database with a read replica", () => {
 		expect(onReplica).toEqual([]);
 
 		const primary = openDatabase({ url: urlFor(primaryName), maxConnections: 1 });
+
 		const onPrimary = await primary.db
 			.select({ value: primary.tables.serviceState.value })
 			.from(primary.tables.serviceState)
@@ -105,6 +108,7 @@ describe.skipIf(!adminUrl)("a database with a read replica", () => {
 
 	it("reads inside a transaction from the primary", async () => {
 		const { db, tables } = database;
+
 		const seen = await db.transaction(async (tx) => {
 			return tx
 				.select({ key: tables.serviceState.key })

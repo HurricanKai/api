@@ -68,6 +68,7 @@ export const spaceNotFound = () => {
 
 export const parseSpace = (space: string) => {
 	const parsed = tryParseSpaceRef(space);
+
 	if (!parsed) throw invalidRequest(`'${space}' is not a valid space reference`);
 
 	return parsed;
@@ -79,6 +80,7 @@ export const loadActor = async ({ db, tables }: Tables, did: string): Promise<Ac
 		.from(tables.polyfillActors)
 		.where(eq(tables.polyfillActors.did, did))
 		.limit(1);
+
 	if (!row) return null;
 
 	return {
@@ -112,6 +114,7 @@ export const loadRepo = async (
 		.from(tables.polyfillRepos)
 		.where(and(eq(tables.polyfillRepos.space, space), eq(tables.polyfillRepos.author, author)))
 		.limit(1);
+
 	if (!row) return null;
 
 	return {

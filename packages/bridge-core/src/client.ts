@@ -179,10 +179,15 @@ export const resolveAppviewDid = async (
 	fetcher: typeof fetch = fetch,
 ): Promise<string> => {
 	const response = await fetcher(new URL("/.well-known/did.json", appviewUrl));
-	if (!response.ok)
+
+	if (!response.ok) {
 		throw new Error(`could not read the AppView's DID document (${response.status})`);
+	}
+
 	const document = (await response.json()) as { id?: unknown };
+
 	if (typeof document.id !== "string") throw new Error("the AppView's DID document has no id");
+
 	return document.id;
 };
 
@@ -224,6 +229,7 @@ export class ColibriClient {
 				this.writable.delete(resume);
 				resolve();
 			};
+
 			const timer = setTimeout(resume, this.options.readOnlyWaitMs ?? READ_ONLY_WAIT_MS);
 
 			this.writable.add(resume);
@@ -244,9 +250,11 @@ export class ColibriClient {
 
 	private url(nsid: string, params?: Record<string, string | number | boolean | undefined>): URL {
 		const url = new URL(`/xrpc/${nsid}`, this.options.appviewUrl);
+
 		for (const [key, value] of Object.entries(params ?? {})) {
 			if (value !== undefined) url.searchParams.set(key, String(value));
 		}
+
 		return url;
 	}
 
@@ -255,9 +263,12 @@ export class ColibriClient {
 			...init,
 			headers: { ...(init.headers ?? {}), authorization: `Bearer ${await this.token(nsid)}` },
 		});
+
 		const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+
 		if (!response.ok) {
 			const retryAfter = Number(response.headers.get("retry-after"));
+
 			throw new ColibriRequestError(
 				response.status,
 				typeof body.error === "string" ? body.error : "RequestFailed",
@@ -265,6 +276,7 @@ export class ColibriClient {
 				Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null,
 			);
 		}
+
 		return body as T;
 	}
 
@@ -307,6 +319,7 @@ export class ColibriClient {
 		const { registrations } = await this.query<{ registrations: RegistrationView[] }>(
 			"social.colibri.beta.bridge.getConfiguration",
 		);
+
 		return registrations;
 	}
 
@@ -337,6 +350,7 @@ export class ColibriClient {
 			this.url("social.colibri.beta.bridge.uploadBlob", { ...ref }),
 			{ method: "POST", headers: { "content-type": mimeType }, body: bytes },
 		);
+
 		return blob;
 	}
 
@@ -382,6 +396,7 @@ export class ColibriClient {
 		const { results } = await this.procedure<{
 			results: { remoteMessage: string; rkey: string }[];
 		}>("social.colibri.beta.bridge.importMessages", input);
+
 		return results;
 	}
 
@@ -400,6 +415,7 @@ export class ColibriClient {
 			"social.colibri.beta.bridge.replaceAvatar",
 			ref,
 		);
+
 		return updated;
 	}
 
@@ -443,7 +459,9 @@ export class ColibriClient {
 
 	async fetchBytes(url: string): Promise<{ bytes: Uint8Array; mimeType: string }> {
 		const response = await this.fetcher(url);
+
 		if (!response.ok) throw new Error(`could not fetch ${url} (${response.status})`);
+
 		return {
 			bytes: new Uint8Array(await response.arrayBuffer()),
 			mimeType: response.headers.get("content-type") ?? "application/octet-stream",

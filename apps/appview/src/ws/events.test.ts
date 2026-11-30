@@ -30,78 +30,96 @@ const OTHER = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkbackstage");
 
 type Frame = Record<string, unknown>;
 
-const memberAuthz = (did: string): ActorAuthz => ({
-	actor: did,
-	community: COMMUNITY,
-	isOwner: false,
-	isBanned: false,
-	member: { did, roles: [], joinedAt: "2026-01-01T00:00:00.000Z", nickname: null },
-	roles: [],
-	baseline: BASELINE_PERMISSIONS,
-});
+const memberAuthz = (did: string): ActorAuthz => {
+	return {
+		actor: did,
+		community: COMMUNITY,
+		isOwner: false,
+		isBanned: false,
+		member: { did, roles: [], joinedAt: "2026-01-01T00:00:00.000Z", nickname: null },
+		roles: [],
+		baseline: BASELINE_PERMISSIONS,
+	};
+};
 
-const insiderRole = (): RoleState => ({
-	rkey: "3lkinsiders",
-	name: "Insiders",
-	permissions: [],
-	position: 1,
-	hoisted: false,
-	mentionable: false,
-	protected: false,
-	isDefault: false,
-	channelOverrides: [],
-});
+const insiderRole = (): RoleState => {
+	return {
+		rkey: "3lkinsiders",
+		name: "Insiders",
+		permissions: [],
+		position: 1,
+		hoisted: false,
+		mentionable: false,
+		protected: false,
+		isDefault: false,
+		channelOverrides: [],
+	};
+};
 
-const openChannel = (space: string, skey: string): ChannelState => ({
-	space,
-	skey,
-	ownerOnly: false,
-	allowedRoles: [],
-	allowedMembers: [],
-	visibleToRoles: [],
-	visibleToMembers: [],
-});
+const openChannel = (space: string, skey: string): ChannelState => {
+	return {
+		space,
+		skey,
+		ownerOnly: false,
+		allowedRoles: [],
+		allowedMembers: [],
+		visibleToRoles: [],
+		visibleToMembers: [],
+	};
+};
 
 const inboxes = new WeakMap<WebSocket, { held: Frame[]; waiting: ((frame: Frame) => void)[] }>();
 
 const watch = (ws: WebSocket): WebSocket => {
 	const inbox = { held: [] as Frame[], waiting: [] as ((frame: Frame) => void)[] };
+
 	inboxes.set(ws, inbox);
+
 	ws.on("message", (raw) => {
 		const frame = JSON.parse(raw.toString()) as Frame;
 		const waiting = inbox.waiting.shift();
+
 		if (waiting) waiting(frame);
 		else inbox.held.push(frame);
 	});
+
 	return ws;
 };
 
 const nextFrame = (ws: WebSocket): Promise<Frame> => {
 	const inbox = inboxes.get(ws);
+
 	if (!inbox) throw new Error("this socket is not being watched");
+
 	const held = inbox.held.shift();
+
 	if (held) return Promise.resolve(held);
+
 	return new Promise((resolve) => inbox.waiting.push(resolve));
 };
 
 const nextFrameOfType = async (ws: WebSocket, suffix: string): Promise<Frame> => {
 	const wanted = `social.colibri.beta.sync.defs#${suffix}`;
+
 	for (;;) {
 		const frame = await nextFrame(ws);
+
 		if (frame.$type === wanted) return frame;
 	}
 };
 
-const heldOfType = (ws: WebSocket, suffix: string): Frame[] =>
-	(inboxes.get(ws)?.held ?? []).filter(
+const heldOfType = (ws: WebSocket, suffix: string): Frame[] => {
+	return (inboxes.get(ws)?.held ?? []).filter(
 		(frame) => frame.$type === `social.colibri.beta.sync.defs#${suffix}`,
 	);
+};
 
-const waitForOpen = (ws: WebSocket): Promise<void> =>
-	new Promise((resolve, reject) => {
+const waitForOpen = (ws: WebSocket): Promise<void> => {
+	return new Promise((resolve, reject) => {
 		ws.once("open", () => resolve());
 		ws.once("error", reject);
 	});
+};
 
 const send = (ws: WebSocket, frame: Frame): void => {
 	ws.send(JSON.stringify(frame));
@@ -123,12 +141,15 @@ describe("EventServer", () => {
 			[CHANNEL, openChannel(CHANNEL, "3lkgeneral")],
 			[OTHER, openChannel(OTHER, "3lkbackstage")],
 		]);
+
 		authz = new Map<string, ActorAuthz>([
 			[ALICE, memberAuthz(ALICE)],
 			[BOB, memberAuthz(BOB)],
 		]);
+
 		authzChanges = createAuthzChanges();
 		bridgeLinks = new Set<string>();
+
 		const tokens = new Map<string, string>([
 			["alice-token", ALICE],
 			["bob-token", BOB],
@@ -143,7 +164,9 @@ describe("EventServer", () => {
 			serviceAuth: {
 				verify: async (token: string, lxm: string | null) => {
 					const did = tokens.get(token);
+
 					if (!did) throw new Error("invalid token");
+
 					return { did, lxm };
 				},
 			},
@@ -166,18 +189,20 @@ describe("EventServer", () => {
 		} as unknown as AppContext;
 	};
 
-	const connect = (token: string): WebSocket =>
-		watch(
+	const connect = (token: string): WebSocket => {
+		return watch(
 			new WebSocket(`ws://127.0.0.1:${port}${EVENTS_PATH}`, {
 				headers: { authorization: `Bearer ${token}` },
 			}),
 		);
+	};
 
 	const subscribed = async (ws: WebSocket, channel: string): Promise<Frame> => {
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			channels: [channel],
 		});
+
 		return nextFrameOfType(ws, "subscribed");
 	};
 
@@ -187,6 +212,7 @@ describe("EventServer", () => {
 			.from(database.tables.presenceConnections)
 			.where(eq(database.tables.presenceConnections.did, did))
 			.limit(1);
+
 		return row?.viewingChannel;
 	};
 
@@ -196,6 +222,7 @@ describe("EventServer", () => {
 			.from(database.tables.presenceConnections)
 			.where(eq(database.tables.presenceConnections.did, did))
 			.limit(1);
+
 		return row?.activeUntil;
 	};
 
@@ -223,15 +250,19 @@ describe("EventServer", () => {
 		database = await openTestDatabase();
 		notifyWrite = vi.fn();
 		http = createServer();
+
 		const ctx = buildCtx();
 
 		events = new EventServer(ctx);
+
 		ctx.announce = {
 			...silentAnnouncer,
 			toChannel: (space, frame, except) => events.publishToChannel(space, frame, except),
 			toTopics: (topics, frame) => events.publishTo(topics, frame),
 		};
+
 		events.attach(http);
+
 		port = await new Promise<number>((resolve) => {
 			http.listen(0, () => resolve((http.address() as AddressInfo).port));
 		});
@@ -285,6 +316,7 @@ describe("EventServer", () => {
 
 	it("grants a subscription to a channel the caller can read", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		expect(await subscribed(ws, CHANNEL)).toMatchObject({
@@ -300,7 +332,9 @@ describe("EventServer", () => {
 		await putChannelRow(OTHER, "3lkbackstage", ["3lkinsiders"]);
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
@@ -316,8 +350,11 @@ describe("EventServer", () => {
 
 	it("lets a bridge subscribe to its linked channel and nothing else", async () => {
 		bridgeLinks.add(CHANNEL);
+
 		const ws = connect("bridge-token");
+
 		await waitForOpen(ws);
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			channels: [CHANNEL, OTHER],
@@ -330,7 +367,9 @@ describe("EventServer", () => {
 
 	it("takes a channel back from a bridge once it is unlinked", async () => {
 		bridgeLinks.add(CHANNEL);
+
 		const ws = connect("bridge-token");
+
 		await waitForOpen(ws);
 		await subscribed(ws, CHANNEL);
 
@@ -341,6 +380,7 @@ describe("EventServer", () => {
 			event: "delete",
 			space: CHANNEL,
 		});
+
 		expect(await nextFrameOfType(ws, "subscribed")).toMatchObject({ channels: [] });
 
 		ws.close();
@@ -348,8 +388,10 @@ describe("EventServer", () => {
 
 	it("hands thread events to a bridge holding a linked channel, and to nobody else", async () => {
 		bridgeLinks.add(CHANNEL);
+
 		const bridge = connect("bridge-token");
 		const alice = connect("alice-token");
+
 		await Promise.all([waitForOpen(bridge), waitForOpen(alice)]);
 		await subscribed(bridge, CHANNEL);
 		await subscribed(alice, CHANNEL);
@@ -370,7 +412,9 @@ describe("EventServer", () => {
 
 	it("stops handing thread events to a bridge once its last channel is unlinked", async () => {
 		bridgeLinks.add(CHANNEL);
+
 		const bridge = connect("bridge-token");
+
 		await waitForOpen(bridge);
 		await subscribed(bridge, CHANNEL);
 
@@ -379,6 +423,7 @@ describe("EventServer", () => {
 		await nextFrameOfType(bridge, "subscribed");
 
 		const build = vi.fn(async () => null);
+
 		await events.publishToBridges(COMMUNITY, build);
 		expect(build).not.toHaveBeenCalled();
 
@@ -389,11 +434,14 @@ describe("EventServer", () => {
 		await putChannelRow(CHANNEL, "3lkgeneral");
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
 		});
+
 		await nextFrameOfType(ws, "subscribed");
 
 		send(ws, {
@@ -413,11 +461,14 @@ describe("EventServer", () => {
 		await putChannelRow(CHANNEL, "3lkgeneral");
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
 		});
+
 		await nextFrameOfType(ws, "subscribed");
 		await subscribed(ws, CHANNEL);
 
@@ -425,6 +476,7 @@ describe("EventServer", () => {
 			$type: "social.colibri.beta.sync.defs#unsubscribe",
 			channels: [CHANNEL],
 		});
+
 		expect(await nextFrameOfType(ws, "subscribed")).toMatchObject({
 			communities: [COMMUNITY],
 			channels: [CHANNEL],
@@ -436,6 +488,7 @@ describe("EventServer", () => {
 			channel: CHANNEL,
 			subject: { did: BOB, rkey: "3lkaaaaaaaaa7" },
 		});
+
 		expect(await nextFrameOfType(ws, "messageEvent")).toMatchObject({ channel: CHANNEL });
 
 		ws.close();
@@ -443,6 +496,7 @@ describe("EventServer", () => {
 
 	it("drops a channel held only by an explicit hold once it is released", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 		await subscribed(ws, CHANNEL);
 
@@ -461,11 +515,14 @@ describe("EventServer", () => {
 		await putChannelRow(OTHER, "3lkbackstage");
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
 		});
+
 		await nextFrameOfType(ws, "subscribed");
 		await subscribed(ws, CHANNEL);
 
@@ -487,11 +544,14 @@ describe("EventServer", () => {
 		await putChannelRow(OTHER, "3lkbackstage", ["3lkinsiders"]);
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
 		});
+
 		await nextFrameOfType(ws, "subscribed");
 
 		authz.set(ALICE, { ...memberAuthz(ALICE), roles: [insiderRole()] });
@@ -502,6 +562,7 @@ describe("EventServer", () => {
 			community: COMMUNITY,
 			space: OTHER,
 		});
+
 		expect(await nextFrameOfType(ws, "subscribed")).toMatchObject({
 			channels: [CHANNEL, OTHER],
 		});
@@ -514,7 +575,9 @@ describe("EventServer", () => {
 
 		const alice = connect("alice-token");
 		const bob = connect("bob-token");
+
 		await Promise.all([waitForOpen(alice), waitForOpen(bob)]);
+
 		for (const ws of [alice, bob]) {
 			send(ws, { $type: "social.colibri.beta.sync.defs#subscribe", communities: [COMMUNITY] });
 			await nextFrameOfType(ws, "subscribed");
@@ -523,6 +586,7 @@ describe("EventServer", () => {
 		await database.db.update(database.tables.channels).set({
 			permissionOverrides: [{ member: ALICE, allow: [], deny: ["message.send"] }],
 		});
+
 		authzChanges.publish({ community: COMMUNITY, collection: COLLECTIONS.channel });
 
 		const update = await nextFrameOfType(alice, "channelEvent");
@@ -533,6 +597,7 @@ describe("EventServer", () => {
 			space: CHANNEL,
 			channel: { space: CHANNEL, viewer: { canRead: true, canPost: false } },
 		});
+
 		expect(
 			(update.channel as { viewer: { permissions: string[] } }).viewer.permissions,
 		).not.toContain("message.send");
@@ -544,6 +609,7 @@ describe("EventServer", () => {
 			event: "update",
 			channel: { viewer: { canPost: true } },
 		});
+
 		expect(heldOfType(bob, "channelEvent")).toEqual([]);
 
 		alice.close();
@@ -554,11 +620,14 @@ describe("EventServer", () => {
 		await putChannelRow(CHANNEL, "3lkgeneral");
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
 		});
+
 		await nextFrameOfType(ws, "subscribed");
 
 		await putChannelRow(OTHER, "3lkbackstage");
@@ -579,11 +648,14 @@ describe("EventServer", () => {
 		authz.set(ALICE, { ...memberAuthz(ALICE), roles: [insiderRole()] });
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
 		});
+
 		expect(await nextFrameOfType(ws, "subscribed")).toMatchObject({
 			channels: [CHANNEL, OTHER],
 		});
@@ -596,6 +668,7 @@ describe("EventServer", () => {
 			community: COMMUNITY,
 			space: OTHER,
 		});
+
 		expect(await nextFrameOfType(ws, "subscribed")).toMatchObject({
 			channels: [CHANNEL],
 		});
@@ -607,11 +680,14 @@ describe("EventServer", () => {
 		await putChannelRow(OTHER, "3lkbackstage", ["3lkinsiders"]);
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
 		});
+
 		await nextFrameOfType(ws, "subscribed");
 
 		events.channelChanged(COMMUNITY, OTHER, "update");
@@ -626,11 +702,14 @@ describe("EventServer", () => {
 		await putChannelRow(CHANNEL, "3lkgeneral");
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
 		});
+
 		await nextFrameOfType(ws, "subscribed");
 
 		events.channelChanged(COMMUNITY, CHANNEL, "delete");
@@ -639,6 +718,7 @@ describe("EventServer", () => {
 			event: "delete",
 			space: CHANNEL,
 		});
+
 		expect(await nextFrameOfType(ws, "subscribed")).toMatchObject({ channels: [] });
 
 		ws.close();
@@ -648,11 +728,14 @@ describe("EventServer", () => {
 		await putChannelRow(CHANNEL, "3lkgeneral");
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
 		});
+
 		await nextFrameOfType(ws, "subscribed");
 
 		events.communityDeleted(COMMUNITY);
@@ -661,6 +744,7 @@ describe("EventServer", () => {
 			event: "delete",
 			community: COMMUNITY,
 		});
+
 		expect(await nextFrameOfType(ws, "subscribed")).toMatchObject({
 			communities: [],
 			channels: [],
@@ -673,6 +757,7 @@ describe("EventServer", () => {
 		await putChannelRow(CHANNEL, "3lkgeneral");
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 		await subscribed(ws, CHANNEL);
 
@@ -682,6 +767,7 @@ describe("EventServer", () => {
 			event: "delete",
 			community: COMMUNITY,
 		});
+
 		expect(await nextFrameOfType(ws, "subscribed")).toMatchObject({ channels: [] });
 
 		ws.close();
@@ -691,11 +777,14 @@ describe("EventServer", () => {
 		await putChannelRow(CHANNEL, "3lkgeneral");
 
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
 		});
+
 		await nextFrameOfType(ws, "subscribed");
 
 		events.communityDeleted(COMMUNITY);
@@ -703,6 +792,7 @@ describe("EventServer", () => {
 
 		authz.set(ALICE, anonymousAuthz(ALICE, COMMUNITY));
 		channels.clear();
+
 		send(ws, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
@@ -721,11 +811,14 @@ describe("EventServer", () => {
 
 		const alice = connect("alice-token");
 		const bob = connect("bob-token");
+
 		await Promise.all([waitForOpen(alice), waitForOpen(bob)]);
+
 		send(alice, {
 			$type: "social.colibri.beta.sync.defs#subscribe",
 			communities: [COMMUNITY],
 		});
+
 		await nextFrameOfType(alice, "subscribed");
 
 		events.communityDeleted(COMMUNITY);
@@ -741,6 +834,7 @@ describe("EventServer", () => {
 	it("passes a typing frame to the others in the channel", async () => {
 		const alice = connect("alice-token");
 		const bob = connect("bob-token");
+
 		await Promise.all([waitForOpen(alice), waitForOpen(bob)]);
 		await subscribed(alice, CHANNEL);
 		await subscribed(bob, CHANNEL);
@@ -760,6 +854,7 @@ describe("EventServer", () => {
 	it("builds a per-recipient frame from each subscriber's own DID", async () => {
 		const alice = connect("alice-token");
 		const bob = connect("bob-token");
+
 		await Promise.all([waitForOpen(alice), waitForOpen(bob)]);
 		await subscribed(alice, CHANNEL);
 		await subscribed(bob, CHANNEL);
@@ -780,6 +875,7 @@ describe("EventServer", () => {
 	it("does not echo a typing frame back to whoever is typing", async () => {
 		const alice = connect("alice-token");
 		const bob = connect("bob-token");
+
 		await Promise.all([waitForOpen(alice), waitForOpen(bob)]);
 		await subscribed(alice, CHANNEL);
 		await subscribed(bob, CHANNEL);
@@ -796,6 +892,7 @@ describe("EventServer", () => {
 	it("ignores typing in a channel the caller never subscribed to", async () => {
 		const alice = connect("alice-token");
 		const bob = connect("bob-token");
+
 		await Promise.all([waitForOpen(alice), waitForOpen(bob)]);
 		await subscribed(bob, OTHER);
 
@@ -810,10 +907,12 @@ describe("EventServer", () => {
 
 	it("pulls a channel the caller hinted it just wrote to", async () => {
 		const alice = connect("alice-token");
+
 		await waitForOpen(alice);
 		await subscribed(alice, CHANNEL);
 
 		const rev = nextTid();
+
 		send(alice, { $type: "social.colibri.beta.sync.defs#wroteTo", space: CHANNEL, rev });
 
 		await vi.waitFor(() =>
@@ -829,6 +928,7 @@ describe("EventServer", () => {
 
 	it("pulls a readable space the caller never subscribed to", async () => {
 		const alice = connect("alice-token");
+
 		await waitForOpen(alice);
 		await subscribed(alice, CHANNEL);
 
@@ -847,6 +947,7 @@ describe("EventServer", () => {
 
 	it("ignores a write hint for a space the caller cannot read", async () => {
 		const alice = connect("alice-token");
+
 		await waitForOpen(alice);
 		await subscribed(alice, CHANNEL);
 
@@ -854,6 +955,7 @@ describe("EventServer", () => {
 			$type: "social.colibri.beta.sync.defs#wroteTo",
 			space: channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkunknown"),
 		});
+
 		send(alice, { $type: "social.colibri.beta.sync.defs#typing", channel: CHANNEL });
 		await new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -864,6 +966,7 @@ describe("EventServer", () => {
 
 	it("pulls the caller's own personal space without a subscription", async () => {
 		const alice = connect("alice-token");
+
 		await waitForOpen(alice);
 
 		send(alice, {
@@ -884,6 +987,7 @@ describe("EventServer", () => {
 
 	it("rate limits a client that floods write hints", async () => {
 		const alice = connect("alice-token");
+
 		await waitForOpen(alice);
 		await subscribed(alice, CHANNEL);
 
@@ -899,6 +1003,7 @@ describe("EventServer", () => {
 
 	it("remembers which channel someone is looking at, and forgets it when they go", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 		await vi.waitFor(async () => expect(await viewingChannelOf(ALICE)).toBeNull());
 
@@ -911,6 +1016,7 @@ describe("EventServer", () => {
 
 	it("records activity frames on the connection and drops them when it closes", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 		await vi.waitFor(async () => expect(await activeUntilOf(ALICE)).toBeNull());
 
@@ -923,6 +1029,7 @@ describe("EventServer", () => {
 
 	it("clears the channel in view when the client names none", async () => {
 		const ws = connect("alice-token");
+
 		await waitForOpen(ws);
 
 		send(ws, { $type: "social.colibri.beta.sync.defs#viewChannel", channel: CHANNEL });
@@ -938,6 +1045,7 @@ describe("EventServer", () => {
 		const phone = connect("alice-token");
 		const desktop = connect("alice-token");
 		const bob = connect("bob-token");
+
 		await Promise.all([waitForOpen(phone), waitForOpen(desktop), waitForOpen(bob)]);
 
 		events.publishToUser(
@@ -950,16 +1058,22 @@ describe("EventServer", () => {
 			community: COMMUNITY,
 			cursors: [{ channel: "3lkgeneral", cursor: "3lkaaaaaaaaa7" }],
 		};
+
 		expect(await nextFrameOfType(phone, "readCursorEvent")).toEqual(expected);
 		expect(await nextFrameOfType(desktop, "readCursorEvent")).toEqual(expected);
 
 		send(bob, { $type: "social.colibri.beta.sync.defs#heartbeat" });
+
 		const seenByBob: Frame[] = [];
+
 		for (;;) {
 			const frame = await nextFrame(bob);
+
 			if (frame.$type === "social.colibri.beta.sync.defs#ack") break;
+
 			seenByBob.push(frame);
 		}
+
 		expect(seenByBob.map((frame) => frame.$type)).not.toContain(
 			"social.colibri.beta.sync.defs#readCursorEvent",
 		);

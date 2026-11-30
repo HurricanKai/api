@@ -85,11 +85,14 @@ export class CommunityViews {
 		space: string = communitySpaces(did).profile,
 	): string | undefined {
 		if (!cid) return undefined;
+
 		const url = new URL("/xrpc/social.colibri.beta.blob.get", this.ctx.config.PUBLIC_URL);
+
 		url.searchParams.set("did", did);
 		url.searchParams.set("cid", cid);
 		url.searchParams.set("space", space);
 		url.searchParams.set("variant", variant);
+
 		return signBlobUrl(
 			this.ctx.config.SIGNING_KEY,
 			url.toString(),
@@ -100,18 +103,23 @@ export class CommunityViews {
 
 	private async handleFor(row: CommunityRow): Promise<string> {
 		if (row.handle) return row.handle;
+
 		const identity = await this.ctx.identity.resolveDid(row.did).catch(() => null);
+
 		return identity?.handle ?? INVALID_HANDLE;
 	}
 
 	private async migrationInfo(community: string): Promise<{ at: string; by: string } | undefined> {
 		const table = this.ctx.database.tables.communityMigrations;
+
 		const [row] = await this.ctx.database.db
 			.select({ by: table.requestedBy, at: table.finishedAt, state: table.state })
 			.from(table)
 			.where(or(eq(table.target, community), eq(table.community, community)))
 			.limit(1);
+
 		if (row?.state !== "done" || !row.at) return undefined;
+
 		return { at: asDatetime(row.at), by: asDid(row.by) };
 	}
 
@@ -121,6 +129,7 @@ export class CommunityViews {
 		memberCount?: number,
 	): Promise<CommunityView> {
 		const migration = row.migratedFrom ? await this.migrationInfo(row.did) : undefined;
+
 		return {
 			did: asDid(row.did),
 			handle: asHandle(await this.handleFor(row)),
@@ -151,11 +160,13 @@ export class CommunityViews {
 	channel(row: ChannelRow, authz: ActorAuthz, scope: ChannelScopeContext): ChannelView {
 		const state = toChannelState(row, scope.category);
 		const defaultRole = defaultRoleOf(scope.roles);
+
 		const roleOverrides = scope.roles.flatMap((role) =>
 			role.channelOverrides
 				.filter((override) => override.channel === row.skey)
 				.map((override) => ({ role: role.rkey, override })),
 		);
+
 		return {
 			space: asSpaceRef(row.space),
 			type: row.spaceType,
@@ -186,7 +197,9 @@ export class CommunityViews {
 		emojis?: ReadonlyMap<string, RoleBadgeEmoji>,
 	): RoleView["badge"] {
 		const badge = row.badge;
+
 		if (!badge) return undefined;
+
 		if (badge.kind === "icon") {
 			return {
 				$type: "social.colibri.beta.community.defs#roleIconBadge",
@@ -194,11 +207,14 @@ export class CommunityViews {
 				...(badge.color ? { color: badge.color } : {}),
 			};
 		}
+
 		if (badge.kind === "emoji") {
 			return { $type: EMOJI_BADGE_VIEW, emoji: badge.emoji };
 		}
+
 		if (badge.kind === "customEmoji") {
 			const resolved = emojis?.get(badge.uri);
+
 			return {
 				$type: EMOJI_BADGE_VIEW,
 				customEmoji: {
@@ -209,6 +225,7 @@ export class CommunityViews {
 				...(resolved?.image ? { image: asUri(resolved.image) } : {}),
 			} as RoleView["badge"];
 		}
+
 		const image = asUriOrUndefined(
 			this.blobUrl(
 				row.community,
@@ -218,44 +235,58 @@ export class CommunityViews {
 				communitySpaces(row.community).members,
 			),
 		);
+
 		if (!image) return undefined;
+
 		return { $type: "social.colibri.beta.community.defs#roleImageBadgeView", image };
 	}
 
 	async roleEmojis(rows: readonly RoleRow[]): Promise<Map<string, RoleBadgeEmoji>> {
 		const keys = new Map<string, { collection: string; rkey: string }[]>();
+
 		for (const row of rows) {
 			if (row.badge?.kind !== "customEmoji") continue;
+
 			const parsed = parseEmojiUri(row.badge.uri);
+
 			if (!parsed) continue;
+
 			keys.set(parsed.owner, [
 				...(keys.get(parsed.owner) ?? []),
 				{ collection: parsed.collection, rkey: parsed.rkey },
 			]);
 		}
+
 		const out = new Map<string, RoleBadgeEmoji>();
+
 		const owners = await Promise.all(
 			[...keys].map(([owner, ownerKeys]) =>
 				loadEmojis(this.ctx, owner, ownerKeys).catch((error: unknown) => {
 					this.ctx.log.warn({ code: "EmojiLookupFailed", owner, error }, "role.badgeEmojiFailed");
+
 					return [];
 				}),
 			),
 		);
+
 		for (const emoji of owners.flat()) {
 			const image = emoji.images.find((entry) => entry.format !== "lottie");
+
 			out.set(emoji.uri, {
 				name: emoji.name,
 				image: image ? this.publicBlobUrl(emoji.owner, image.cid) : undefined,
 			});
 		}
+
 		return out;
 	}
 
 	private publicBlobUrl(did: string, cid: string): string {
 		const url = new URL("/xrpc/social.colibri.beta.blob.get", this.ctx.config.PUBLIC_URL);
+
 		url.searchParams.set("did", did);
 		url.searchParams.set("cid", cid);
+
 		return url.toString();
 	}
 
@@ -290,10 +321,12 @@ export class CommunityViews {
 			.from(this.ctx.database.tables.channels)
 			.where(eq(this.ctx.database.tables.channels.community, community))
 			.orderBy(asc(this.ctx.database.tables.channels.position));
+
 		const [scopes, roles] = await Promise.all([
 			this.ctx.loader.categoryScopes(community),
 			this.ctx.loader.roles(community),
 		]);
+
 		return rows
 			.map((row) =>
 				this.channel(row, authz, {
@@ -306,6 +339,7 @@ export class CommunityViews {
 
 	async readableChannels(community: string, authz: ActorAuthz): Promise<string[]> {
 		const views = await this.channels(community, authz);
+
 		return views.map((view) => view.space);
 	}
 
@@ -323,6 +357,7 @@ export class CommunityViews {
 		const bySkey = new Map(
 			channels.map((channel) => [channel.space.split("/").pop() as string, channel]),
 		);
+
 		return categories.map((category) => ({
 			...this.categoryScopeView(toCategoryScope(category), roles),
 			rkey: asRecordKey(category.rkey),
@@ -339,6 +374,7 @@ export class CommunityViews {
 		after: string | undefined,
 	): Promise<MemberRow[]> {
 		const conditions = [eq(this.ctx.database.tables.members.community, community)];
+
 		if (after) conditions.push(gt(this.ctx.database.tables.members.did, after));
 
 		return this.ctx.database.db
@@ -362,20 +398,25 @@ export class CommunityViews {
 
 		for (let round = 0; round < MAX_MEMBER_SCAN_ROUNDS; round++) {
 			const batch = await this.memberRows(community, batchSize, after);
+
 			if (batch.length === 0) {
 				exhausted = true;
+
 				break;
 			}
 
 			after = batch[batch.length - 1]?.did;
+
 			for (const row of batch) {
 				if (!role || row.roles.includes(role)) matched.push(row);
 			}
 
 			if (batch.length < batchSize) {
 				exhausted = true;
+
 				break;
 			}
+
 			if (matched.length > limit) break;
 		}
 
@@ -405,6 +446,7 @@ export class CommunityViews {
 				),
 			)
 			.limit(1);
+
 		if (!row) return null;
 
 		return {
@@ -421,7 +463,9 @@ export class CommunityViews {
 			.from(this.ctx.database.tables.roles)
 			.where(eq(this.ctx.database.tables.roles.community, community))
 			.orderBy(asc(this.ctx.database.tables.roles.position));
+
 		const emojis = await this.roleEmojis(rows);
+
 		return rows.map((row) => this.role(row, viewer, undefined, emojis));
 	}
 
@@ -449,11 +493,14 @@ export class CommunityViews {
 			.from(this.ctx.database.tables.channels)
 			.where(and(eq(this.ctx.database.tables.channels.space, space)))
 			.limit(1);
+
 		if (!row) return null;
+
 		const [category, roles] = await Promise.all([
 			this.ctx.loader.categoryScope(row.community, row.category),
 			this.ctx.loader.roles(row.community),
 		]);
+
 		return { row, state: toChannelState(row, category), scope: { category, roles } };
 	}
 }

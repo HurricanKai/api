@@ -19,6 +19,7 @@ const TIMESTAMP = /^(?:\d+s?|(?:\d+h)?(?:\d+m)?(?:\d+s)?)$/;
 const WEB_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"]);
 const SHORT_HOSTS = new Set(["youtu.be", "www.youtu.be"]);
 const CONSENT_HOSTS = new Set(["consent.youtube.com", "consent.google.com"]);
+
 const CONSENT_TITLES = [
 	/^before you continue/i,
 	/^ennen kuin jatkat/i,
@@ -42,14 +43,19 @@ export type YouTubeLink = {
 
 const canonicalWatchUrl = (videoId: string, timestamp?: string): string => {
 	const url = new URL("https://www.youtube.com/watch");
+
 	url.searchParams.set("v", videoId);
+
 	if (timestamp) url.searchParams.set("t", timestamp);
+
 	return url.href;
 };
 
 const pickTimestamp = (url: URL): string | undefined => {
 	const raw = url.searchParams.get("t") ?? url.searchParams.get("start") ?? undefined;
+
 	if (!raw || raw === "0" || !TIMESTAMP.test(raw)) return undefined;
+
 	return raw;
 };
 
@@ -59,34 +65,44 @@ const videoIdAndKind = (url: URL): { videoId: string; kind: YouTubeLinkKind } | 
 
 	if (SHORT_HOSTS.has(host)) {
 		const [videoId] = segments;
+
 		return videoId ? { videoId, kind: "watch" } : undefined;
 	}
+
 	if (!WEB_HOSTS.has(host)) return undefined;
 
 	const [first, second] = segments;
+
 	if (first === "watch") {
 		const videoId = url.searchParams.get("v");
+
 		return videoId ? { videoId, kind: "watch" } : undefined;
 	}
+
 	if (first && second && first in PATH_KINDS) {
 		return { videoId: second, kind: PATH_KINDS[first as keyof typeof PATH_KINDS] };
 	}
+
 	return undefined;
 };
 
 export function parseYouTubeUrl(rawUrl: string): YouTubeLink | undefined {
 	let url: URL;
+
 	try {
 		url = new URL(rawUrl);
 	} catch {
 		return undefined;
 	}
+
 	if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
 
 	const found = videoIdAndKind(url);
+
 	if (!found || !VIDEO_ID.test(found.videoId)) return undefined;
 
 	const timestamp = pickTimestamp(url);
+
 	return {
 		videoId: found.videoId,
 		kind: found.kind,
@@ -97,14 +113,18 @@ export function parseYouTubeUrl(rawUrl: string): YouTubeLink | undefined {
 
 export function youtubeFallbackPageUrl(link: YouTubeLink): string {
 	const url = new URL(link.canonicalUrl);
+
 	url.searchParams.set("hl", "en");
 	url.searchParams.set("gl", "US");
+
 	return url.href;
 }
 
 export function isYouTubeConsentPage(embed: LinkEmbed, finalUrl: URL): boolean {
 	if (CONSENT_HOSTS.has(finalUrl.hostname.toLowerCase())) return true;
+
 	const title = embed.title?.trim();
+
 	return title !== undefined && CONSENT_TITLES.some((pattern) => pattern.test(title));
 }
 
@@ -122,10 +142,13 @@ export type YouTubeEmbedOptions = {
 	measureImage?: ImageMeasurer;
 };
 
-const thumbnailUrl = (videoId: string, name: string): string =>
-	`${THUMBNAIL_HOST}/${videoId}/${name}`;
+const thumbnailUrl = (videoId: string, name: string): string => {
+	return `${THUMBNAIL_HOST}/${videoId}/${name}`;
+};
 
-const isVertical = (image: MeasuredImage): boolean => image.height > image.width;
+const isVertical = (image: MeasuredImage): boolean => {
+	return image.height > image.width;
+};
 
 async function measureSafely(
 	measureImage: ImageMeasurer,
@@ -146,10 +169,13 @@ async function bestThumbnail(
 		if (link.kind === "short") {
 			const url = thumbnailUrl(link.videoId, "oardefault.jpg");
 			const measured = await measureSafely(measureImage, url);
+
 			if (measured && isVertical(measured)) return { url, ...measured };
 		}
+
 		const url = thumbnailUrl(link.videoId, "maxresdefault.jpg");
 		const measured = await measureSafely(measureImage, url);
+
 		if (measured) return { url, ...measured };
 	}
 
@@ -158,13 +184,17 @@ async function bestThumbnail(
 
 function parseOEmbed(result: GuardedFetchResult): OEmbed | undefined {
 	if (result.statusCode < 200 || result.statusCode >= 300 || result.truncated) return undefined;
+
 	let json: unknown;
+
 	try {
 		json = JSON.parse(result.body.toString("utf8"));
 	} catch {
 		return undefined;
 	}
+
 	const parsed = oEmbedSchema.safeParse(json);
+
 	return parsed.success ? parsed.data : undefined;
 }
 
@@ -174,10 +204,12 @@ export async function fetchYouTubeOEmbed(
 	options: YouTubeEmbedOptions = {},
 ): Promise<LinkEmbed | undefined> {
 	const endpoint = new URL(OEMBED_ENDPOINT);
+
 	endpoint.searchParams.set("format", "json");
 	endpoint.searchParams.set("url", link.canonicalUrl);
 
 	let result: GuardedFetchResult;
+
 	try {
 		result = await guardedFetch(endpoint.href, {
 			headers: { accept: "application/json" },
@@ -191,6 +223,7 @@ export async function fetchYouTubeOEmbed(
 	}
 
 	const oEmbed = parseOEmbed(result);
+
 	if (!oEmbed) return undefined;
 
 	const image = await bestThumbnail(link, options.measureImage);

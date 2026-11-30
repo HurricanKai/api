@@ -33,12 +33,14 @@ const widenSpaceCollections = (dir) => {
 
 		if (entry.isDirectory()) {
 			widenSpaceCollections(path);
+
 			continue;
 		}
 
 		if (!entry.name.endsWith(".defs.ts")) continue;
 
 		const source = readFileSync(path, "utf8");
+
 		const widened = source.replace(
 			SPACE_COLLECTIONS,
 			(_, head, body) => `${head}${body}${WIDENED}`,

@@ -24,11 +24,14 @@ describe("ownCredentials", () => {
 			id: "hel-1",
 			secret: "s1",
 		});
+
 		expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ id: "hel-1", secret: "s1" });
+
 		expect(await ownCredentials({ file, id: "hel-1", verify, issue })).toEqual({
 			id: "hel-1",
 			secret: "s1",
 		});
+
 		expect(issue).toHaveBeenCalledTimes(1);
 	});
 

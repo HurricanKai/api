@@ -27,11 +27,13 @@ const TEXT = "3lkchantext01";
 const VOICE = "3lkchanvoice1";
 const CATEGORY = "3lkcategory01";
 
-const legacy = (did: string, collection: string, rkey: string, value: Record<string, unknown>) => ({
-	uri: `at://${did}/${collection}/${rkey}`,
-	cid: "bafy",
-	value,
-});
+const legacy = (did: string, collection: string, rkey: string, value: Record<string, unknown>) => {
+	return {
+		uri: `at://${did}/${collection}/${rkey}`,
+		cid: "bafy",
+		value,
+	};
+};
 
 describe("migration steps", () => {
 	it("runs in order and finishes on done", () => {
@@ -77,6 +79,7 @@ describe("activeBans", () => {
 describe("legacyChannelRkey", () => {
 	it("accepts a bare rkey and a channel URI in this community", () => {
 		expect(legacyChannelRkey(COMMUNITY, TEXT)).toBe(TEXT);
+
 		expect(
 			legacyChannelRkey(COMMUNITY, `at://${COMMUNITY}/${LEGACY_COLLECTIONS.channel}/${TEXT}`),
 		).toBe(TEXT);
@@ -86,6 +89,7 @@ describe("legacyChannelRkey", () => {
 		expect(
 			legacyChannelRkey(COMMUNITY, `at://${OUTSIDER}/${LEGACY_COLLECTIONS.channel}/${TEXT}`),
 		).toBeUndefined();
+
 		expect(legacyChannelRkey(COMMUNITY, undefined)).toBeUndefined();
 	});
 });
@@ -100,6 +104,7 @@ describe("channelSpaceFor", () => {
 				}),
 			),
 		).toBe(spaceUri(COMMUNITY, SPACE_TYPES.channelVoice, VOICE));
+
 		expect(
 			channelSpaceFor(COMMUNITY, legacy(COMMUNITY, LEGACY_COLLECTIONS.channel, TEXT, {})),
 		).toBe(spaceUri(COMMUNITY, SPACE_TYPES.channelText, TEXT));
@@ -210,6 +215,7 @@ describe("legacyMessageRows", () => {
 		);
 
 		expect(rows).toHaveLength(2);
+
 		expect(rows[1]).toMatchObject({
 			space: textSpace,
 			author: MEMBER,
@@ -240,6 +246,7 @@ describe("legacyMessageRows", () => {
 
 		expect(row).toMatchObject({ parentAuthor: null, parentRkey: null });
 	});
+
 	it("leaves out messages dated ahead of the import", () => {
 		const rows = legacyMessageRows(
 			COMMUNITY,
@@ -289,8 +296,10 @@ describe("migrateCommunity", () => {
 	type Write = { space: string; collection: string; rkey: string };
 
 	const repos = new Map<string, Map<string, ReturnType<typeof legacy>[]>>();
+
 	const seed = (did: string, collection: string, rkey: string, value: Record<string, unknown>) => {
 		const repo = repos.get(did) ?? new Map();
+
 		repos.set(did, repo);
 		repo.set(collection, [...(repo.get(collection) ?? []), legacy(did, collection, rkey, value)]);
 	};
@@ -302,7 +311,9 @@ describe("migrateCommunity", () => {
 				.get(repo)
 				?.get(collection)
 				?.find((record) => record.uri.endsWith(`/${rkey}`));
+
 			if (!found) throw new Error("not found");
+
 			return found;
 		},
 		xrpc: {
@@ -316,6 +327,7 @@ describe("migrateCommunity", () => {
 		const writes: Write[] = [];
 		const createdSpaces: string[] = [];
 		const repoWrites: Array<Record<string, unknown>> = [];
+
 		const host = {
 			session: {},
 			pds: {
@@ -328,6 +340,7 @@ describe("migrateCommunity", () => {
 				},
 			},
 		};
+
 		const deps = {
 			database,
 			hostFor: async () => "https://pds.test",
@@ -338,7 +351,9 @@ describe("migrateCommunity", () => {
 			writer: {
 				put: async (_community: string, write: Write) => {
 					if (failOn?.(write)) throw new Error("PDS unavailable");
+
 					writes.push({ space: write.space, collection: write.collection, rkey: write.rkey });
+
 					return { rkey: write.rkey };
 				},
 			} as unknown as CommunityWriter,
@@ -346,6 +361,7 @@ describe("migrateCommunity", () => {
 			appviewService: "did:web:appview.test#colibri_appview",
 			log: () => undefined,
 		};
+
 		return { deps, writes, createdSpaces, repoWrites };
 	};
 
@@ -354,25 +370,31 @@ describe("migrateCommunity", () => {
 		repos.clear();
 		seed(COMMUNITY, LEGACY_COLLECTIONS.community, "self", { name: "Flock", categoryOrder: [] });
 		seed(COMMUNITY, LEGACY_COLLECTIONS.role, "3lkroleowner1", { name: "Owner", protected: true });
+
 		seed(COMMUNITY, LEGACY_COLLECTIONS.member, "3lkmember0001", {
 			subject: ADMIN,
 			roles: ["3lkroleowner1"],
 		});
+
 		seed(COMMUNITY, LEGACY_COLLECTIONS.member, "3lkmember0002", { subject: MEMBER, roles: [] });
 		seed(COMMUNITY, LEGACY_COLLECTIONS.member, "3lkmember0003", { subject: BANNED, roles: [] });
+
 		seed(COMMUNITY, LEGACY_COLLECTIONS.moderation, "3lkmod0000001", {
 			action: "ban",
 			subject: { did: BANNED },
 			createdBy: ADMIN,
 			createdAt: "2026-01-01T00:00:00Z",
 		});
+
 		seed(COMMUNITY, LEGACY_COLLECTIONS.channel, TEXT, { name: "general", category: CATEGORY });
 		seed(COMMUNITY, LEGACY_COLLECTIONS.category, CATEGORY, { name: "Chat", channelOrder: [TEXT] });
+
 		seed(MEMBER, LEGACY_COLLECTIONS.message, "3lkmsg0000001", {
 			text: "hello",
 			channel: TEXT,
 			createdAt: "2026-01-01T00:00:00Z",
 		});
+
 		seed(BANNED, LEGACY_COLLECTIONS.message, "3lkmsg0000002", {
 			text: "spam",
 			channel: TEXT,
@@ -390,18 +412,22 @@ describe("migrateCommunity", () => {
 		const report = await migrateCommunity(deps, COMMUNITY);
 
 		expect(report).toMatchObject({ members: 2, bans: 1, channels: 1, legacyMessages: 1 });
+
 		expect(writes.filter((write) => write.collection === COLLECTIONS.member)).toEqual([
 			expect.objectContaining({ rkey: ADMIN }),
 			expect.objectContaining({ rkey: MEMBER }),
 		]);
+
 		expect(writes).toContainEqual(
 			expect.objectContaining({ collection: COLLECTIONS.moderation, rkey: "3lkmod0000001" }),
 		);
+
 		expect(repoWrites).toEqual([
 			expect.objectContaining({ name: "Flock", migratedTo: expect.stringContaining(COMMUNITY) }),
 		]);
 
 		const messages = await database.db.select().from(database.tables.messages);
+
 		expect(messages).toEqual([
 			expect.objectContaining({
 				author: MEMBER,
@@ -420,7 +446,9 @@ describe("migrateCommunity", () => {
 		expect(repoWrites).toEqual([]);
 		expect(writes.every((write) => write.space.startsWith(`at:space/${NEW}/`))).toBe(true);
 		expect(createdSpaces).toContain(`${SPACE_TYPES.channelText}/${TEXT}`);
+
 		const messages = await database.db.select().from(database.tables.messages);
+
 		expect(messages).toEqual([
 			expect.objectContaining({
 				community: NEW,
@@ -433,16 +461,19 @@ describe("migrateCommunity", () => {
 	it("resumes after a failure without redoing finished steps", async () => {
 		const done = new Set<MigrationStep>();
 		const failing = harness((write) => write.collection === COLLECTIONS.channel);
+
 		await expect(
 			migrateCommunity(
 				{ ...failing.deps, completed: done, onStepDone: async (step) => void done.add(step) },
 				COMMUNITY,
 			),
 		).rejects.toThrow("PDS unavailable");
+
 		expect(done.has("migratingBans")).toBe(true);
 		expect(done.has("migratingChannels")).toBe(false);
 
 		const resumed = harness();
+
 		await migrateCommunity(
 			{ ...resumed.deps, completed: done, onStepDone: async (step) => void done.add(step) },
 			COMMUNITY,

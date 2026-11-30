@@ -23,12 +23,14 @@ type Write = {
 const PUBLIC_REPO = "public repo";
 
 let writes: Write[];
+
 let createdSpaces: Array<{
 	service: string;
 	spaceType: string;
 	skey: string;
 	policy: unknown;
 }>;
+
 let stored: StoredCredentials[];
 let forgotten: string[];
 let existingSpaces: string[];
@@ -37,8 +39,8 @@ let sessionDid: string;
 let registered: Array<{ uri: string; community: string | null; host: string }>;
 let forgottenSpaces: string[];
 
-const fakeClient = (service: string): PdsClient =>
-	({
+const fakeClient = (service: string): PdsClient => {
+	return {
 		service,
 		login: async () => ({ did: sessionDid, handle: "byo.example" }) as unknown as PdsSession,
 		listSpaces: async () => ({ spaces: existingSpaces.map((space) => ({ space })) }),
@@ -47,6 +49,7 @@ const fakeClient = (service: string): PdsClient =>
 			params: { spaceType: string; skey: string; policy: unknown },
 		) => {
 			createdSpaces.push({ service, ...params });
+
 			return { uri: `at://${COMMUNITY}/${params.spaceType}/${params.skey}` };
 		},
 		deleteSpace: async (_session: PdsSession, space: string) => {
@@ -57,6 +60,7 @@ const fakeClient = (service: string): PdsClient =>
 			write: { space: string; collection: string; record: Record<string, unknown> },
 		) => {
 			writes.push({ service, ...write });
+
 			return { uri: `${write.space}/${write.collection}`, cid: "bafycid" };
 		},
 		putRepoRecord: async (
@@ -64,30 +68,39 @@ const fakeClient = (service: string): PdsClient =>
 			write: { collection: string; rkey: string; record: Record<string, unknown> },
 		) => {
 			writes.push({ service, space: PUBLIC_REPO, ...write });
+
 			return { uri: `at://${sessionDid}/${write.collection}/${write.rkey}`, cid: "bafycid" };
 		},
-	}) as unknown as PdsClient;
+	} as unknown as PdsClient;
+};
 
 const clients = new Map<string, PdsClient>();
+
 const clientFor = (endpoint: string): PdsClient => {
 	const existing = clients.get(endpoint);
+
 	if (existing) return existing;
+
 	const client = fakeClient(endpoint);
+
 	clients.set(endpoint, client);
+
 	return client;
 };
 
-const fakeSpaces = (): SpaceRegistry => ({
-	register: async (space) => {
-		registered.push(space);
-	},
-	forget: async (uri) => {
-		forgottenSpaces.push(uri);
-	},
-});
+const fakeSpaces = (): SpaceRegistry => {
+	return {
+		register: async (space) => {
+			registered.push(space);
+		},
+		forget: async (uri) => {
+			forgottenSpaces.push(uri);
+		},
+	};
+};
 
-const fakeCredentials = (): CommunityCredentials =>
-	({
+const fakeCredentials = (): CommunityCredentials => {
+	return {
 		clientFor,
 		store: async (credentials: StoredCredentials) => {
 			stored.push(credentials);
@@ -95,16 +108,18 @@ const fakeCredentials = (): CommunityCredentials =>
 		forget: async (community: string) => {
 			forgotten.push(community);
 		},
-	}) as unknown as CommunityCredentials;
+	} as unknown as CommunityCredentials;
+};
 
 let attempted: string[];
 let rejectFirst: number;
 
-const fakeAdmin = (): PdsAdmin =>
-	({
+const fakeAdmin = (): PdsAdmin => {
+	return {
 		createInviteCode: async () => ({ code: "invite-1" }),
 		createAccount: async (params: { handle: string }) => {
 			attempted.push(params.handle);
+
 			if (attempted.length <= rejectFirst) {
 				throw new XrpcError(
 					400,
@@ -113,12 +128,14 @@ const fakeAdmin = (): PdsAdmin =>
 					"com.atproto.server.createAccount",
 				);
 			}
+
 			return { did: COMMUNITY, handle: params.handle };
 		},
-	}) as unknown as PdsAdmin;
+	} as unknown as PdsAdmin;
+};
 
-const create = (name: string, settings: { overrideUserNameColors?: boolean } = {}) =>
-	new CommunityProvisioner({
+const create = (name: string, settings: { overrideUserNameColors?: boolean } = {}) => {
+	return new CommunityProvisioner({
 		pds: clientFor(OURS),
 		admin: fakeAdmin(),
 		credentials: fakeCredentials(),
@@ -127,9 +144,10 @@ const create = (name: string, settings: { overrideUserNameColors?: boolean } = {
 		appviewService: APPVIEW_SERVICE,
 		now: () => new Date("2026-08-23T00:00:00.000Z"),
 	}).create({ name, creator: CREATOR, ...settings });
+};
 
-const provisioner = () =>
-	new CommunityProvisioner({
+const provisioner = () => {
+	return new CommunityProvisioner({
 		pds: clientFor(OURS),
 		admin: null,
 		credentials: fakeCredentials(),
@@ -138,9 +156,10 @@ const provisioner = () =>
 		appviewService: APPVIEW_SERVICE,
 		now: () => new Date("2026-08-23T00:00:00.000Z"),
 	});
+};
 
-const adopt = () =>
-	provisioner().adopt({
+const adopt = () => {
+	return provisioner().adopt({
 		did: COMMUNITY,
 		pdsEndpoint: THEIRS,
 		identifier: "byo.example",
@@ -148,6 +167,7 @@ const adopt = () =>
 		name: "Brought My Own",
 		creator: CREATOR,
 	});
+};
 
 beforeEach(() => {
 	writes = [];
@@ -204,6 +224,7 @@ describe("minting a handle", () => {
 			createInviteCode: async () => ({ code: "invite-1" }),
 			createAccount: async (params: { handle: string }) => {
 				attempted.push(params.handle);
+
 				throw new XrpcError(
 					400,
 					"HandleNotAvailable",
@@ -224,6 +245,7 @@ describe("minting a handle", () => {
 				now: () => new Date("2026-08-23T00:00:00.000Z"),
 			}).create({ name: "Gaming", creator: CREATOR }),
 		).rejects.toMatchObject({ code: "HandleNotAvailable" });
+
 		expect(attempted).toHaveLength(5);
 	});
 });
@@ -243,6 +265,7 @@ describe("adopting an existing account", () => {
 		const profile = writes.find(
 			(write) => write.collection === "social.colibri.beta.community",
 		)?.record;
+
 		expect(profile?.managingApp).toBe(APPVIEW);
 		expect(profile?.name).toBe("Brought My Own");
 	});
@@ -254,6 +277,7 @@ describe("adopting an existing account", () => {
 
 		expect(host?.space).toBe(PUBLIC_REPO);
 		expect(host?.service).toBe(THEIRS);
+
 		expect(host?.record).toEqual({
 			$type: "social.colibri.beta.community.host",
 			managingApp: APPVIEW,
@@ -277,6 +301,7 @@ describe("adopting an existing account", () => {
 
 	it("keeps the account's own handle rather than minting one", async () => {
 		const result = await adopt();
+
 		expect(result.handle).toBe("byo.example");
 		expect(result.did).toBe(COMMUNITY);
 	});
@@ -286,7 +311,9 @@ describe("adopting an existing account", () => {
 
 		expect(result.channels.text).toContain("social.colibri.beta.channel.text");
 		expect(result.channels.voice).toContain("social.colibri.beta.channel.voice");
+
 		const collections = writes.map((write) => write.collection);
+
 		expect(collections).toContain("social.colibri.beta.role");
 		expect(collections).toContain("social.colibri.beta.member");
 		expect(collections).toContain("social.colibri.beta.category");
@@ -297,6 +324,7 @@ describe("adopting an existing account", () => {
 		const result = await adopt();
 
 		const roles = writes.filter((write) => write.collection === "social.colibri.beta.role");
+
 		expect(roles.map((write) => write.record)).toEqual([
 			expect.objectContaining({ name: "Owner", protected: true }),
 			expect.objectContaining({
@@ -306,7 +334,9 @@ describe("adopting an existing account", () => {
 				default: true,
 			}),
 		]);
+
 		const creator = writes.find((write) => write.collection === "social.colibri.beta.member");
+
 		expect(creator?.record.roles).toEqual([result.ownerRole, result.memberRole]);
 	});
 
@@ -320,6 +350,7 @@ describe("adopting an existing account", () => {
 				provisioned.channels.voice,
 			].sort(),
 		);
+
 		for (const space of registered) {
 			expect(space.community).toBe(COMMUNITY);
 			expect(space.host).toBe(THEIRS);
@@ -382,6 +413,7 @@ describe("space policies", () => {
 			creator: CREATOR,
 			discoverable: true,
 		});
+
 		const profile = createdSpaces.find((space) => space.spaceType === SPACE_TYPES.communityProfile);
 
 		expect(profile?.policy).toEqual({
@@ -391,6 +423,7 @@ describe("space policies", () => {
 
 		for (const space of createdSpaces) {
 			if (space.spaceType === SPACE_TYPES.communityProfile) continue;
+
 			expect(space.policy).toEqual(managed);
 		}
 	});
@@ -408,6 +441,7 @@ describe("channel spaces", () => {
 
 	it("forgets every community space when the community is destroyed", async () => {
 		await adopt();
+
 		const host = { pds: clientFor(THEIRS), session: {} as never };
 		const spaces = Object.values(communitySpaces(COMMUNITY));
 
@@ -419,6 +453,7 @@ describe("channel spaces", () => {
 	it("deletes the channel spaces too, so nothing is left behind on someone else's PDS", async () => {
 		const provisioned = await adopt();
 		const host = { pds: clientFor(THEIRS), session: {} as never };
+
 		const spaces = [
 			...Object.values(communitySpaces(COMMUNITY)),
 			provisioned.channels.text,
@@ -436,8 +471,10 @@ describe("channel spaces", () => {
 });
 
 describe("seeding settings", () => {
-	const settingsRecord = () =>
-		writes.find((write) => write.collection === "social.colibri.beta.community.settings")?.record;
+	const settingsRecord = () => {
+		return writes.find((write) => write.collection === "social.colibri.beta.community.settings")
+			?.record;
+	};
 
 	it("leaves the name colour override off unless asked", async () => {
 		await create("Plain");

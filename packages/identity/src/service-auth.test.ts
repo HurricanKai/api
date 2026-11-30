@@ -10,8 +10,9 @@ const ISSUER = "did:web:user.example";
 let keypair: Secp256k1Keypair;
 let otherKeypair: Secp256k1Keypair;
 
-const resolverFor = (key: Secp256k1Keypair): IdentityResolver =>
-	({ signingKeyFor: async () => key.did() }) as unknown as IdentityResolver;
+const resolverFor = (key: Secp256k1Keypair): IdentityResolver => {
+	return { signingKeyFor: async () => key.did() } as unknown as IdentityResolver;
+};
 
 const authFor = (
 	options: {
@@ -19,21 +20,23 @@ const authFor = (
 		maxLifetimeSeconds?: number;
 		audience?: string | readonly string[];
 	} = {},
-) =>
-	new ServiceAuth({
+) => {
+	return new ServiceAuth({
 		audience: options.audience ?? AUDIENCE,
 		maxLifetimeSeconds: options.maxLifetimeSeconds ?? 300,
 		resolver: resolverFor(options.key ?? keypair),
 	});
+};
 
-const mint = (overrides: { aud?: string; lxm?: string | null; lifetimeSeconds?: number } = {}) =>
-	mintServiceAuth({
+const mint = (overrides: { aud?: string; lxm?: string | null; lifetimeSeconds?: number } = {}) => {
+	return mintServiceAuth({
 		issuer: ISSUER,
 		audience: overrides.aud ?? AUDIENCE,
 		lxm: overrides.lxm === undefined ? "social.colibri.beta.actor.getProfile" : overrides.lxm,
 		keypair,
 		lifetimeSeconds: overrides.lifetimeSeconds ?? 60,
 	});
+};
 
 beforeAll(async () => {
 	keypair = await Secp256k1Keypair.create({ exportable: true });
@@ -43,11 +46,13 @@ beforeAll(async () => {
 describe("service auth", () => {
 	it("accepts a token minted for this audience and method", async () => {
 		const caller = await authFor().verify(await mint(), "social.colibri.beta.actor.getProfile");
+
 		expect(caller).toEqual({ did: ISSUER, lxm: "social.colibri.beta.actor.getProfile" });
 	});
 
 	it("refuses a token minted for another audience", async () => {
 		const token = await mint({ aud: "did:web:someone.else" });
+
 		await expect(authFor().verify(token, null)).rejects.toBeInstanceOf(ServiceAuthError);
 	});
 
@@ -56,14 +61,17 @@ describe("service auth", () => {
 		const audience = [AUDIENCE, serviceId];
 
 		const bare = await authFor({ audience }).verify(await mint(), null);
+
 		expect(bare.did).toBe(ISSUER);
 
 		const fragment = await authFor({ audience }).verify(await mint({ aud: serviceId }), null);
+
 		expect(fragment.did).toBe(ISSUER);
 	});
 
 	it("refuses a service fragment it does not answer as", async () => {
 		const token = await mint({ aud: `${AUDIENCE}#someone_elses_service` });
+
 		await expect(
 			authFor({ audience: [AUDIENCE, `${AUDIENCE}#colibri_appview`] }).verify(token, null),
 		).rejects.toMatchObject({ failure: "wrongAudience" });
@@ -71,6 +79,7 @@ describe("service auth", () => {
 
 	it("refuses a token minted for another method", async () => {
 		const token = await mint({ lxm: "social.colibri.beta.actor.setStatus" });
+
 		await expect(
 			authFor().verify(token, "social.colibri.beta.actor.getProfile"),
 		).rejects.toBeInstanceOf(ServiceAuthError);
@@ -78,6 +87,7 @@ describe("service auth", () => {
 
 	it("refuses a token signed by a different key", async () => {
 		const token = await mint();
+
 		await expect(authFor({ key: otherKeypair }).verify(token, null)).rejects.toMatchObject({
 			failure: "badSignature",
 		});
@@ -85,11 +95,13 @@ describe("service auth", () => {
 
 	it("refuses an expired token", async () => {
 		const token = await mint({ lifetimeSeconds: -10 });
+
 		await expect(authFor().verify(token, null)).rejects.toMatchObject({ failure: "expired" });
 	});
 
 	it("refuses a token whose lifetime exceeds the cap, before resolving anything", async () => {
 		const token = await mint({ lifetimeSeconds: 3600 });
+
 		const auth = new ServiceAuth({
 			audience: AUDIENCE,
 			maxLifetimeSeconds: 300,
@@ -99,6 +111,7 @@ describe("service auth", () => {
 				},
 			} as unknown as IdentityResolver,
 		});
+
 		await expect(auth.verify(token, null)).rejects.toMatchObject({ failure: "lifetimeTooLong" });
 	});
 
@@ -110,6 +123,7 @@ describe("service auth", () => {
 
 	it("skips the method check when none is required", async () => {
 		const caller = await authFor().verify(await mint({ lxm: null }), null);
+
 		expect(caller.did).toBe(ISSUER);
 	});
 });

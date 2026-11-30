@@ -11,8 +11,9 @@ const NOW = "2026-08-23T00:00:00.000Z";
 
 let database: TestDatabase;
 
-const textChannel = (community: string) =>
-	channelSpace(community, SPACE_TYPES.channelText, "3lkchannel001");
+const textChannel = (community: string) => {
+	return channelSpace(community, SPACE_TYPES.channelText, "3lkchannel001");
+};
 
 const seed = async (community: string) => {
 	const { db, tables } = database;
@@ -71,6 +72,7 @@ const seed = async (community: string) => {
 		value: {},
 		indexedAt: NOW,
 	});
+
 	await db.insert(tables.emojiPacks).values({
 		owner: community,
 		collection: "blue.moji.packs.pack",
@@ -80,6 +82,7 @@ const seed = async (community: string) => {
 		value: {},
 		indexedAt: NOW,
 	});
+
 	await db.insert(tables.emojiPackItems).values({
 		owner: community,
 		collection: "blue.moji.packs.packitem",
@@ -89,6 +92,7 @@ const seed = async (community: string) => {
 		subject: `at://${community}/blue.moji.collection.item/wave`,
 		createdAt: NOW,
 	});
+
 	await db.insert(tables.emojiBackfills).values({ owner: community, completedAt: NOW });
 
 	await db.insert(tables.moderationLog).values({
@@ -210,6 +214,7 @@ const seed = async (community: string) => {
 const countsFor = async (community: string) => {
 	const { db, tables } = database;
 	const spaces = [...Object.values(communitySpaces(community)), textChannel(community)];
+
 	const all = {
 		communities: await db.select().from(tables.communities),
 		members: await db.select().from(tables.members),
@@ -336,6 +341,7 @@ describe("purgeCommunity", () => {
 		await seed(COMMUNITY);
 
 		const spaces = await communitySpaceUris(database, COMMUNITY);
+
 		await purgeCommunity(database, COMMUNITY, spaces);
 
 		expect(await countsFor(COMMUNITY)).toEqual(empty);
@@ -346,9 +352,11 @@ describe("purgeCommunity", () => {
 		await seed(OTHER);
 
 		const spaces = await communitySpaceUris(database, COMMUNITY);
+
 		await purgeCommunity(database, COMMUNITY, spaces);
 
 		expect(await countsFor(COMMUNITY)).toEqual(empty);
+
 		expect(await countsFor(OTHER)).toMatchObject({
 			communities: 1,
 			members: 1,

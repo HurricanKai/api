@@ -24,6 +24,7 @@ describe("space references", () => {
 
 	it("round trips a space reference", () => {
 		const parsed = parseSpaceRef(spaceRef(COMMUNITY, CHANNEL, SKEY));
+
 		expect(parsed).toEqual({
 			authority: COMMUNITY,
 			spaceType: CHANNEL,
@@ -62,6 +63,7 @@ describe("space record references", () => {
 
 	it("round trips a record reference", () => {
 		const uri = spaceRecordUri(space, AUTHOR, "social.colibri.beta.message", "3lxyz");
+
 		expect(parseSpaceRecordUri(uri)).toEqual({
 			authority: COMMUNITY,
 			spaceType: CHANNEL,
@@ -76,6 +78,7 @@ describe("space record references", () => {
 	it("distinguishes the author from the space authority", () => {
 		const uri = spaceRecordUri(space, AUTHOR, "social.colibri.beta.message", "3lxyz");
 		const parsed = parseSpaceRecordUri(uri);
+
 		expect(parsed.author).not.toBe(parsed.authority);
 	});
 
@@ -97,6 +100,7 @@ describe("same-space record pointers", () => {
 
 	it("reads the author and key from a uri in the same space and collection", () => {
 		const uri = spaceRecordUri(space, AUTHOR, message, "3lkmessage222");
+
 		expect(sameSpaceRecordPointer(space, message, uri, fallback)).toEqual({
 			did: AUTHOR,
 			rkey: "3lkmessage222",
@@ -106,11 +110,13 @@ describe("same-space record pointers", () => {
 	it("falls back when the uri points into another space", () => {
 		const other = spaceRef(COMMUNITY, CHANNEL, "3lkotherspace");
 		const uri = spaceRecordUri(other, AUTHOR, message, "3lkmessage222");
+
 		expect(sameSpaceRecordPointer(space, message, uri, fallback)).toEqual(fallback);
 	});
 
 	it("falls back when the uri names another collection", () => {
 		const uri = spaceRecordUri(space, AUTHOR, "social.colibri.beta.reaction", "3lkmessage222");
+
 		expect(sameSpaceRecordPointer(space, message, uri, fallback)).toEqual(fallback);
 	});
 

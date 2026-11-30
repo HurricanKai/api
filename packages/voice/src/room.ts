@@ -266,6 +266,7 @@ function isMicProducer(kind: MediaKind, source: string): boolean {
 
 function silencesProducer(voice: ParticipantVoice, kind: MediaKind, source: string): boolean {
 	if (kind !== "audio") return false;
+
 	return voice.serverMuted || ((voice.selfMuted || voice.restrictedMuted) && source === "mic");
 }
 
@@ -312,6 +313,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		super();
 		this.channelRef = channelRef;
 		this.router = router;
+
 		this.primary = {
 			router,
 			webRtcTransportOptions: options.webRtcTransportOptions,
@@ -319,6 +321,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 			members: new Set(),
 			piped: new Map(),
 		};
+
 		this.slots = [this.primary];
 		this.audioLevelObserver = audioLevelObserver;
 		this.speakingDebounceMs = options.speakingDebounceMs ?? DEFAULT_SPEAKING_DEBOUNCE_MS;
@@ -336,6 +339,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		options: VoiceRoomOptions,
 	): Promise<VoiceRoom> {
 		const audioLevelObserver = await router.createAudioLevelObserver(AUDIO_LEVEL_OBSERVER_OPTIONS);
+
 		return new VoiceRoom(channelRef, router, audioLevelObserver, options);
 	}
 
@@ -363,6 +367,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		const transports = [...this.participants.values()].flatMap((participant) => [
 			...participant.transports.values(),
 		]);
+
 		const samples = await Promise.all(
 			transports.map(async (transport) => {
 				const [stats] = await transport.getStats().catch(() => []);
@@ -394,16 +399,19 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 	getSharing(did: string): VoiceSharing {
 		const sharing = { camera: false, screen: false };
+
 		for (const { producer, source } of this.participants.get(did)?.producers.values() ?? []) {
 			if (producer.kind !== "video") continue;
 			if (source === "camera") sharing.camera = true;
 			if (source === "screen") sharing.screen = true;
 		}
+
 		return sharing;
 	}
 
 	snapshotProducers(): ProducerSnapshot[] {
 		const snapshot: ProducerSnapshot[] = [];
+
 		for (const [did, participant] of this.participants) {
 			for (const [producerId, entry] of participant.producers) {
 				snapshot.push({
@@ -415,6 +423,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 				});
 			}
 		}
+
 		return snapshot;
 	}
 
@@ -425,8 +434,10 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 	async createTransport(did: string, direction: TransportDirection): Promise<WebRtcTransport> {
 		this.assertOpen();
+
 		const participant = this.ensureParticipant(did);
 		const slot = await this.slotFor(did, participant);
+
 		const transport = await slot.router.createWebRtcTransport({
 			...slot.webRtcTransportOptions,
 			appData: { did, direction },
@@ -438,16 +449,19 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 		if (this.participants.get(did) !== participant) {
 			transport.close();
+
 			throw new Error(`${did} left room ${this.channelRef} while its transport was being created`);
 		}
 
 		participant.transports.set(transport.id, transport);
+
 		transport.on("dtlsstatechange", (state) => {
 			if (state === "closed" || state === "failed") {
 				participant.transports.delete(transport.id);
 				transport.close();
 			}
 		});
+
 		return transport;
 	}
 
@@ -457,6 +471,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		dtlsParameters: DtlsParameters,
 	): Promise<void> {
 		const transport = this.getTransport(did, transportId);
+
 		await transport.connect({ dtlsParameters });
 	}
 
@@ -466,6 +481,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		options: { kind: MediaKind; rtpParameters: RtpParameters; source: string },
 	): Promise<Producer> {
 		this.assertOpen();
+
 		const participant = this.getParticipant(did);
 		const transport = this.getTransport(did, transportId);
 		const startPaused = silencesProducer(participant.voice, options.kind, options.source);
@@ -481,6 +497,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 		if (this.participants.get(did) !== participant) {
 			producer.close();
+
 			throw new Error(`${did} left room ${this.channelRef} while its producer was being created`);
 		}
 
@@ -509,15 +526,18 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 			source: options.source,
 			paused: producer.paused,
 		});
+
 		return producer;
 	}
 
 	closeProducer(did: string, producerId: string): void {
 		const participant = this.participants.get(did);
 		const entry = participant?.producers.get(producerId);
+
 		if (!entry) {
 			return;
 		}
+
 		entry.producer.close();
 		this.forgetProducer(did, producerId);
 	}
@@ -528,6 +548,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		options: { producerId: string; rtpCapabilities: RtpCapabilities },
 	): Promise<Consumer> {
 		this.assertOpen();
+
 		const participant = this.getParticipant(did);
 		const transport = this.getTransport(did, transportId);
 		const slot = participant.slot ?? this.primary;
@@ -536,6 +557,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 		if (this.isScreenVideoProducer(options.producerId) && !slot.router.canConsume(options)) {
 			this.reportCodecUnsupported(options.producerId);
+
 			throw new Error(
 				`${did} cannot decode the codec of screen share ${options.producerId} in room ${this.channelRef}`,
 			);
@@ -553,6 +575,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 		if (this.participants.get(did) !== participant) {
 			consumer.close();
+
 			throw new Error(`${did} left room ${this.channelRef} while its consumer was being created`);
 		}
 
@@ -566,9 +589,11 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 	async resumeConsumer(did: string, consumerId: string): Promise<void> {
 		const participant = this.getParticipant(did);
 		const consumer = this.getConsumer(did, consumerId);
+
 		if (participant.viewerPaused.has(consumerId)) {
 			return;
 		}
+
 		await this.resumeUnlessDeafened(participant, consumer);
 	}
 
@@ -591,11 +616,14 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 		if (preference.paused) {
 			participant.viewerPaused.add(consumerId);
+
 			if (!consumer.paused) await consumer.pause();
+
 			return;
 		}
 
 		participant.viewerPaused.delete(consumerId);
+
 		if (consumer.paused) await this.resumeUnlessDeafened(participant, consumer);
 	}
 
@@ -606,7 +634,9 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		if (isDeafenable(consumer.kind) && effectiveVoice(participant.voice).deafened) {
 			return;
 		}
+
 		await consumer.resume();
+
 		if (consumer.kind === "video") {
 			await consumer.requestKeyFrame();
 		}
@@ -619,14 +649,19 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 	setSpeaking(did: string, speaking: boolean): void {
 		const participant = this.getParticipant(did);
 		const wasSpeaking = this.isSpeaking(did);
+
 		forgetSpeaker(this.speakingTracker, did);
+
 		const next = speaking && !effectiveVoice(participant.voice).muted;
+
 		this.clientSpeaking.set(did, next);
+
 		if (next !== wasSpeaking) this.emit("speaking-changed", { did, speaking: next });
 	}
 
 	async setServerState(did: string, patch: VoicePatch): Promise<void> {
 		const enforced = this.moderation.get(did) ?? { serverMuted: false, serverDeafened: false };
+
 		if (patch.muted !== undefined) enforced.serverMuted = patch.muted;
 		if (patch.deafened !== undefined) enforced.serverDeafened = patch.deafened;
 
@@ -641,6 +676,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 				deafened: enforced.serverDeafened,
 				...enforced,
 			});
+
 			return;
 		}
 
@@ -696,11 +732,13 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 			else if (origin === "server") participant.voice.serverMuted = patch.muted;
 			else participant.voice.restrictedMuted = patch.muted;
 		}
+
 		if (patch.deafened !== undefined) {
 			if (origin === "self") participant.voice.selfDeafened = patch.deafened;
 			else if (origin === "server") participant.voice.serverDeafened = patch.deafened;
 			else participant.voice.restrictedDeafened = patch.deafened;
 		}
+
 		const after = effectiveVoice(participant.voice);
 
 		if (after.muted) this.stopSpeaking(did);
@@ -708,7 +746,9 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		if (patch.muted !== undefined) {
 			for (const { producer, source } of participant.producers.values()) {
 				const silenced = silencesProducer(participant.voice, producer.kind, source);
+
 				if (producer.paused === silenced) continue;
+
 				await (silenced ? producer.pause() : producer.resume());
 			}
 		}
@@ -717,6 +757,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 			for (const consumer of participant.consumers.values()) {
 				if (!isDeafenable(consumer.kind)) continue;
 				if (!after.deafened && participant.viewerPaused.has(consumer.id)) continue;
+
 				await (after.deafened ? consumer.pause() : consumer.resume());
 			}
 		}
@@ -726,6 +767,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 	async leave(did: string, reason?: ParticipantLeftReason): Promise<void> {
 		const participant = this.participants.get(did);
+
 		if (!participant) {
 			return;
 		}
@@ -744,6 +786,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		}
 
 		const lightest = this.lightestSlot();
+
 		const slot =
 			lightest.members.size < this.participantsPerRouter || !this.canAddSlot()
 				? lightest
@@ -848,6 +891,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 	dropMedia(did: string): void {
 		const participant = this.participants.get(did);
+
 		if (!participant) {
 			return;
 		}
@@ -856,8 +900,10 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 			producerId,
 			source,
 		}));
+
 		this.releaseMedia(participant);
 		this.stopSpeaking(did);
+
 		for (const { producerId, source } of producers) {
 			this.emit("producer-removed", { did, producerId, source });
 		}
@@ -867,22 +913,27 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		for (const consumer of participant.consumers.values()) {
 			consumer.close();
 		}
+
 		participant.consumers.clear();
 		participant.viewerPaused.clear();
 
 		for (const { producer } of participant.producers.values()) {
 			producer.close();
 			this.producerIndex.delete(producer.id);
+
 			for (const slot of this.slots) {
 				slot.piped.delete(producer.id);
 			}
+
 			this.codecUnsupportedReported.delete(producer.id);
 		}
+
 		participant.producers.clear();
 
 		for (const transport of participant.transports.values()) {
 			transport.close();
 		}
+
 		participant.transports.clear();
 	}
 
@@ -892,7 +943,9 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 	private stopSpeaking(did: string): void {
 		const wasSpeaking = this.isSpeaking(did);
+
 		forgetSpeaker(this.speakingTracker, did);
+
 		if (this.clientSpeaking.has(did)) this.clientSpeaking.set(did, false);
 		if (wasSpeaking) this.emit("speaking-changed", { did, speaking: false });
 	}
@@ -901,15 +954,20 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		if (this.closed) {
 			return;
 		}
+
 		this.closed = true;
+
 		if (this.speakingSettleTimer) {
 			clearTimeout(this.speakingSettleTimer);
 			this.speakingSettleTimer = null;
 		}
+
 		for (const did of [...this.participants.keys()]) {
 			await this.leave(did, "channelGone");
 		}
+
 		this.audioLevelObserver.close();
+
 		for (const slot of this.slots) {
 			slot.router.close();
 		}
@@ -917,9 +975,11 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 	private ensureParticipant(did: string): ParticipantRecord {
 		let participant = this.participants.get(did);
+
 		if (!participant) {
 			const enforced = this.moderation.get(did);
 			const restricted = this.restrictions.get(did);
+
 			participant = {
 				slot: null,
 				transports: new Map(),
@@ -934,34 +994,42 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 					restrictedDeafened: restricted?.deafened ?? false,
 				},
 			};
+
 			this.participants.set(did, participant);
 			this.emit("participant-joined", { did });
 		}
+
 		return participant;
 	}
 
 	private getParticipant(did: string): ParticipantRecord {
 		const participant = this.participants.get(did);
+
 		if (!participant) {
 			throw new Error(`no participant ${did} in room ${this.channelRef}`);
 		}
+
 		return participant;
 	}
 
 	private getTransport(did: string, transportId: string): WebRtcTransport {
 		const participant = this.getParticipant(did);
 		const transport = participant.transports.get(transportId);
+
 		if (!transport) {
 			throw new Error(`no transport ${transportId} for ${did} in room ${this.channelRef}`);
 		}
+
 		return transport;
 	}
 
 	private getConsumer(did: string, consumerId: string): Consumer {
 		const consumer = this.getParticipant(did).consumers.get(consumerId);
+
 		if (!consumer) {
 			throw new Error(`no consumer ${consumerId} for ${did} in room ${this.channelRef}`);
 		}
+
 		return consumer;
 	}
 
@@ -972,14 +1040,19 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 	private isScreenVideoProducer(producerId: string): boolean {
 		const owner = this.producerIndex.get(producerId);
+
 		if (!owner) return false;
+
 		const entry = this.participants.get(owner.did)?.producers.get(producerId);
+
 		return entry !== undefined && isScreenVideo(entry.producer.kind, entry.source);
 	}
 
 	private reportCodecUnsupported(producerId: string): void {
 		const owner = this.producerIndex.get(producerId);
+
 		if (!owner || this.codecUnsupportedReported.has(producerId)) return;
+
 		this.codecUnsupportedReported.add(producerId);
 		this.emit("codec-unsupported", { did: owner.did, producerId });
 	}
@@ -987,12 +1060,15 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 	private forgetProducer(did: string, producerId: string): void {
 		const participant = this.participants.get(did);
 		const entry = participant?.producers.get(producerId);
+
 		if (participant && entry) {
 			participant.producers.delete(producerId);
 			this.producerIndex.delete(producerId);
+
 			for (const slot of this.slots) {
 				slot.piped.delete(producerId);
 			}
+
 			this.codecUnsupportedReported.delete(producerId);
 			this.emit("producer-removed", { did, producerId, source: entry.source });
 		}
@@ -1009,8 +1085,10 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 			const activeDids = volumes
 				.map((volume) => this.producerIndex.get(volume.producer.id)?.did)
 				.filter((did): did is string => did !== undefined && !this.clientSpeaking.has(did));
+
 			this.tickSpeaking(activeDids);
 		});
+
 		this.audioLevelObserver.on("silence", () => this.tickSpeaking([]));
 	}
 
@@ -1026,9 +1104,11 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 			Date.now(),
 			this.speakingDebounceMs,
 		);
+
 		for (const did of started) {
 			this.emit("speaking-changed", { did, speaking: true });
 		}
+
 		for (const did of stopped) {
 			this.emit("speaking-changed", { did, speaking: false });
 		}
@@ -1040,18 +1120,22 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		if (this.closed || this.speakingSettleTimer) return;
 
 		let pending = false;
+
 		for (const entry of this.speakingTracker.values()) {
 			if (entry.speaking) {
 				pending = true;
+
 				break;
 			}
 		}
+
 		if (!pending) return;
 
 		this.speakingSettleTimer = setTimeout(() => {
 			this.speakingSettleTimer = null;
 			this.tickSpeaking([]);
 		}, this.speakingDebounceMs);
+
 		this.speakingSettleTimer.unref?.();
 	}
 }

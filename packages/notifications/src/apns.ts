@@ -27,7 +27,9 @@ const STALE_TOKEN_REASONS = new Set(["ExpiredProviderToken", "InvalidProviderTok
 const MAX_COLLAPSE_ID_BYTES = 64;
 const DEVICE_TOKEN = /^[0-9a-f]{64,200}$/i;
 
-const base64url = (input: Buffer | string): string => Buffer.from(input).toString("base64url");
+const base64url = (input: Buffer | string): string => {
+	return Buffer.from(input).toString("base64url");
+};
 
 export const signProviderToken = (
 	key: KeyObject,
@@ -37,31 +39,39 @@ export const signProviderToken = (
 ): string => {
 	const header = base64url(JSON.stringify({ alg: "ES256", kid: keyId }));
 	const claims = base64url(JSON.stringify({ iss: teamId, iat: Math.floor(issuedAtMs / 1000) }));
+
 	const signature = sign("sha256", Buffer.from(`${header}.${claims}`), {
 		key,
 		dsaEncoding: "ieee-p1363",
 	});
+
 	return `${header}.${claims}.${base64url(signature)}`;
 };
 
-export const apnsCollapseId = (tag: string): string =>
-	Buffer.byteLength(tag) <= MAX_COLLAPSE_ID_BYTES
+export const apnsCollapseId = (tag: string): string => {
+	return Buffer.byteLength(tag) <= MAX_COLLAPSE_ID_BYTES
 		? tag
 		: createHash("sha256").update(tag).digest("hex");
+};
 
-export const isApnsDeviceToken = (token: string): boolean => DEVICE_TOKEN.test(token);
+export const isApnsDeviceToken = (token: string): boolean => {
+	return DEVICE_TOKEN.test(token);
+};
 
 const badgeNumber = (badge: string): number => {
 	const value = Number.parseInt(badge, 10);
+
 	return Number.isFinite(value) && value > 0 ? value : 0;
 };
 
 export const apnsBody = (payload: PushPayload): Record<string, unknown> => {
 	const data = pushDataStrings(payload.data);
 	const badge = badgeNumber(payload.data.badge);
+
 	if (!isAlertPush(payload)) {
 		return { aps: { "content-available": 1, badge }, ...data };
 	}
+
 	return {
 		aps: {
 			alert: {
@@ -82,6 +92,7 @@ export const apnsBody = (payload: PushPayload): Record<string, unknown> => {
 
 export const apnsHeaders = (payload: PushPayload): Record<string, string> => {
 	const alert = isAlertPush(payload);
+
 	return {
 		"apns-push-type": alert ? "alert" : "background",
 		"apns-priority": alert ? "10" : "5",
@@ -94,37 +105,47 @@ const request = (
 	headers: Record<string, string>,
 	body: string,
 	timeoutMs: number,
-): Promise<ApnsResponse> =>
-	new Promise((resolve, reject) => {
+): Promise<ApnsResponse> => {
+	return new Promise((resolve, reject) => {
 		const stream = session.request({
 			[constants.HTTP2_HEADER_METHOD]: "POST",
 			...headers,
 		});
+
 		let status = 0;
 		let data = "";
+
 		stream.setEncoding("utf8");
+
 		stream.setTimeout(timeoutMs, () => {
 			stream.close(constants.NGHTTP2_CANCEL);
 			reject(new Error("apns request timed out"));
 		});
+
 		stream.on("response", (responseHeaders) => {
 			status = Number(responseHeaders[constants.HTTP2_HEADER_STATUS]);
 		});
+
 		stream.on("data", (chunk: string) => {
 			data += chunk;
 		});
+
 		stream.on("end", () => {
 			let reason: string | undefined;
+
 			try {
 				reason = data ? (JSON.parse(data) as { reason?: string }).reason : undefined;
 			} catch {
 				reason = undefined;
 			}
+
 			resolve({ status, ...(reason ? { reason } : {}) });
 		});
+
 		stream.on("error", reject);
 		stream.end(body);
 	});
+};
 
 export const apnsSender = (
 	credentials: ApnsConfig,
@@ -144,47 +165,62 @@ export const apnsSender = (
 
 	const release = (session: ClientHttp2Session): void => {
 		const remaining = (inFlight.get(session) ?? 1) - 1;
+
 		if (remaining > 0) {
 			inFlight.set(session, remaining);
+
 			return;
 		}
+
 		inFlight.delete(session);
+
 		if (!session.destroyed) session.unref();
 	};
+
 	let providerToken: { value: string; issuedAt: number } | undefined;
 
 	const currentProviderToken = (): string => {
 		const at = now();
+
 		if (!providerToken || at - providerToken.issuedAt >= PROVIDER_TOKEN_LIFETIME_MS) {
 			providerToken = {
 				value: signProviderToken(key, credentials.keyId, credentials.teamId, at),
 				issuedAt: at,
 			};
 		}
+
 		return providerToken.value;
 	};
 
 	const sessionFor = (host: string): ClientHttp2Session => {
 		const existing = sessions.get(host);
+
 		if (existing && !existing.closed && !existing.destroyed) return existing;
+
 		const session = connect(host);
+
 		const forget = () => {
 			if (sessions.get(host) === session) sessions.delete(host);
 		};
+
 		session.on("close", forget);
 		session.on("goaway", forget);
 		session.on("error", forget);
 		session.unref();
 		sessions.set(host, session);
+
 		return session;
 	};
 
 	return {
 		send: async (subscription, payload) => {
 			if (!subscription.token) return "failed";
+
 			const host = subscription.environment === "sandbox" ? hosts.sandbox : hosts.production;
 			const session = sessionFor(host);
+
 			hold(session);
+
 			try {
 				const response = await request(
 					session,
@@ -198,10 +234,12 @@ export const apnsSender = (
 					JSON.stringify(apnsBody(payload)),
 					timeoutMs,
 				);
+
 				if (response.status === 200) return "delivered";
 				if (response.status === 410) return "gone";
 				if (response.reason && GONE_REASONS.has(response.reason)) return "gone";
 				if (response.reason && STALE_TOKEN_REASONS.has(response.reason)) providerToken = undefined;
+
 				return "failed";
 			} catch {
 				return "failed";
@@ -211,6 +249,7 @@ export const apnsSender = (
 		},
 		close: () => {
 			for (const session of sessions.values()) session.close();
+
 			sessions.clear();
 		},
 	};

@@ -2,6 +2,7 @@ import { parentPort } from "node:worker_threads";
 import { runVerifyJob, type VerifyJob } from "./verify-jobs.js";
 
 const port = parentPort;
+
 if (!port) throw new Error("the verify worker can only run on a worker thread");
 
 port.on("message", (message: { id: number; job: VerifyJob }) => {

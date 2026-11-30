@@ -43,37 +43,48 @@ export type ErasedProjector = {
 	remove: (deps: ProjectionDeps, ref: RecordRef) => Promise<void>;
 };
 
-export const erase = <T>(projector: Projector<T>): ErasedProjector => ({
-	collection: projector.collection,
-	writer: projector.writer,
-	admission: projector.admission,
-	spaceTypes: projector.spaceTypes,
-	rkey: projector.rkey,
-	remove: projector.remove,
-	apply: async (deps, ref, value) => {
-		const parsed = projector.schema.$safeParse(canonicalSpaceUris(toLexForm(value)));
-		if (!parsed.success) {
-			return { applied: false, reason: parsed.message ?? "record does not match its lexicon" };
-		}
-		const refusal = await projector.refuse?.(deps, ref, parsed.value);
-		if (refusal) return { applied: false, reason: refusal };
-		await projector.put(deps, ref, parsed.value);
-		return { applied: true };
-	},
-});
+export const erase = <T>(projector: Projector<T>): ErasedProjector => {
+	return {
+		collection: projector.collection,
+		writer: projector.writer,
+		admission: projector.admission,
+		spaceTypes: projector.spaceTypes,
+		rkey: projector.rkey,
+		remove: projector.remove,
+		apply: async (deps, ref, value) => {
+			const parsed = projector.schema.$safeParse(canonicalSpaceUris(toLexForm(value)));
+
+			if (!parsed.success) {
+				return { applied: false, reason: parsed.message ?? "record does not match its lexicon" };
+			}
+
+			const refusal = await projector.refuse?.(deps, ref, parsed.value);
+
+			if (refusal) return { applied: false, reason: refusal };
+
+			await projector.put(deps, ref, parsed.value);
+
+			return { applied: true };
+		},
+	};
+};
 
 export const refusalFor = (projector: ErasedProjector, ref: RecordRef): string | null => {
 	if (projector.spaceTypes && !projector.spaceTypes.includes(ref.space.spaceType)) {
 		return `collection is not expected in a ${ref.space.spaceType} space`;
 	}
+
 	if (projector.writer === "authority" && ref.author !== ref.space.authority) {
 		return "collection may only be written by the space authority";
 	}
+
 	if (projector.rkey && !projector.rkey(ref)) return "record key is not valid for this collection";
+
 	return null;
 };
 
 export const communityOf = (space: SpaceContext): string => {
 	if (!space.community) throw new Error(`${space.uri} is not a community space`);
+
 	return space.community;
 };

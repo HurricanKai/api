@@ -177,6 +177,7 @@ const createInstruments = (meter: Meter): Instruments => {
 			meter.createCounter(spec.name, { description: spec.description }),
 		]),
 	) as Record<CounterName, Counter>;
+
 	const histograms = Object.fromEntries(
 		Object.entries(HISTOGRAMS).map(([key, spec]) => [
 			key,
@@ -258,6 +259,7 @@ export const startMetrics = (options: {
 		withoutScopeInfo: true,
 		withoutTargetInfo: true,
 	});
+
 	const provider = new MeterProvider({ readers: [exporter] });
 
 	constants = options.attributes;

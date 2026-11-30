@@ -25,32 +25,38 @@ let ctx: AppContext;
 let communities: CommunityViews;
 let writes: RecordWrite[];
 
-const fakeWriter = (): CommunityWriter =>
-	({
+const fakeWriter = (): CommunityWriter => {
+	return {
 		spaces: (community: string) => communitySpaces(community),
 		put: async (community: string, write: RecordWrite) => {
 			writes.push(write);
+
 			return { uri: `at://${community}/${write.collection}/${write.rkey}`, rkey: write.rkey };
 		},
-	}) as unknown as CommunityWriter;
+	} as unknown as CommunityWriter;
+};
 
-const channelRecords = () =>
-	writes
+const channelRecords = () => {
+	return writes
 		.filter((write) => write.collection === COLLECTIONS.channel)
 		.map((write) => write.record as { linkEmbeds?: boolean });
+};
 
-const setStoredLinkEmbeds = (linkEmbeds: boolean | null) =>
-	database.db
+const setStoredLinkEmbeds = (linkEmbeds: boolean | null) => {
+	return database.db
 		.update(database.tables.channels)
 		.set({ linkEmbeds })
 		.where(eq(database.tables.channels.space, SPACE));
+};
 
-const update = (input: Parameters<typeof handleUpdateChannel>[5]) =>
-	handleUpdateChannel(ctx, fakeWriter(), communities, ADMIN, SPACE, input);
+const update = (input: Parameters<typeof handleUpdateChannel>[5]) => {
+	return handleUpdateChannel(ctx, fakeWriter(), communities, ADMIN, SPACE, input);
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
 	writes = [];
+
 	ctx = {
 		announce: silentAnnouncer,
 		config: { PUBLIC_URL: "https://appview.test", SIGNING_KEY: "abcdef0123456789" },
@@ -61,9 +67,11 @@ beforeEach(async () => {
 		provisioner: { deleteChannel: async () => undefined },
 		loader: new CommunityLoader({ db: database.db, tables: database.tables }),
 	} as unknown as AppContext;
+
 	communities = new CommunityViews(ctx, new ActorViews(ctx));
 
 	const spaces = communitySpaces(COMMUNITY);
+
 	await database.db.insert(database.tables.communities).values({
 		did: COMMUNITY,
 		name: "Test",
@@ -76,6 +84,7 @@ beforeEach(async () => {
 		moderationSpace: spaces.moderation,
 		indexedAt: NOW,
 	});
+
 	await database.db.insert(database.tables.roles).values({
 		community: COMMUNITY,
 		rkey: "admin",
@@ -88,6 +97,7 @@ beforeEach(async () => {
 		protected: false,
 		channelOverrides: [],
 	});
+
 	await database.db.insert(database.tables.members).values({
 		community: COMMUNITY,
 		did: ADMIN,
@@ -95,6 +105,7 @@ beforeEach(async () => {
 		joinedAt: NOW,
 		nickname: null,
 	});
+
 	await database.db.insert(database.tables.channels).values({
 		space: SPACE,
 		community: COMMUNITY,
@@ -150,6 +161,7 @@ const addChannel = async (
 	} = {},
 ) => {
 	const space = channelSpace(COMMUNITY, SPACE_TYPES.channelText, skey);
+
 	if (options.projected !== false) {
 		await database.db.insert(database.tables.channels).values({
 			space,
@@ -161,6 +173,7 @@ const addChannel = async (
 			visibleToRoles: options.visibleToRoles ?? [],
 		});
 	}
+
 	if (options.registered !== false) {
 		await database.db.insert(database.tables.spaces).values({
 			uri: space,
@@ -174,21 +187,32 @@ const addChannel = async (
 	}
 };
 
-const addCategory = (rkey: string, channelOrder: string[]) =>
-	database.db.insert(database.tables.categories).values({
+const addCategory = (rkey: string, channelOrder: string[]) => {
+	return database.db.insert(database.tables.categories).values({
 		community: COMMUNITY,
 		rkey,
 		name: rkey,
 		channelOrder,
 	});
+};
 
-const categoryOrders = (rkey: string) =>
-	writes
+const categoryOrders = (rkey: string) => {
+	return writes
 		.filter((write) => write.collection === COLLECTIONS.category && write.rkey === rkey)
 		.map((write) => (write.record as { channelOrder: string[] }).channelOrder);
+};
 
-const reorder = (channels: string[]) =>
-	handleReorderChannels(ctx, fakeWriter(), communities, COMMUNITY, ADMIN, CATEGORY, channels);
+const reorder = (channels: string[]) => {
+	return handleReorderChannels(
+		ctx,
+		fakeWriter(),
+		communities,
+		COMMUNITY,
+		ADMIN,
+		CATEGORY,
+		channels,
+	);
+};
 
 describe("reordering a category's channels", () => {
 	beforeEach(async () => {
@@ -196,6 +220,7 @@ describe("reordering a category's channels", () => {
 			.update(database.tables.channels)
 			.set({ category: CATEGORY })
 			.where(eq(database.tables.channels.space, SPACE));
+
 		await database.db.insert(database.tables.spaces).values({
 			uri: SPACE,
 			authority: COMMUNITY,
@@ -205,6 +230,7 @@ describe("reordering a category's channels", () => {
 			host: "https://pds.test",
 			createdAt: NOW,
 		});
+
 		await addChannel("3lkchannelaaaa0");
 		await addChannel("3lkchannelbbbb0");
 	});
@@ -238,6 +264,7 @@ describe("reordering a category's channels", () => {
 
 	it("drops a channel another category owns", async () => {
 		await addChannel("3lkchannelcccc0", { category: OTHER_CATEGORY });
+
 		await addCategory(CATEGORY, [
 			CHANNEL_SKEY,
 			"3lkchannelcccc0",
@@ -257,6 +284,7 @@ describe("reordering a category's channels", () => {
 	it("keeps hidden and not yet projected channels in their slots", async () => {
 		await addChannel("3lkhiddenxxxxx0", { visibleToRoles: ["mods"] });
 		await addChannel("3lkpendingxxxx0", { projected: false });
+
 		await addCategory(CATEGORY, [
 			"3lkhiddenxxxxx0",
 			CHANNEL_SKEY,
@@ -274,6 +302,7 @@ describe("reordering a category's channels", () => {
 
 	it("accepts the full set of channels", async () => {
 		await addChannel("3lkhiddenxxxxx0", { visibleToRoles: ["mods"] });
+
 		await addCategory(CATEGORY, [
 			CHANNEL_SKEY,
 			"3lkhiddenxxxxx0",
@@ -297,9 +326,11 @@ describe("reordering a category's channels", () => {
 		await expect(reorder([CHANNEL_SKEY, "3lkchannelaaaa0"])).rejects.toThrow(
 			"the given channels do not match",
 		);
+
 		await expect(reorder([CHANNEL_SKEY, "3lkchannelaaaa0", "3lkchannelaaaa0"])).rejects.toThrow(
 			"the given channels do not match",
 		);
+
 		await expect(
 			reorder([CHANNEL_SKEY, "3lkchannelaaaa0", "3lkchannelbbbb0", "3lkunknownxxxx0"]),
 		).rejects.toThrow("the given channels do not match");
@@ -316,20 +347,24 @@ describe("reordering a category's channels", () => {
 
 	it("repairs every broken category at startup and leaves sound ones alone", async () => {
 		await addChannel("3lkchannelcccc0", { category: OTHER_CATEGORY });
+
 		await addCategory(CATEGORY, [
 			CHANNEL_SKEY,
 			"3lkgonexxxxxxx0",
 			"3lkchannelaaaa0",
 			"3lkchannelbbbb0",
 		]);
+
 		await addCategory(OTHER_CATEGORY, ["3lkchannelcccc0"]);
 
 		const repaired = await healCategoryOrders(ctx);
 
 		expect(repaired).toBe(1);
+
 		expect(categoryOrders(CATEGORY)).toEqual([
 			[CHANNEL_SKEY, "3lkchannelaaaa0", "3lkchannelbbbb0"],
 		]);
+
 		expect(categoryOrders(OTHER_CATEGORY)).toEqual([]);
 	});
 });
@@ -340,6 +375,7 @@ describe("updating a channel's permission overrides", () => {
 			.update(database.tables.roles)
 			.set({ permissions: ["channel.update", "channel.delete", "role.manage"] })
 			.where(eq(database.tables.roles.rkey, "admin"));
+
 		await database.db.insert(database.tables.roles).values({
 			community: COMMUNITY,
 			rkey: "members",
@@ -371,6 +407,7 @@ describe("updating a channel's permission overrides", () => {
 				{ role: "admin", allow: ["channel.view"], deny: [] },
 			],
 		});
+
 		expect(channel).toMatchObject({ private: true });
 	});
 
@@ -386,6 +423,7 @@ describe("updating a channel's permission overrides", () => {
 			{ role: "members", allow: [], deny: ["message.react", "message.send"] },
 			{ role: "admin", allow: ["message.react", "message.send"], deny: [] },
 		]);
+
 		expect(channelRecords().at(-1)).toMatchObject({ allowedRoles: ["admin"] });
 	});
 
@@ -397,6 +435,7 @@ describe("updating a channel's permission overrides", () => {
 		expect(channel.permissionOverrides).toEqual([
 			{ role: "members", allow: ["message.react"], deny: ["message.send"] },
 		]);
+
 		expect(channelRecords().at(-1)).toMatchObject({
 			permissionOverrides: [{ role: "members", allow: ["message.react"], deny: ["message.send"] }],
 		});

@@ -199,6 +199,7 @@ const promoteHere = async (confirm: Confirm): Promise<number> => {
 	}
 
 	const local = openDatabase({ url: localUrl, maxConnections: 1 });
+
 	const slots = await local.primary
 		.select({ id: local.tables.nodes.id, state: local.tables.nodes.state })
 		.from(local.tables.nodes)
@@ -264,6 +265,7 @@ const runDbCommand = async (
 				}),
 			print: (line) => process.stdout.write(`${line}\n`),
 		});
+
 		const rows = copied.reduce((total, table) => total + table.rows, 0);
 
 		process.stdout.write(
@@ -317,6 +319,7 @@ const main = async (): Promise<void> => {
 			help: { type: "boolean", default: false },
 		},
 	});
+
 	const [group, command, first, second] = positionals;
 
 	if (values.help || !group) {
@@ -398,7 +401,11 @@ const main = async (): Promise<void> => {
 
 	const statusDeps = async (): Promise<StatusDeps & { close: () => void }> => {
 		const shared = await admin.config.values();
-		const setting = (key: string) => process.env[key] || shared[key];
+
+		const setting = (key: string) => {
+			return process.env[key] || shared[key];
+		};
+
 		const url = setting("KUMA_URL");
 		const username = setting("KUMA_USERNAME");
 		const password = setting("KUMA_PASSWORD");
@@ -426,6 +433,7 @@ const main = async (): Promise<void> => {
 
 	const polyfillBucket = async (): Promise<S3BlobBucket | null> => {
 		const shared = process.env.CREDENTIAL_ENCRYPTION_KEY ? await admin.config.values() : {};
+
 		const local = Object.fromEntries(
 			Object.entries(process.env).filter(([key, value]) => key.startsWith("POLYFILL_S3_") && value),
 		);
@@ -479,6 +487,7 @@ const main = async (): Promise<void> => {
 	const runStatus = async (): Promise<void> => {
 		const deps = await statusDeps();
 		const [, area, action, ...rest] = positionals;
+
 		const id = (value: string | undefined) => {
 			const parsed = Number(required(value, "<id>"));
 
@@ -486,7 +495,10 @@ const main = async (): Promise<void> => {
 
 			return parsed;
 		};
-		const text = (parts: string[], name: string) => required(parts.join(" ") || undefined, name);
+
+		const text = (parts: string[], name: string) => {
+			return required(parts.join(" ") || undefined, name);
+		};
 
 		try {
 			switch (`${area ?? ""} ${action ?? ""}`.trim()) {
@@ -503,6 +515,7 @@ const main = async (): Promise<void> => {
 						...(values.message ? { message: values.message } : {}),
 						...(values.style ? { style: values.style } : {}),
 					});
+
 					return;
 				case "incident update":
 					await updateIncident(deps, {
@@ -511,6 +524,7 @@ const main = async (): Promise<void> => {
 						...(values.title ? { title: values.title } : {}),
 						...(values.style ? { style: values.style } : {}),
 					});
+
 					return;
 				case "incident resolve":
 					return await resolveIncident(deps, {
@@ -527,6 +541,7 @@ const main = async (): Promise<void> => {
 						...(values.nodes ? { nodes: values.nodes } : {}),
 						...(values.message ? { message: values.message } : {}),
 					});
+
 					return;
 				case "maintenance end":
 					return await endMaintenance(deps, id(rest[0]));

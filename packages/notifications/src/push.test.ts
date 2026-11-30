@@ -34,12 +34,15 @@ const NOW = "2026-08-23T00:00:00.000Z";
 let database: TestDatabase;
 let deps: NotificationDeps;
 
-const fakeSender = (outcome: DeliveryOutcome): PushSender => ({
-	send: async () => outcome,
-});
+const fakeSender = (outcome: DeliveryOutcome): PushSender => {
+	return {
+		send: async () => outcome,
+	};
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
+
 	deps = {
 		db: database.db,
 		tables: database.tables,
@@ -100,6 +103,7 @@ describe("deliverNotification", () => {
 			p256dh: "p1",
 			auth: "a1",
 		});
+
 		await registerFcm(deps, { actor: ACTOR, platform: "android", token: "token-1" });
 
 		await deliverNotification(
@@ -110,12 +114,14 @@ describe("deliverNotification", () => {
 		);
 
 		const rows = await listSubscriptionsForActor(deps, ACTOR);
+
 		expect(rows).toHaveLength(1);
 		expect(rows[0]?.provider).toBe("webpush");
 	});
 
 	it("dispatches apns subscriptions to the apns sender", async () => {
 		await registerFcm(deps, { actor: ACTOR, platform: "android", token: "token-1" });
+
 		await registerApns(deps, {
 			actor: ACTOR,
 			platform: "ios",
@@ -131,15 +137,18 @@ describe("deliverNotification", () => {
 		);
 
 		const rows = await listSubscriptionsForActor(deps, ACTOR);
+
 		expect(rows).toHaveLength(1);
 		expect(rows[0]?.provider).toBe("fcm");
 	});
 
 	it("never throws when no sender is configured for a subscription's provider", async () => {
 		await registerFcm(deps, { actor: ACTOR, platform: "android", token: "token-1" });
+
 		await expect(
 			deliverNotification(deps, {}, notification, { text: "hi" }),
 		).resolves.toBeUndefined();
+
 		expect(await listSubscriptionsForActor(deps, ACTOR)).toHaveLength(1);
 	});
 
@@ -177,6 +186,7 @@ describe("buildPayload", () => {
 			body: "hi",
 			tag: `${notification.author}/${notification.messageRkey}`,
 		});
+
 		expect(payload.data).toEqual({
 			type: "message",
 			kind: "mention",
@@ -233,6 +243,7 @@ describe("buildPayload", () => {
 			conversationName: "3lkchannel1",
 			badge: "0",
 		});
+
 		expect(payload.data.readUrl).toBeUndefined();
 		expect(payload.data.readToken).toBeUndefined();
 	});
@@ -256,7 +267,10 @@ describe("buildPayload", () => {
 });
 
 describe("attachment pushes", () => {
-	const image = (url: string) => ({ mimeType: "image/png", url });
+	const image = (url: string) => {
+		return { mimeType: "image/png", url };
+	};
+
 	const file = { mimeType: "application/pdf", url: "https://appview.example/file" };
 
 	it("names what was sent when a message has attachments but no text", () => {
@@ -312,15 +326,20 @@ describe("provider bodies", () => {
 
 	it("sends only strings to FCM, high priority for messages and normal for updates", () => {
 		const message = fcmMessage("token-1", payload);
+
 		expect(message.android.priority).toBe("high");
+
 		for (const value of Object.values(message.data)) expect(typeof value).toBe("string");
+
 		expect(message.data.badge).toBe("2");
 
 		const read = fcmMessage(
 			"token-1",
 			buildReadPayload({ channel: notification.space, through: "3lkmsg1" }, 1),
 		);
+
 		expect(read.android.priority).toBe("normal");
+
 		expect(read.data).toEqual({
 			type: "read",
 			channelUri: notification.space,
@@ -338,6 +357,7 @@ describe("provider bodies", () => {
 			tag: payload.tag,
 			data: payload.data,
 		});
+
 		expect(
 			JSON.parse(webPushBody(buildReadPayload({ channel: notification.space, through: "3" }, 0))),
 		).toEqual({
@@ -352,6 +372,7 @@ describe("provider bodies", () => {
 			{ channel: notification.space },
 			5,
 		);
+
 		expect(payload).toEqual({
 			type: "delete",
 			tag: `${notification.author}/${notification.messageRkey}`,
@@ -379,14 +400,19 @@ describe("delivery with place, badge and read action", () => {
 
 	let sent: { provider: string; payload: PushPayload }[];
 
-	const recording = (provider: string): PushSender => ({
-		send: async (_subscription, payload) => {
-			sent.push({ provider, payload });
-			return "delivered";
-		},
-	});
+	const recording = (provider: string): PushSender => {
+		return {
+			send: async (_subscription, payload) => {
+				sent.push({ provider, payload });
 
-	const senders = () => ({ fcm: recording("fcm"), apns: recording("apns") });
+				return "delivered";
+			},
+		};
+	};
+
+	const senders = () => {
+		return { fcm: recording("fcm"), apns: recording("apns") };
+	};
 
 	const insertNotification = async (
 		overrides: Partial<{
@@ -412,12 +438,15 @@ describe("delivery with place, badge and read action", () => {
 			indexedAt: overrides.indexedAt ?? NOW,
 			seenAt: overrides.seenAt ?? null,
 		};
+
 		await database.db.insert(database.tables.notifications).values(row);
+
 		return row;
 	};
 
 	beforeEach(async () => {
 		sent = [];
+
 		await database.db.insert(database.tables.communities).values({
 			did: COMMUNITY,
 			name: "Protocol Nerds",
@@ -428,6 +457,7 @@ describe("delivery with place, badge and read action", () => {
 			moderationSpace: `${COMMUNITY}/moderation`,
 			indexedAt: NOW,
 		});
+
 		await database.db.insert(database.tables.channels).values({
 			space: CHANNEL,
 			community: COMMUNITY,
@@ -435,6 +465,7 @@ describe("delivery with place, badge and read action", () => {
 			skey: "3lkchannel1",
 			name: "general",
 		});
+
 		await database.db.insert(database.tables.threads).values({
 			space: THREAD,
 			community: COMMUNITY,
@@ -448,7 +479,9 @@ describe("delivery with place, badge and read action", () => {
 			lastActivityAt: NOW,
 			indexedAt: NOW,
 		});
+
 		await registerFcm(deps, { actor: ACTOR, platform: "android", token: "token-1" });
+
 		await registerApns(deps, {
 			actor: ACTOR,
 			platform: "ios",
@@ -459,6 +492,7 @@ describe("delivery with place, badge and read action", () => {
 
 	it("names the Space and channel, counts the badge and signs a read token", async () => {
 		const row = await insertNotification();
+
 		await insertNotification({ messageRkey: "3lkmsg0", kind: "reply" });
 		await insertNotification({ messageRkey: "3lkmsgx", kind: "message" });
 
@@ -474,7 +508,9 @@ describe("delivery with place, badge and read action", () => {
 		);
 
 		expect(sent.map((entry) => entry.provider).sort()).toEqual(["apns", "fcm"]);
+
 		const data = sent[0]?.payload.data;
+
 		expect(data).toMatchObject({
 			type: "message",
 			spaceName: "Protocol Nerds",
@@ -483,7 +519,9 @@ describe("delivery with place, badge and read action", () => {
 			badge: "2",
 			readUrl: "https://appview.example/xrpc/mark",
 		});
+
 		const verified = verifyReadToken(SECRET, data?.readToken ?? "", NOW_MS);
+
 		expect(verified).toEqual({
 			ok: true,
 			claims: {
@@ -503,20 +541,25 @@ describe("delivery with place, badge and read action", () => {
 		});
 
 		const data = sent[0]?.payload.data;
+
 		expect(data).toMatchObject({
 			channelUri: CHANNEL,
 			threadUri: THREAD,
 			placeName: "Launch plans",
 			subtitle: "Replied to you · Protocol Nerds › Launch plans",
 		});
+
 		const verified = verifyReadToken(SECRET, data?.readToken ?? "", NOW_MS);
+
 		expect(verified.ok && verified.claims.channel).toBe(THREAD);
 	});
 
 	it("leaves muted Spaces, seen rows and plain messages out of the badge", async () => {
 		const row = await insertNotification();
+
 		await insertNotification({ messageRkey: "3lkmsg2", seenAt: NOW });
 		await insertNotification({ messageRkey: "3lkmsg3", community: OTHER_COMMUNITY });
+
 		await database.db.insert(database.tables.mutes).values({
 			did: ACTOR,
 			rkey: "3lkmute1",
@@ -531,6 +574,7 @@ describe("delivery with place, badge and read action", () => {
 
 	it("sends a delete to every recipient notified about the message", async () => {
 		const other = "did:plc:other00000000000000000000";
+
 		await registerFcm(deps, { actor: other, platform: "android", token: "token-2" });
 		await insertNotification();
 		await insertNotification({ recipient: other, kind: "message" });
@@ -552,6 +596,7 @@ describe("delivery with place, badge and read action", () => {
 
 		expect(count).toBe(2);
 		expect(sent).toHaveLength(3);
+
 		for (const { payload } of sent) {
 			expect(payload.type).toBe("delete");
 			expect(payload.tag).toBe(`${notification.author}/3lkmsg1`);
@@ -588,25 +633,30 @@ describe("delivery with place, badge and read action", () => {
 			p256dh: "p1",
 			auth: "a1",
 		});
+
 		const row = await insertNotification();
 		const withWeb = { ...senders(), webpush: recording("webpush") };
 
 		await deliverNotification(deps, withWeb, row, { text: "hi" });
+
 		await deliverMessageEdited(
 			deps,
 			withWeb,
 			{ space: CHANNEL, author: notification.author, rkey: "3lkmsg1", text: "edited" },
 			undefined,
 		);
+
 		await deliverMessageDeleted(
 			deps,
 			withWeb,
 			{ space: CHANNEL, author: notification.author, rkey: "3lkmsg1" },
 			[ACTOR],
 		);
+
 		await deliverRead(deps, withWeb, ACTOR, { channel: CHANNEL, through: "3lkmsg1" });
 
 		const web = sent.filter((entry) => entry.provider === "webpush");
+
 		expect(web.map((entry) => entry.payload.type)).toEqual(["message"]);
 		expect(sent.filter((entry) => entry.provider !== "webpush")).toHaveLength(8);
 	});
@@ -620,6 +670,7 @@ describe("delivery with place, badge and read action", () => {
 				[],
 			),
 		).toBe(0);
+
 		expect(sent).toEqual([]);
 	});
 
@@ -635,6 +686,7 @@ describe("delivery with place, badge and read action", () => {
 
 		expect(count).toBe(1);
 		expect(sent).toHaveLength(2);
+
 		expect(sent[0]?.payload).toMatchObject({
 			type: "edit",
 			tag: `${notification.author}/3lkmsg1`,
@@ -674,6 +726,7 @@ describe("delivery with place, badge and read action", () => {
 
 	it("asks for the edit sender once per recipient", async () => {
 		await insertNotification({ space: THREAD });
+
 		const asked: string[] = [];
 
 		await deliverMessageEdited(
@@ -682,6 +735,7 @@ describe("delivery with place, badge and read action", () => {
 			{ space: THREAD, author: notification.author, rkey: "3lkmsg1", text: "fixed typo" },
 			(recipient) => {
 				asked.push(recipient);
+
 				return { name: "Remote Ruth" };
 			},
 		);
@@ -696,11 +750,13 @@ describe("delivery with place, badge and read action", () => {
 		expect(
 			await deliverRead(deps, senders(), ACTOR, { channel: CHANNEL, through: "3lkmsg4" }),
 		).toBe(false);
+
 		expect(sent).toEqual([]);
 
 		expect(
 			await deliverRead(deps, senders(), ACTOR, { channel: CHANNEL, through: "3lkmsg5" }),
 		).toBe(true);
+
 		expect(sent[0]?.payload).toEqual({
 			type: "read",
 			data: { type: "read", channelUri: CHANNEL, through: "3lkmsg5", badge: "1" },

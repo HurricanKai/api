@@ -10,17 +10,18 @@ export class MalformedValueError extends Error {
 	}
 }
 
-const narrow =
-	<T extends string>(guard: (value: string) => value is T, expected: string) =>
-	(value: string): T => {
+const narrow = <T extends string>(guard: (value: string) => value is T, expected: string) => {
+	return (value: string): T => {
 		if (!guard(value)) throw new MalformedValueError(expected, value);
+
 		return value;
 	};
+};
 
-const optional =
-	<T extends string>(cast: (value: string) => T) =>
-	(value: string | null | undefined): T | undefined =>
+const optional = <T extends string>(cast: (value: string) => T) => {
+	return (value: string | null | undefined): T | undefined =>
 		value === null || value === undefined ? undefined : cast(value);
+};
 
 export const asDid = narrow(l.isDidString, "a DID");
 export const asHandle = narrow(l.isHandleString, "a handle");

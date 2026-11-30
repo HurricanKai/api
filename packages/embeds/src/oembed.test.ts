@@ -10,6 +10,7 @@ describe("oEmbed", () => {
 			],
 			new URL("https://fixupx.com/a/status/1"),
 		);
+
 		expect(url).toBe("https://fixupx.com/owoembed?status=1");
 	});
 

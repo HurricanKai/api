@@ -19,45 +19,51 @@ import {
 
 const COMMUNITY = "did:plc:community";
 
-const channel = (overrides: Partial<ChannelState> = {}): ChannelState => ({
-	space: `at://${COMMUNITY}/space/general`,
-	skey: "general",
-	ownerOnly: false,
-	allowedRoles: [],
-	allowedMembers: [],
-	visibleToRoles: [],
-	visibleToMembers: [],
-	...overrides,
-});
+const channel = (overrides: Partial<ChannelState> = {}): ChannelState => {
+	return {
+		space: `at://${COMMUNITY}/space/general`,
+		skey: "general",
+		ownerOnly: false,
+		allowedRoles: [],
+		allowedMembers: [],
+		visibleToRoles: [],
+		visibleToMembers: [],
+		...overrides,
+	};
+};
 
-const category = (overrides: Partial<CategoryScope> = {}): CategoryScope => ({
-	ownerOnly: false,
-	allowedRoles: [],
-	allowedMembers: [],
-	visibleToRoles: [],
-	visibleToMembers: [],
-	...overrides,
-});
+const category = (overrides: Partial<CategoryScope> = {}): CategoryScope => {
+	return {
+		ownerOnly: false,
+		allowedRoles: [],
+		allowedMembers: [],
+		visibleToRoles: [],
+		visibleToMembers: [],
+		...overrides,
+	};
+};
 
-const member = (did: string, roles: string[] = []): ActorAuthz => ({
-	actor: did,
-	community: COMMUNITY,
-	isOwner: false,
-	isBanned: false,
-	member: { did, roles, joinedAt: "2026-10-01T00:00:00.000Z", nickname: null },
-	baseline: BASELINE_PERMISSIONS,
-	roles: roles.map((rkey) => ({
-		rkey,
-		name: rkey,
-		permissions: [],
-		position: 10,
-		hoisted: false,
-		mentionable: false,
-		protected: false,
-		isDefault: false,
-		channelOverrides: [],
-	})),
-});
+const member = (did: string, roles: string[] = []): ActorAuthz => {
+	return {
+		actor: did,
+		community: COMMUNITY,
+		isOwner: false,
+		isBanned: false,
+		member: { did, roles, joinedAt: "2026-10-01T00:00:00.000Z", nickname: null },
+		baseline: BASELINE_PERMISSIONS,
+		roles: roles.map((rkey) => ({
+			rkey,
+			name: rkey,
+			permissions: [],
+			position: 10,
+			hoisted: false,
+			mentionable: false,
+			protected: false,
+			isDefault: false,
+			channelOverrides: [],
+		})),
+	};
+};
 
 describe("category inheritance", () => {
 	it("leaves a channel outside a category open", () => {
@@ -66,6 +72,7 @@ describe("category inheritance", () => {
 
 	it("makes an open channel in a private category private", () => {
 		const state = channel({ category: category({ visibleToRoles: ["staff"] }) });
+
 		expect(canRead(member("did:plc:a", ["staff"]), state)).toBe(true);
 		expect(canRead(member("did:plc:b"), state)).toBe(false);
 	});
@@ -75,6 +82,7 @@ describe("category inheritance", () => {
 			visibleToMembers: ["did:plc:b"],
 			category: category({ visibleToRoles: ["staff"] }),
 		});
+
 		expect(canRead(member("did:plc:a", ["staff"]), state)).toBe(false);
 		expect(canRead(member("did:plc:b"), state)).toBe(true);
 	});
@@ -84,6 +92,7 @@ describe("category inheritance", () => {
 			visibleToRoles: ["staff"],
 			category: category({ allowedRoles: ["leads"] }),
 		});
+
 		expect(canRead(member("did:plc:a", ["staff"]), state)).toBe(true);
 		expect(canPost(member("did:plc:a", ["staff"]), state)).toBe(false);
 		expect(canPost(member("did:plc:c", ["staff", "leads"]), state)).toBe(true);
@@ -94,6 +103,7 @@ describe("category inheritance", () => {
 			allowedMembers: ["did:plc:a"],
 			category: category({ ownerOnly: true }),
 		});
+
 		expect(canPost(member("did:plc:a"), state)).toBe(true);
 	});
 
@@ -112,23 +122,25 @@ describe("voice capabilities", () => {
 		"voice.chat",
 	];
 
-	const holder = (role: Partial<RoleState>): ActorAuthz => ({
-		...member("did:plc:a"),
-		roles: [
-			{
-				rkey: "members",
-				name: "Members",
-				permissions: ALL_VOICE,
-				position: 0,
-				hoisted: false,
-				mentionable: false,
-				protected: false,
-				isDefault: true,
-				channelOverrides: [],
-				...role,
-			},
-		],
-	});
+	const holder = (role: Partial<RoleState>): ActorAuthz => {
+		return {
+			...member("did:plc:a"),
+			roles: [
+				{
+					rkey: "members",
+					name: "Members",
+					permissions: ALL_VOICE,
+					position: 0,
+					hoisted: false,
+					mentionable: false,
+					protected: false,
+					isDefault: true,
+					channelOverrides: [],
+					...role,
+				},
+			],
+		};
+	};
 
 	it("grants every capability the member's roles list", () => {
 		expect(voiceCapabilities(holder({}), channel())).toEqual({
@@ -154,6 +166,7 @@ describe("voice capabilities", () => {
 			"voice.screenshare",
 			"voice.chat",
 		]);
+
 		expect(voiceCapabilities(denied, channel({ skey: "lounge" })).speak).toBe(true);
 	});
 
@@ -183,35 +196,39 @@ describe("permission overrides", () => {
 		position: number,
 		permissions: string[],
 		isDefault = false,
-	): RoleState => ({
-		rkey,
-		name: rkey,
-		permissions,
-		position,
-		hoisted: false,
-		mentionable: false,
-		protected: false,
-		isDefault,
-		channelOverrides: [],
-	});
+	): RoleState => {
+		return {
+			rkey,
+			name: rkey,
+			permissions,
+			position,
+			hoisted: false,
+			mentionable: false,
+			protected: false,
+			isDefault,
+			channelOverrides: [],
+		};
+	};
 
 	const everyone = role("everyone", 0, [...BASELINE_PERMISSIONS, "voice.speak"], true);
 	const mods = role("mods", 3, ["thread.manage"]);
 	const admins = role("admins", 5, []);
 
-	const holder = (did: string, ...roles: RoleState[]): ActorAuthz => ({
-		actor: did,
-		community: COMMUNITY,
-		isOwner: false,
-		isBanned: false,
-		member: {
-			did,
-			roles: roles.map((entry) => entry.rkey),
-			joinedAt: "2026-10-01T00:00:00.000Z",
-			nickname: null,
-		},
-		roles,
-	});
+	const holder = (did: string, ...roles: RoleState[]): ActorAuthz => {
+		return {
+			actor: did,
+			community: COMMUNITY,
+			isOwner: false,
+			isBanned: false,
+			member: {
+				did,
+				roles: roles.map((entry) => entry.rkey),
+				joinedAt: "2026-10-01T00:00:00.000Z",
+				nickname: null,
+			},
+			roles,
+		};
+	};
 
 	const readOnly = channel({
 		overrides: [
@@ -292,6 +309,7 @@ describe("permission overrides", () => {
 		});
 
 		expect(has(holder("did:plc:a", everyone), "voice.speak", hidden)).toBe(false);
+
 		expect(has(holder("did:plc:a", everyone), "voice.speak", hidden, { admitted: true })).toBe(
 			true,
 		);
@@ -314,10 +332,12 @@ describe("permission overrides", () => {
 	it("needs voice.chat and message.send to post in a voice channel's chat", () => {
 		const chatting = role("everyone", 0, [...BASELINE_PERMISSIONS, "voice.chat"], true);
 		const voice = channel({ overrides: [], voice: true });
+
 		const readOnly = channel({
 			voice: true,
 			overrides: [{ role: "everyone", allow: [], deny: ["message.send"] }],
 		});
+
 		const listening = channel({
 			voice: true,
 			overrides: [{ role: "everyone", allow: [], deny: ["voice.connect"] }],
@@ -347,6 +367,7 @@ describe("permission overrides", () => {
 		const locked = channel({
 			overrides: [{ role: "everyone", allow: [], deny: ["channel.view"] }],
 		});
+
 		const owners = { ...role("owners", 9, []), protected: true };
 
 		expect(canPost({ ...holder("did:plc:a"), isOwner: true }, locked)).toBe(true);
@@ -360,9 +381,11 @@ describe("permission overrides", () => {
 		});
 
 		expect(isPrivateChannel(channel({ overrides: [] }), "everyone")).toBe(false);
+
 		expect(isPrivateChannel(channel({ overrides: [], category: hiddenCategory }), "everyone")).toBe(
 			true,
 		);
+
 		expect(
 			isPrivateChannel(
 				channel({
@@ -372,6 +395,7 @@ describe("permission overrides", () => {
 				"everyone",
 			),
 		).toBe(false);
+
 		expect(isPrivateScope(hiddenCategory, "everyone")).toBe(true);
 	});
 });
@@ -389,14 +413,16 @@ describe("message.react", () => {
 		channelOverrides: [],
 	};
 
-	const holder = (did: string): ActorAuthz => ({
-		actor: did,
-		community: COMMUNITY,
-		isOwner: false,
-		isBanned: false,
-		member: { did, roles: ["everyone"], joinedAt: "2026-10-01T00:00:00.000Z", nickname: null },
-		roles: [everyone],
-	});
+	const holder = (did: string): ActorAuthz => {
+		return {
+			actor: did,
+			community: COMMUNITY,
+			isOwner: false,
+			isBanned: false,
+			member: { did, roles: ["everyone"], joinedAt: "2026-10-01T00:00:00.000Z", nickname: null },
+			roles: [everyone],
+		};
+	};
 
 	it("is part of the baseline every member holds", () => {
 		expect(BASELINE_PERMISSIONS).toContain("message.react");

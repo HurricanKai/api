@@ -36,12 +36,14 @@ afterEach(async () => {
 function newMockAgent(): MockAgent {
 	agent = new MockAgent();
 	agent.disableNetConnect();
+
 	return agent;
 }
 
 describe("probeVideo", () => {
 	it("reports range support and the total length from content-range", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("http://93.184.216.34")
 			.intercept({ path: "/clip.mp4", method: "GET" })
@@ -50,6 +52,7 @@ describe("probeVideo", () => {
 			});
 
 		const probe = await probeVideo("http://93.184.216.34/clip.mp4", { dispatcher: mockAgent });
+
 		expect(probe.contentType).toBe("video/mp4");
 		expect(probe.rangeSupported).toBe(true);
 		expect(probe.contentLength).toBe(123456);
@@ -57,6 +60,7 @@ describe("probeVideo", () => {
 
 	it("reports no range support when the server ignores the range request", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("http://93.184.216.34")
 			.intercept({ path: "/clip.mp4", method: "GET" })
@@ -65,12 +69,14 @@ describe("probeVideo", () => {
 			});
 
 		const probe = await probeVideo("http://93.184.216.34/clip.mp4", { dispatcher: mockAgent });
+
 		expect(probe.rangeSupported).toBe(false);
 		expect(probe.contentLength).toBe(50_000);
 	});
 
 	it("surfaces an upstream failure for a non-success status", async () => {
 		const mockAgent = newMockAgent();
+
 		mockAgent
 			.get("http://93.184.216.34")
 			.intercept({ path: "/missing.mp4", method: "GET" })

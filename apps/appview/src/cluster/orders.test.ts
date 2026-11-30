@@ -38,11 +38,13 @@ describe("shutdown orders", () => {
 		});
 
 		expect(result).toMatchObject({ id: "o1", ok: true });
+
 		expect(deps.send).toHaveBeenCalledWith("eu-3", {
 			t: "drain",
 			mode: "maintenance",
 			graceMinutes: 15,
 		});
+
 		expect((await deps.registry.node("eu-3"))?.state).toBe("draining");
 	});
 
@@ -133,6 +135,7 @@ describe("Ansible orders", () => {
 			code: ok ? 0 : 2,
 			tail: ["fatal: unreachable"],
 		}));
+
 		const removeNode = vi.fn(async () => {});
 		const background = vi.fn();
 
@@ -155,6 +158,7 @@ describe("Ansible orders", () => {
 
 	it("starts provisioning in the background and answers at once", async () => {
 		const { deps: ansibleDeps, run, background } = withAnsible();
+
 		const result = await handleOrder(ansibleDeps, {
 			kind: "provision",
 			id: "p1",
@@ -167,11 +171,13 @@ describe("Ansible orders", () => {
 		});
 
 		expect(result.ok).toBe(true);
+
 		expect(run).toHaveBeenCalledWith({
 			playbook: "bootstrap",
 			host: "203.0.113.7",
 			vars: { node_id: "eu-4" },
 		});
+
 		expect(background).toHaveBeenCalled();
 	});
 
@@ -217,7 +223,9 @@ describe("Ansible orders", () => {
 		expect(
 			(await handleOrder(ansibleDeps, { kind: "deprovision", id: "d2", node: "eu-3" })).ok,
 		).toBe(false);
+
 		expect(removeNode).not.toHaveBeenCalled();
+
 		expect(
 			(await handleOrder(ansibleDeps, { kind: "deprovision", id: "d3", node: "eu-3", force: true }))
 				.ok,
@@ -227,6 +235,7 @@ describe("Ansible orders", () => {
 	it("sets the node's DNS record before provisioning", async () => {
 		const { deps: ansibleDeps, run } = withAnsible();
 		const put = vi.fn(async () => {});
+
 		const result = await handleOrder(
 			{ ...ansibleDeps, dns: { put, remove: vi.fn(async () => true) } },
 			{
@@ -248,9 +257,11 @@ describe("Ansible orders", () => {
 
 	it("refuses to provision when the DNS record can't be set", async () => {
 		const { deps: ansibleDeps, run } = withAnsible();
+
 		const put = vi.fn(async () => {
 			throw new Error("eu-4.test already has a DNS record that Colibri doesn't manage");
 		});
+
 		const result = await handleOrder(
 			{ ...ansibleDeps, dns: { put, remove: vi.fn(async () => true) } },
 			{
@@ -288,6 +299,7 @@ describe("Ansible orders", () => {
 	it("deploys Uptime Kuma to a node and points the status host at it", async () => {
 		const { deps: ansibleDeps, run } = withAnsible();
 		const alias = vi.fn(async () => {});
+
 		const result = await handleOrder(
 			{
 				...ansibleDeps,
@@ -303,6 +315,7 @@ describe("Ansible orders", () => {
 		expect(result.ok).toBe(true);
 		expect(result.message).toMatch(/KUMA_URL to http:\/\/eu-1:3001/);
 		expect(alias).toHaveBeenCalledWith("status.test", "eu-1.test");
+
 		expect(run).toHaveBeenCalledWith({
 			playbook: "uptime-kuma",
 			host: "eu-1",
@@ -312,6 +325,7 @@ describe("Ansible orders", () => {
 
 	it("refuses to deploy Uptime Kuma without a status host", async () => {
 		const { deps: ansibleDeps, run } = withAnsible();
+
 		const result = await handleOrder(
 			{ ...ansibleDeps, status: { host: null, vars: () => null } },
 			{ kind: "deployStatus", id: "s2", node: "eu-2" },
@@ -321,12 +335,14 @@ describe("Ansible orders", () => {
 			ok: false,
 			message: "the main node is missing KUMA_PUBLIC_URL",
 		});
+
 		expect(run).not.toHaveBeenCalled();
 	});
 
 	it("deploys monitoring, stores the remote write URL and starts Alloy on every node", async () => {
 		const { deps: ansibleDeps, run, background } = withAnsible();
 		const setRemoteWriteUrl = vi.fn(async () => {});
+
 		const result = await handleOrder(
 			{
 				...ansibleDeps,
@@ -346,6 +362,7 @@ describe("Ansible orders", () => {
 		await background.mock.calls[0]?.[0];
 
 		expect(setRemoteWriteUrl).toHaveBeenCalledWith("http://eu-2:9090/api/v1/write");
+
 		expect(run.mock.calls.map(([call]) => [call.playbook, call.host, call.vars])).toEqual([
 			["monitoring", "eu-2", { grafana_admin_password: "pw", stack_dir: "/opt/colibri" }],
 			["alloy", "eu-1", { node: "eu-1", self: true, url: "http://eu-2:9090/api/v1/write" }],
@@ -356,6 +373,7 @@ describe("Ansible orders", () => {
 
 	it("refuses to deploy monitoring without a Grafana password", async () => {
 		const { deps: ansibleDeps, run } = withAnsible();
+
 		const result = await handleOrder(
 			{
 				...ansibleDeps,
@@ -373,6 +391,7 @@ describe("Ansible orders", () => {
 			ok: false,
 			message: "the main node is missing GRAFANA_ADMIN_PASSWORD",
 		});
+
 		expect(run).not.toHaveBeenCalled();
 	});
 
@@ -400,6 +419,7 @@ describe("Ansible orders", () => {
 				joinToken: "t",
 			},
 		);
+
 		await background.mock.calls[0]?.[0];
 
 		expect(run.mock.calls.map(([call]) => call.playbook)).toEqual(["bootstrap"]);
@@ -407,6 +427,7 @@ describe("Ansible orders", () => {
 
 	it("starts Alloy on a node that joins once monitoring exists", async () => {
 		const { deps: ansibleDeps, run } = withAnsible();
+
 		const monitoring = {
 			vars: () => null,
 			remoteWriteUrl: () => "http://eu-2:9090/api/v1/write",
@@ -417,6 +438,7 @@ describe("Ansible orders", () => {
 		expect(await startAlloyOnJoin({ ...ansibleDeps, monitoring }, "eu-3")).toMatchObject({
 			ok: true,
 		});
+
 		expect(run.mock.calls.map(([call]) => [call.playbook, call.host, call.vars])).toEqual([
 			["alloy", "eu-3", { node: "eu-3" }],
 		]);
@@ -424,6 +446,7 @@ describe("Ansible orders", () => {
 
 	it("skips Alloy on join without monitoring or an unknown node", async () => {
 		const { deps: ansibleDeps, run } = withAnsible();
+
 		const monitoring = {
 			vars: () => null,
 			remoteWriteUrl: (): string | null => null,
@@ -459,6 +482,7 @@ describe("Ansible orders", () => {
 				joinToken: "t",
 			},
 		);
+
 		await background.mock.calls[0]?.[0];
 
 		expect(spreadDatabaseHosts).toHaveBeenCalledTimes(1);
@@ -468,6 +492,7 @@ describe("Ansible orders", () => {
 		const run = vi.fn(async () => ({ ok: true, message: "hel-1 is the primary now" }));
 		const check = vi.fn(async () => ({ ok: false, message: "hel-1\nFAIL hel-1 streams" }));
 		const failback = { run, check };
+
 		const result = await handleOrder(
 			{ ...deps, failback },
 			{ kind: "failback", id: "f1", node: "", force: true },
@@ -475,18 +500,21 @@ describe("Ansible orders", () => {
 
 		expect(result).toMatchObject({ ok: true, message: "hel-1 is the primary now" });
 		expect(run).toHaveBeenCalledWith(undefined, true);
+
 		expect(
 			await handleOrder(
 				{ ...deps, failback },
 				{ kind: "switchoverCheck", id: "f3", node: "hel-1" },
 			),
 		).toMatchObject({ ok: false, message: "hel-1\nFAIL hel-1 streams" });
+
 		expect(check).toHaveBeenCalledWith("hel-1");
 		expect((await handleOrder(deps, { kind: "failback", id: "f2", node: "hel-1" })).ok).toBe(false);
 	});
 
 	it("marks the cluster busy during a switchover", async () => {
 		let seen: string | null = null;
+
 		const run = vi.fn(async () => {
 			seen = clusterBusy();
 
@@ -508,6 +536,7 @@ describe("Ansible orders", () => {
 		expect(
 			(await handleOrder(ansibleDeps, { kind: "deprovision", id: "d4", node: "eu-3" })).ok,
 		).toBe(false);
+
 		expect(run).not.toHaveBeenCalled();
 	});
 });
@@ -573,6 +602,7 @@ describe("backup orders", () => {
 		const result = await handleOrder(backupDeps, { kind: "backup", id: "b1", type: "full" });
 
 		expect(result).toMatchObject({ ok: true, message: "the full backup on eu-1 finished" });
+
 		expect(run).toHaveBeenCalledWith({
 			playbook: "backup",
 			host: "eu-1",
@@ -606,11 +636,13 @@ describe("network orders", () => {
 		expect(result.ok).toBe(true);
 		expect(await deps.registry.networkParked()).toBe(true);
 		expect(deps.send).toHaveBeenCalledTimes(1);
+
 		expect(deps.send).toHaveBeenCalledWith("eu-2", {
 			t: "drain",
 			mode: "maintenance",
 			graceMinutes: 5,
 		});
+
 		expect((await deps.registry.node("eu-2"))?.state).toBe("draining");
 		expect((await deps.registry.node("eu-3"))?.state).toBe("maintenance");
 		expect(parkSelf).toHaveBeenCalledWith(5);

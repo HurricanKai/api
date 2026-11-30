@@ -45,10 +45,12 @@ const fakeKuma = () => {
 	const monitors = new Map<number, KumaMonitor>();
 	const pages = new Map<string, StatusPageConfig>();
 	const saved: { config: StatusPageConfig; icon: string; groups: StatusGroup[] }[] = [];
+
 	const api: KumaApi = {
 		monitors: async () => [...monitors.values()],
 		add: async (fields) => {
 			next += 1;
+
 			monitors.set(next, {
 				id: next,
 				name: String(fields.name),
@@ -130,6 +132,7 @@ describe("planMonitors", () => {
 			[node("eu-1"), node("eu-2", { state: "maintenance" }), node("eu-3")],
 			"https://api.test",
 		);
+
 		const plan = planMonitors(
 			[
 				monitor(1, API_KEY),
@@ -155,10 +158,12 @@ describe("planMonitors", () => {
 			[node("hel-1", { location: "Helsinki, Finland" })],
 			"https://api.test",
 		);
+
 		const plan = planMonitors([monitor(1, API_KEY), monitor(2, nodeKey("hel-1"))], desired);
 
 		expect(plan.remove).toEqual([]);
 		expect(plan.add).toEqual([]);
+
 		expect(plan.rename.map((entry) => [entry.id, entry.monitor.name])).toEqual([
 			[2, "Helsinki, Finland"],
 		]);
@@ -177,6 +182,7 @@ describe("statusGroups", () => {
 			],
 			"https://api.test",
 		);
+
 		const groups = statusGroups(desired, [
 			monitor(1, API_KEY),
 			monitor(2, nodeKey("hel-1")),
@@ -218,6 +224,7 @@ describe("createKumaSync", () => {
 
 		expect([...kuma.monitors.values()].map((entry) => entry.name)).toEqual(["API", "eu-1"]);
 		expect(kuma.saved).toHaveLength(1);
+
 		expect(kuma.saved[0]?.config).toMatchObject({
 			slug: "colibri",
 			title: "Colibri",
@@ -228,6 +235,7 @@ describe("createKumaSync", () => {
 			theme: "auto",
 			showTags: false,
 		});
+
 		expect(kuma.saved[0]?.config.description).toBe(STATUS_PAGE_DESCRIPTION);
 		expect(kuma.saved[0]?.icon).toBe("data:image/png;base64,AAAA");
 		expect(kuma.saved[0]?.groups.map((group) => group.name)).toEqual(["API", "Europe"]);
@@ -239,6 +247,7 @@ describe("createKumaSync", () => {
 		await syncer.sync([node("eu-1"), node("us-1", { region: "us" })]);
 
 		expect(kuma.saved).toHaveLength(2);
+
 		expect(kuma.saved[1]?.groups.map((group) => group.name)).toEqual([
 			"API",
 			"Europe",
@@ -262,6 +271,7 @@ describe("connectKuma", () => {
 	const fakeSocket = (answers: Record<string, unknown>) => {
 		const handlers = new Map<string, (payload: unknown) => void>();
 		const emitted: [string, unknown[]][] = [];
+
 		const socket = {
 			on: (event: string, handler: (payload: unknown) => void) => {
 				handlers.set(event, handler);
@@ -290,6 +300,7 @@ describe("connectKuma", () => {
 
 	it("sets up a fresh Kuma, logs in once and reads the monitor list", async () => {
 		const { socket, emitted } = fakeSocket({ needSetup: true });
+
 		const kuma = connectKuma({
 			url: "http://kuma.test",
 			username: "colibri",
@@ -301,6 +312,7 @@ describe("connectKuma", () => {
 		expect(await kuma.monitors()).toEqual([
 			{ id: 3, name: "API", description: API_KEY, type: "http", url: "u", active: true },
 		]);
+
 		await kuma.pause(3);
 
 		expect(emitted.map(([event]) => event)).toEqual([
@@ -310,6 +322,7 @@ describe("connectKuma", () => {
 			"getMonitorList",
 			"pauseMonitor",
 		]);
+
 		expect(emitted[2]?.[1]).toEqual([{ username: "colibri", password: "pw", token: "" }]);
 	});
 
@@ -318,6 +331,7 @@ describe("connectKuma", () => {
 			needSetup: false,
 			login: { tokenRequired: true },
 		});
+
 		const kuma = connectKuma({
 			url: "http://kuma.test",
 			username: "colibri",
@@ -336,6 +350,7 @@ describe("connectKuma", () => {
 
 	it("turns a refusal into an error", async () => {
 		const { socket } = fakeSocket({ needSetup: false, deleteMonitor: { ok: false, msg: "nope" } });
+
 		const kuma = connectKuma({
 			url: "http://kuma.test",
 			username: "colibri",

@@ -68,6 +68,7 @@ describe("waitForMigrations", () => {
 		});
 
 		expect(sleep).toHaveBeenCalledTimes(2);
+
 		expect(log.info).toHaveBeenCalledWith(
 			{ applied: known - 1, known },
 			"migrations.waitingForMain",
@@ -77,12 +78,14 @@ describe("waitForMigrations", () => {
 	it("keeps waiting when counting the migrations fails", async () => {
 		const known = knownMigrations(database.dialect);
 		const failure = new Error("connection refused");
+
 		const counts: (() => Promise<number>)[] = [
 			async () => {
 				throw failure;
 			},
 			async () => known,
 		];
+
 		const log = { info: vi.fn(), warn: vi.fn() };
 		const sleep = vi.fn(async () => {});
 

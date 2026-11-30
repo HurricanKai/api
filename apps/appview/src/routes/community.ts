@@ -18,38 +18,49 @@ import type { RouteDeps } from "./types.js";
 
 type InvitationView = social.colibri.beta.community.defs.InvitationView;
 
-const communityNotFound = () =>
-	new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
+const communityNotFound = () => {
+	return new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
+};
 
-const invitationNotFound = () =>
-	new InvalidRequestError("no invitation exists with that code", "InvitationNotFound");
+const invitationNotFound = () => {
+	return new InvalidRequestError("no invitation exists with that code", "InvitationNotFound");
+};
 
-const forbidden = (message: string) => new InvalidRequestError(message, "Forbidden");
+const forbidden = (message: string) => {
+	return new InvalidRequestError(message, "Forbidden");
+};
 
 export const countMembers = async (ctx: AppContext, community: string): Promise<number> => {
 	const [row] = await ctx.database.db
 		.select({ value: count() })
 		.from(ctx.database.tables.members)
 		.where(eq(ctx.database.tables.members.community, community));
+
 	return row?.value ?? 0;
 };
 
 const resolveCommunityDid = async (ctx: AppContext, identifier: string): Promise<string | null> => {
 	if (identifier.startsWith("did:")) return identifier;
+
 	const identity = await ctx.identity.resolveAtIdentifier(identifier).catch(() => null);
+
 	return identity?.did ?? null;
 };
 
 const requireCommunity = async (ctx: AppContext, community: string) => {
 	const row = await ctx.loader.community(community);
+
 	if (!row) throw communityNotFound();
+
 	return row;
 };
 
 const requireMembership = async (ctx: AppContext, community: string, actor: string) => {
 	const authz = await ctx.loader.authz(community, actor);
+
 	if (authz.isBanned) throw forbidden("you are banned from this community");
 	if (!isMember(authz)) throw forbidden("you are not a member of this community");
+
 	return authz;
 };
 
@@ -61,15 +72,17 @@ const invitationView = (row: {
 	expiresAt: string | null;
 	uses: number;
 	maxUses: number | null;
-}): InvitationView => ({
-	code: row.code,
-	createdBy: asDid(row.createdBy),
-	active: row.active,
-	createdAt: asDatetime(row.createdAt),
-	expiresAt: asDatetimeOrUndefined(row.expiresAt),
-	uses: row.uses,
-	maxUses: row.maxUses ?? undefined,
-});
+}): InvitationView => {
+	return {
+		code: row.code,
+		createdBy: asDid(row.createdBy),
+		active: row.active,
+		createdAt: asDatetime(row.createdAt),
+		expiresAt: asDatetimeOrUndefined(row.expiresAt),
+		uses: row.uses,
+		maxUses: row.maxUses ?? undefined,
+	};
+};
 
 export const handleGetCommunity = async (
 	ctx: AppContext,
@@ -78,7 +91,9 @@ export const handleGetCommunity = async (
 	callerDid: string,
 ): Promise<{ community: CommunityView }> => {
 	const did = await resolveCommunityDid(ctx, identifier);
+
 	if (!did) throw communityNotFound();
+
 	const row = await requireCommunity(ctx, did);
 	const authz = await ctx.loader.authz(did, callerDid);
 	const total = await countMembers(ctx, did);
@@ -102,7 +117,9 @@ export const handleListCategories = async (
 	callerDid: string,
 ) => {
 	await requireCommunity(ctx, community);
+
 	const authz = await requireMembership(ctx, community, callerDid);
+
 	return { categories: await communities.categories(community, authz) };
 };
 
@@ -113,7 +130,9 @@ export const handleListChannels = async (
 	callerDid: string,
 ) => {
 	await requireCommunity(ctx, community);
+
 	const authz = await requireMembership(ctx, community, callerDid);
+
 	return { channels: await communities.channels(community, authz) };
 };
 
@@ -125,6 +144,7 @@ export const handleListRoles = async (
 ) => {
 	await requireCommunity(ctx, community);
 	await requireMembership(ctx, community, callerDid);
+
 	return { roles: await communities.roles(community, callerDid) };
 };
 
@@ -137,7 +157,9 @@ export const handleListMembers = async (
 ) => {
 	await requireCommunity(ctx, community);
 	await requireMembership(ctx, community, callerDid);
+
 	const page = await communities.members(community, options);
+
 	return { members: page.members, cursor: page.cursor ?? undefined };
 };
 
@@ -153,14 +175,17 @@ export const handleGetInvitation = async (
 		.from(ctx.database.tables.invitations)
 		.where(eq(ctx.database.tables.invitations.code, code))
 		.limit(1);
+
 	if (!row || (community && row.community !== community)) throw invitationNotFound();
 
 	const communityRow = await ctx.loader.community(row.community);
+
 	if (!communityRow) throw invitationNotFound();
 
 	const authz = callerDid
 		? await ctx.loader.authz(row.community, callerDid)
 		: anonymousAuthz("", row.community);
+
 	const total = await countMembers(ctx, row.community);
 
 	return {
@@ -176,11 +201,15 @@ export const handleListInvitations = async (
 	options: { limit: number; cursor?: string },
 ) => {
 	await requireCommunity(ctx, community);
+
 	const authz = await requireMembership(ctx, community, callerDid);
-	if (!has(authz, "invitation.create"))
+
+	if (!has(authz, "invitation.create")) {
 		throw forbidden("you lack the invitation.create permission");
+	}
 
 	const conditions = [eq(ctx.database.tables.invitations.community, community)];
+
 	if (options.cursor) conditions.push(gt(ctx.database.tables.invitations.code, options.cursor));
 
 	const rows = await ctx.database.db
@@ -191,6 +220,7 @@ export const handleListInvitations = async (
 		.limit(options.limit + 1);
 
 	const page = rows.slice(0, options.limit);
+
 	return {
 		invitations: page.map(invitationView),
 		cursor: rows.length > options.limit ? page.at(-1)?.code : undefined,

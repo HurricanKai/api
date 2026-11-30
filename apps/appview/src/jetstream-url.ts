@@ -5,7 +5,9 @@ const LEGACY_SUBSCRIBE_PATH = "/subscribe";
 
 export const jetstreamEndpoint = (configured: string): URL => {
 	const url = new URL(configured);
+
 	if (url.pathname === "/" || url.pathname === "") url.pathname = JETSTREAM_SUBSCRIBE_PATH;
+
 	return url;
 };
 

@@ -28,6 +28,7 @@ const setup = (nodes: NodeRow[], overrides: Partial<RolloutDeps> = {}) => {
 	let paused = false;
 	let clock = NOW;
 	const runs: PlaybookRun[] = [];
+
 	const ansible: AnsibleRunner = {
 		busy: false,
 		run: async (run) => {
@@ -48,7 +49,9 @@ const setup = (nodes: NodeRow[], overrides: Partial<RolloutDeps> = {}) => {
 			return { ok: true, code: 0, tail: [] };
 		},
 	};
+
 	const send = vi.fn(() => true);
+
 	const deps: RolloutDeps = {
 		registry: {
 			list: async () => [...table.values()],
@@ -123,9 +126,11 @@ describe("createRollout", () => {
 			row("fsn-1", { roles: ["failover", "api"] }),
 			row("eu-2"),
 		]);
+
 		const rollout = createRollout(deps);
 
 		expect(await rollout.tick()).toBe("restarting");
+
 		expect(runs.map((run) => [run.host, run.vars])).toEqual([
 			["eu-2.tail", { image: "ghcr.io/colibri-social/api@sha256:new", pull_only: true }],
 			["eu-2.tail", { image: "ghcr.io/colibri-social/api@sha256:new" }],
@@ -136,6 +141,7 @@ describe("createRollout", () => {
 				{ image: "ghcr.io/colibri-social/api@sha256:new", detach: true, stack_dir: "/srv/colibri" },
 			],
 		]);
+
 		expect(send).toHaveBeenCalledWith("eu-2", { t: "drain", mode: "update" });
 		expect(await rollout.tick()).toBe("busy");
 	});
@@ -145,12 +151,14 @@ describe("createRollout", () => {
 			row("hel-1", { roles: ["main", "api"] }),
 			row("fsn-1", { roles: ["failover", "api"] }),
 		]);
+
 		const yieldMain = vi.fn(async () => true);
 
 		deps.yieldMain = yieldMain;
 
 		expect(await createRollout(deps).tick()).toBe("handedOver");
 		expect(yieldMain).toHaveBeenCalledWith("fsn-1");
+
 		expect(runs.map((run) => [run.host, run.vars])).toEqual([
 			["fsn-1.tail", { image: "ghcr.io/colibri-social/api@sha256:new", pull_only: true }],
 			["fsn-1.tail", { image: "ghcr.io/colibri-social/api@sha256:new" }],
@@ -179,6 +187,7 @@ describe("createRollout", () => {
 			row("hel-1", { roles: ["main", "api"] }),
 			row("fsn-1", { roles: ["failover", "api"], version: "2.0.0" }),
 		]);
+
 		const yieldMain = vi.fn(async () => true);
 
 		deps.yieldMain = yieldMain;
@@ -195,6 +204,7 @@ describe("createRollout", () => {
 			row("hel-1", { roles: ["main", "api"] }),
 			row("fsn-1", { roles: ["failover", "api"], version: "2.0.0" }),
 		]);
+
 		const yieldMain = vi.fn(async () => true);
 
 		deps.yieldMain = yieldMain;
@@ -209,9 +219,11 @@ describe("createRollout", () => {
 			row("hel-1", { roles: ["main", "api"] }),
 			row("fsn-1", { roles: ["failover", "api"], version: "2.0.0" }),
 		]);
+
 		const yieldMain = vi.fn(async () => true);
 
 		deps.yieldMain = yieldMain;
+
 		deps.holdsPrimary = async () => {
 			throw new Error("connection refused");
 		};
@@ -292,6 +304,7 @@ describe("createRollout", () => {
 
 		expect(await createRollout(deps).tick()).toBe("waiting");
 		expect(runs).toEqual([]);
+
 		expect(deps.log.warn).toHaveBeenCalledWith(
 			{ version: "2.0.0", migrations: 42, applied: 41 },
 			"rollout.waitingForMigrations",
@@ -325,6 +338,7 @@ describe("createRollout", () => {
 		expect(await createRollout(deps).tick({ graceMinutes: 2 })).toBe("restarting");
 		expect(send).toHaveBeenCalledWith("eu-2", { t: "drain", mode: "update", graceMinutes: 2 });
 		expect(drained).toHaveBeenCalledWith("eu-2", 2 * 60_000 + 10 * 60_000);
+
 		expect(runs.at(-1)?.vars).toEqual({
 			image: "ghcr.io/colibri-social/api@sha256:new",
 			detach: true,
@@ -339,6 +353,7 @@ describe("createRollout", () => {
 			row("eu-2"),
 			row("eu-3"),
 		]);
+
 		let release: (done: boolean) => void = () => {};
 		let draining: () => void = () => {};
 
@@ -365,16 +380,19 @@ describe("createRollout", () => {
 
 		expect(await outcome).toBe("restarting");
 		expect(send).toHaveBeenNthCalledWith(1, "eu-2", { t: "drain", mode: "update" });
+
 		expect(send).toHaveBeenNthCalledWith(2, "eu-2", {
 			t: "drain",
 			mode: "update",
 			graceMinutes: 2,
 		});
+
 		expect(send).toHaveBeenNthCalledWith(3, "eu-3", {
 			t: "drain",
 			mode: "update",
 			graceMinutes: 2,
 		});
+
 		expect(runs.at(-1)?.vars).toMatchObject({ stop_timeout: 120 });
 	});
 
@@ -472,6 +490,7 @@ describe("createRollout", () => {
 	it("waits with the link history when the main node has no control link to the node", async () => {
 		const linkedAt = NOW - 60 * 60_000;
 		const unlinkedAt = NOW - 30 * 60_000;
+
 		const { deps, runs, paused } = setup([row("hel-1", { version: "2.0.0" }), row("stl-1")], {
 			send: vi.fn(() => false),
 			linkState: () => ({ linkedAt, unlinkedAt, linked: ["fsn-1"] }),
@@ -480,6 +499,7 @@ describe("createRollout", () => {
 		expect(await createRollout(deps).tick()).toBe("waiting");
 		expect(runs.map((run) => run.vars.pull_only)).toEqual([true]);
 		expect(paused()).toBe(false);
+
 		expect(deps.log.info).toHaveBeenCalledWith(
 			{
 				node: "stl-1",
@@ -500,6 +520,7 @@ describe("createRollout", () => {
 
 		expect(await createRollout(deps).tick({ graceMinutes: 1 })).toBe("failed");
 		expect(paused()).toBe(true);
+
 		expect(deps.log.error).toHaveBeenCalledWith(
 			{
 				node: "stl-1",
@@ -514,6 +535,7 @@ describe("createRollout", () => {
 		quorum.deps.registry.mayLeave = async () => ({ allowed: false, reason: "below the floor" });
 
 		expect(await createRollout(quorum.deps).tick({ graceMinutes: 1 })).toBe("failed");
+
 		expect(quorum.deps.log.error).toHaveBeenCalledWith(
 			expect.objectContaining({ reason: "eu-3 couldn't leave without breaking the quorum" }),
 			"rollout.paused",
@@ -529,6 +551,7 @@ describe("createRollout", () => {
 
 	it("reports a failed migration count and leaves the nodes alone", async () => {
 		const failure = new Error("connection refused");
+
 		const { deps, runs, paused } = setup(
 			[row("hel-1", { roles: ["main", "api"], version: "2.0.0" }), row("eu-2")],
 			{
@@ -541,6 +564,7 @@ describe("createRollout", () => {
 		expect(await createRollout(deps).tick()).toBe("migrationsUnknown");
 		expect(runs).toEqual([]);
 		expect(paused()).toBe(false);
+
 		expect(deps.log.error).toHaveBeenCalledWith(
 			{ err: failure, version: "2.0.0" },
 			"rollout.migrationCountFailed",
@@ -552,6 +576,7 @@ describe("a release with migrations while the failover node holds main", () => {
 	it("hands main back to the updated main node, which then updates the other nodes", async () => {
 		let applied = 41;
 		let holder = "hel-1";
+
 		const { deps, table, runs } = setup(
 			[
 				row("hel-1", { roles: ["main", "api"] }),
@@ -564,6 +589,7 @@ describe("a release with migrations while the failover node holds main", () => {
 				yieldMain: vi.fn(async () => true),
 			},
 		);
+
 		const now = deps.now ?? Date.now;
 
 		const heartbeat = () => {
@@ -591,6 +617,7 @@ describe("a release with migrations while the failover node holds main", () => {
 
 			return true;
 		});
+
 		const failoverHandover = createHandover({
 			registry: { list: async () => [...table.values()] },
 			self: "fsn-1",
@@ -617,12 +644,14 @@ describe("a release with migrations while the failover node holds main", () => {
 		runs.length = 0;
 
 		expect(await createRollout(deps).tick()).toBe("updated");
+
 		expect(runs.map((run) => run.host)).toEqual([
 			"eu-2.tail",
 			"eu-2.tail",
 			"fsn-1.tail",
 			"fsn-1.tail",
 		]);
+
 		expect([...table.values()].map((node) => [node.id, node.version])).toEqual([
 			["hel-1", "2.0.0"],
 			["fsn-1", "2.0.0"],

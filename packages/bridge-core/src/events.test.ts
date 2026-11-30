@@ -29,6 +29,7 @@ class FakeSocket extends EventEmitter {
 
 	close(code: number, reason: string): void {
 		if (this.readyState === 3) return;
+
 		this.closedWith = [code, reason];
 		this.readyState = 3;
 		this.emit("close", code, Buffer.from(reason));
@@ -75,18 +76,22 @@ const start = async (options: Partial<EventStreamOptions> = {}) => {
 		},
 		...options,
 	});
+
 	stream.setChannels([CHANNEL]);
 	stream.start();
 	await vi.advanceTimersByTimeAsync(0);
 };
 
-const settle = () => vi.advanceTimersByTimeAsync(0);
+const settle = () => {
+	return vi.advanceTimersByTimeAsync(0);
+};
 
 beforeEach(() => {
 	vi.useFakeTimers();
 	sockets = [];
 	frames = [];
 	closes = [];
+
 	client = {
 		appviewUrl: STEERING,
 		token: async () => "token",

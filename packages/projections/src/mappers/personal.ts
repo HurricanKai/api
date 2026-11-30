@@ -30,6 +30,7 @@ export const mute: Projector<social.colibri.beta.actor.mute.Main> = {
 			subject: encodeMuteSubject(value.subject),
 			createdAt: value.createdAt,
 		};
+
 		await deps.db
 			.insert(deps.tables.mutes)
 			.values(row)
@@ -57,6 +58,7 @@ export const block: Projector<social.colibri.beta.actor.block.Main> = {
 			subject: value.subject,
 			createdAt: value.createdAt,
 		};
+
 		await deps.db
 			.insert(deps.tables.blocks)
 			.values(row)
@@ -80,6 +82,7 @@ export const settings: Projector<social.colibri.beta.actor.settings.Main> = {
 	rkey: (ref) => ref.rkey === SELF,
 	put: async (deps, ref, value) => {
 		const level = value.notificationLevel ?? "all";
+
 		const row = {
 			did: ref.author,
 			notificationLevel: isNotificationLevel(level) ? level : ("all" as const),
@@ -87,6 +90,7 @@ export const settings: Projector<social.colibri.beta.actor.settings.Main> = {
 			gifFavorites: (value.gifFavorites ?? []).map(toGifFavorite),
 			shareActivity: value.shareActivity ?? false,
 		};
+
 		await deps.db
 			.insert(deps.tables.actorSettings)
 			.values(row)
@@ -113,6 +117,7 @@ export const clientPreferences: Projector<social.colibri.beta.actor.clientPrefer
 	rkey: (ref) => ref.rkey === SELF,
 	put: async (deps, ref, value) => {
 		const stored = toStoredClientPreferences(value);
+
 		await deps.db
 			.insert(deps.tables.actorSettings)
 			.values({ did: ref.author, clientPreferences: stored })
@@ -137,6 +142,7 @@ export const composerState: Projector<social.colibri.beta.actor.composerState.Ma
 	rkey: (ref) => ref.rkey === SELF,
 	put: async (deps, ref, value) => {
 		const stored = toStoredComposerState(value);
+
 		await deps.db
 			.insert(deps.tables.actorSettings)
 			.values({ did: ref.author, composerState: stored })
@@ -161,6 +167,7 @@ export const spaceNotification: Projector<social.colibri.beta.actor.spaceNotific
 	rkey: (ref) => ref.rkey.startsWith("did:"),
 	put: async (deps, ref, value) => {
 		if (!isNotificationLevel(value.level)) return;
+
 		await deps.db
 			.insert(deps.tables.spaceNotifications)
 			.values({ did: ref.author, community: ref.rkey, level: value.level })
@@ -273,7 +280,9 @@ export const emojiFollow: Projector<social.colibri.beta.emoji.follow.Main> = {
 	schema: social.colibri.beta.emoji.follow,
 	put: async (deps, ref, value) => {
 		const subjectOwner = emojiSubjectOwner(value.subject);
+
 		if (!subjectOwner || subjectOwner === ref.author) return;
+
 		await putEmojiFollow(deps, {
 			follower: ref.author,
 			rkey: ref.rkey,

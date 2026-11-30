@@ -15,8 +15,8 @@ let published: Map<string, string>;
 let held: Set<string>;
 let log: { info: ReturnType<typeof vi.fn>; warn: ReturnType<typeof vi.fn> };
 
-const insertCommunity = (did: string, managingApp: string | null) =>
-	database.db.insert(database.tables.communities).values({
+const insertCommunity = (did: string, managingApp: string | null) => {
+	return database.db.insert(database.tables.communities).values({
 		did,
 		name: did,
 		managingApp,
@@ -26,9 +26,10 @@ const insertCommunity = (did: string, managingApp: string | null) =>
 		moderationSpace: `at:space/${did}/moderation/self`,
 		indexedAt: NOW,
 	});
+};
 
-const hostFor = (did: string): CommunityHost =>
-	({
+const hostFor = (did: string): CommunityHost => {
+	return {
 		session: { did, handle: did, run: vi.fn() },
 		pds: {
 			getPublicRecord: async () => {
@@ -50,10 +51,11 @@ const hostFor = (did: string): CommunityHost =>
 				return { uri: `at://${did}`, cid: "bafycid" };
 			},
 		},
-	}) as unknown as CommunityHost;
+	} as unknown as CommunityHost;
+};
 
-const context = () =>
-	({
+const context = () => {
+	return {
 		database,
 		log,
 		config: {
@@ -64,7 +66,8 @@ const context = () =>
 			has: async (did: string) => held.has(did),
 			connect: async (did: string) => hostFor(did),
 		},
-	}) as unknown as AppContext;
+	} as unknown as AppContext;
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -100,6 +103,7 @@ describe("backfillHostRecords", () => {
 		await backfillHostRecords(context());
 
 		expect(written.sort()).toEqual(["did:plc:aliased", "did:plc:legacy", "did:plc:missing"]);
+
 		expect(log.info).toHaveBeenCalledWith(
 			{ written: 3, code: "HostRecordsWritten" },
 			"federation.hostRecords",
@@ -114,6 +118,7 @@ describe("backfillHostRecords", () => {
 		await backfillHostRecords(context());
 
 		expect(written).toEqual(["did:plc:fine"]);
+
 		expect(log.warn).toHaveBeenCalledWith(
 			{ community: "did:plc:broken", code: "Forbidden" },
 			"federation.hostRecordFailed",

@@ -28,6 +28,7 @@ const connection = async (
 
 beforeEach(async () => {
 	database = await openTestDatabase();
+
 	deps = {
 		db: database.db,
 		tables: database.tables,
@@ -80,6 +81,7 @@ describe("pushSuppressedFor", () => {
 
 	it("holds back pushes for accounts active on another device or set to do not disturb", async () => {
 		await connection("alice-desktop", ALICE, { activeUntil: "2026-08-23T00:04:00.000Z" });
+
 		await database.db.insert(database.tables.userPresence).values({
 			did: BOB,
 			derivedState: "online",

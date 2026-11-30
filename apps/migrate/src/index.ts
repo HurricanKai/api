@@ -36,6 +36,7 @@ const main = async (): Promise<void> => {
 	);
 
 	console.log(JSON.stringify(report, null, 2));
+
 	for (const warning of report.warnings) console.warn(`warning: ${warning}`);
 
 	await ctx.close();

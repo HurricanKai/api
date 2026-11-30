@@ -37,9 +37,11 @@ export type PushProviderName = "webpush" | "fcm" | "apns";
 
 export const configuredProviders = (config: NotificationsConfig): PushProviderName[] => {
 	const providers: PushProviderName[] = [];
+
 	if (config.vapid) providers.push("webpush");
 	if (config.fcm) providers.push("fcm");
 	if (config.apns) providers.push("apns");
+
 	return providers;
 };
 
@@ -51,6 +53,7 @@ const fcmServiceAccountSchema = z.object({
 
 export const parseFcmServiceAccountJson = (raw: string): FcmConfig => {
 	const parsed = fcmServiceAccountSchema.parse(JSON.parse(raw));
+
 	return fcmConfigSchema.parse({
 		projectId: parsed.project_id,
 		clientEmail: parsed.client_email,
@@ -60,8 +63,10 @@ export const parseFcmServiceAccountJson = (raw: string): FcmConfig => {
 
 export const parseApnsKey = (raw: string): string => {
 	const value = raw.trim();
+
 	const pem = value.includes("-----BEGIN")
 		? value
 		: Buffer.from(value, "base64").toString("utf8").trim();
+
 	return pem.replace(/\\n/g, "\n");
 };

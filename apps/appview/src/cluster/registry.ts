@@ -151,6 +151,7 @@ export const createRegistry = (
 		},
 		redeem: async (token, address) => {
 			const at = now().toISOString();
+
 			const [claimed] = await primary
 				.update(tables.nodeJoinTokens)
 				.set({ usedAt: at })
@@ -168,6 +169,7 @@ export const createRegistry = (
 			}
 
 			const secret = newSecret();
+
 			const row = {
 				id: claimed.nodeId,
 				region: claimed.region,
@@ -224,8 +226,10 @@ export const createRegistry = (
 		register: async (identity, address) => {
 			const at = now().toISOString();
 			const existing = await node(identity.id);
+
 			const state: NodeState =
 				existing && PARKED_STATES.includes(existing.state) ? existing.state : "active";
+
 			const row = {
 				id: identity.id,
 				region: identity.region,
@@ -277,13 +281,16 @@ export const createRegistry = (
 				.select({ id: nodes.id, state: nodes.state, heartbeatAt: nodes.heartbeatAt })
 				.from(nodes)
 				.where(inArray(nodes.state, [...COUNTED_STATES]));
+
 			const since = now().getTime() - PEER_HEARTBEAT_WINDOW_MS;
+
 			const up = counted.filter(
 				(row) =>
 					row.state === "active" &&
 					row.heartbeatAt !== null &&
 					new Date(row.heartbeatAt).getTime() > since,
 			);
+
 			const remaining = up.filter((row) => row.id !== id).length;
 
 			if (quorumAllows(counted.length, remaining)) {
@@ -372,6 +379,7 @@ export const createRegistry = (
 		},
 		setNetworkParked: async (parked, parkedNodes = []) => {
 			const at = now().toISOString();
+
 			const values = {
 				networkParked: parked,
 				networkParkedNodes: parked ? parkedNodes : null,

@@ -87,6 +87,7 @@ function killSubprocess(pid: number): void {
 	if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) {
 		return;
 	}
+
 	try {
 		process.kill(pid, "SIGKILL");
 	} catch {
@@ -117,6 +118,7 @@ export class WorkerPool extends TypedEmitter<WorkerPoolEvents> implements Worker
 		this.createWorkerFn = options.createWorker;
 		this.subprocessExitTimeoutMs = options.subprocessExitTimeoutMs;
 		this.listen = options.webRtcServer;
+
 		for (const slot of slots) {
 			this.attachWorkerListeners(slot.worker);
 		}
@@ -124,6 +126,7 @@ export class WorkerPool extends TypedEmitter<WorkerPoolEvents> implements Worker
 
 	static async create(options: WorkerPoolOptions = {}): Promise<WorkerPool> {
 		const count = options.workerCount ?? availableParallelism();
+
 		const settings = {
 			workerSettings: options.workerSettings ?? {},
 			createWorker: options.createWorker ?? createWorker,
@@ -131,6 +134,7 @@ export class WorkerPool extends TypedEmitter<WorkerPoolEvents> implements Worker
 				options.subprocessExitTimeoutMs ?? DEFAULT_SUBPROCESS_EXIT_TIMEOUT_MS,
 			...(options.webRtcServer ? { webRtcServer: options.webRtcServer } : {}),
 		};
+
 		const slots = await Promise.all(
 			Array.from({ length: count }, (_, index) => WorkerPool.startSlot(settings, index)),
 		);
@@ -198,14 +202,18 @@ export class WorkerPool extends TypedEmitter<WorkerPoolEvents> implements Worker
 		if (this.closed) {
 			throw new Error("worker pool is closed");
 		}
+
 		const index = this.pickSlot(placement.avoid ?? []);
 		const slot = this.slots[index];
+
 		if (!slot) {
 			throw new Error("worker pool has no workers");
 		}
+
 		const router = await slot.worker.createRouter(options);
 
 		slot.routers += 1;
+
 		router.observer.once("close", () => {
 			if (this.slots[index] === slot) slot.routers -= 1;
 		});
@@ -221,14 +229,18 @@ export class WorkerPool extends TypedEmitter<WorkerPoolEvents> implements Worker
 		if (this.closed) {
 			return;
 		}
+
 		this.closed = true;
+
 		const slots = this.slots;
+
 		this.slots = [];
 		await Promise.all(slots.map((slot) => this.terminate(slot.worker)));
 	}
 
 	private async terminate(worker: Worker): Promise<void> {
 		const exited = this.subprocessExit(worker);
+
 		worker.close();
 		await exited;
 	}
@@ -249,6 +261,7 @@ export class WorkerPool extends TypedEmitter<WorkerPoolEvents> implements Worker
 				killSubprocess(worker.pid);
 				resolve();
 			}, this.subprocessExitTimeoutMs);
+
 			timer.unref?.();
 
 			worker.once("subprocessclose", settle);
@@ -290,6 +303,7 @@ export class WorkerPool extends TypedEmitter<WorkerPoolEvents> implements Worker
 
 	private async handleWorkerDeath(worker: Worker, error: Error): Promise<void> {
 		const index = this.slots.findIndex((slot) => slot.worker === worker);
+
 		if (index === -1) {
 			return;
 		}

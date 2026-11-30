@@ -32,6 +32,7 @@ describe("monitoringFingerprint", () => {
 		await writeFile(join(directory, "dashboards", "hosts.json"), "{}");
 
 		expect(await monitoringFingerprint([directory], { a: 1, b: 2 })).not.toBe(edited);
+
 		expect(await monitoringFingerprint([join(directory, "missing")], {})).toBe(
 			await monitoringFingerprint([], {}),
 		);
@@ -42,6 +43,7 @@ describe("createMonitoringSync", () => {
 	const setup = (overrides: { stored?: string | null; target?: string | null; ok?: boolean }) => {
 		let stored = overrides.stored ?? null;
 		const deploy = vi.fn(async () => overrides.ok ?? true);
+
 		const sync = createMonitoringSync({
 			fingerprint: async () => "new",
 			stored: async () => stored,

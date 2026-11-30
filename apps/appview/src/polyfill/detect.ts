@@ -47,14 +47,17 @@ export const spacesSupportProbe = (fetch: Fetch = globalThis.fetch): SupportProb
 
 	const describedMethods = async (pds: string): Promise<string[] | undefined> => {
 		let res: Response;
+
 		try {
 			res = await request(methodUrl(pds, DESCRIBE_METHOD));
 		} catch {
 			return undefined;
 		}
+
 		if (!res.ok) return undefined;
 
 		const methods = ((await readJson(res)) as { methods?: unknown } | null)?.methods;
+
 		if (!Array.isArray(methods)) return undefined;
 
 		return methods.flatMap((entry) => {
@@ -77,10 +80,12 @@ export const spacesSupportProbe = (fetch: Fetch = globalThis.fetch): SupportProb
 
 	return async (pds) => {
 		const methods = await describedMethods(pds);
+
 		if (methods !== undefined) return methods.includes(PROBE_METHOD);
 
 		let real: ProbeAnswer;
 		let control: ProbeAnswer;
+
 		try {
 			[real, control] = await Promise.all([
 				probe(methodUrl(pds, PROBE_METHOD, PROBE_QUERY)),
@@ -121,6 +126,7 @@ export const spacesSupport = ({
 
 	const cached = async (pds: string): Promise<boolean | undefined> => {
 		const [row] = await db.select().from(table).where(eq(table.pdsEndpoint, pds)).limit(1);
+
 		if (!row) return undefined;
 
 		const age = now().getTime() - Date.parse(row.checkedAt);
@@ -133,10 +139,12 @@ export const spacesSupport = ({
 		check: async (pds, options = {}) => {
 			if (!options.fresh) {
 				const hit = await cached(pds);
+
 				if (hit !== undefined) return hit;
 			}
 
 			const supported = await probe(pds);
+
 			if (supported === undefined) return undefined;
 
 			const row = { pdsEndpoint: pds, supported, checkedAt: now().toISOString() };

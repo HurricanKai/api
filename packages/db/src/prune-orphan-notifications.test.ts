@@ -43,14 +43,15 @@ const migrateBefore = async (target: Database): Promise<void> => {
 
 	if (target.dialect === "postgres") {
 		await migratePg(target.db as never, { migrationsFolder });
+
 		return;
 	}
 
 	await migrateLibsql(target.db, { migrationsFolder });
 };
 
-const insertMessage = (space: string, rkey: string) =>
-	database.db.insert(database.tables.messages).values({
+const insertMessage = (space: string, rkey: string) => {
+	return database.db.insert(database.tables.messages).values({
 		space,
 		author: AUTHOR,
 		rkey,
@@ -59,6 +60,7 @@ const insertMessage = (space: string, rkey: string) =>
 		createdAt: NOW,
 		indexedAt: NOW,
 	});
+};
 
 const insertNotification = (id: string, space: string, messageAuthor: string, rkey: string) => {
 	const statement = sql`insert into notifications (id, recipient, kind, community, space, author, message_author, message_rkey, indexed_at) values (${id}, ${RECIPIENT}, 'mention', ${COMMUNITY}, ${space}, ${messageAuthor}, ${messageAuthor}, ${rkey}, ${NOW})`;
@@ -70,14 +72,15 @@ const insertNotification = (id: string, space: string, messageAuthor: string, rk
 	return (database.primary as unknown as RawRunner).run(statement);
 };
 
-const notificationIds = async () =>
-	(
+const notificationIds = async () => {
+	return (
 		await database.db
 			.select({ id: database.tables.notifications.id })
 			.from(database.tables.notifications)
 	)
 		.map((row) => row.id)
 		.sort();
+};
 
 beforeEach(async () => {
 	scratch = mkdtempSync(join(tmpdir(), "colibri-migrations-"));

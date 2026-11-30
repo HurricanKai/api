@@ -337,9 +337,11 @@ export const sweepPolyfillBlobs = async (options: PolyfillBlobSweepOptions): Pro
 	}
 
 	const now = options.now ?? new Date();
+
 	const before = new Date(
 		now.getTime() - (options.maxAgeMs ?? POLYFILL_BLOB_UNREFERENCED_MS),
 	).toISOString();
+
 	const batchSize = options.batchSize ?? SWEEP_BATCH_SIZE;
 	let swept = 0;
 

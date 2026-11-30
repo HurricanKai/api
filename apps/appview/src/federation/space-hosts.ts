@@ -72,6 +72,7 @@ export const createSpaceHosts = (deps: SpaceHostsDeps): SpaceHostResolver => {
 				const stored = await deps
 					.clientFor(pds)
 					.getPublicRecord<StoredHostRecord>(authority, COLLECTIONS.communityHost, SELF);
+
 				const managingApp = stored.value?.managingApp;
 
 				return typeof managingApp === "string" ? managingApp : undefined;

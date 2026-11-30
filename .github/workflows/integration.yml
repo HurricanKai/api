@@ -7,7 +7,7 @@ on:
 
 jobs:
   integration:
-    name: Against the spaces alpha PDS
+    name: Against a PDS with spaces support
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -20,7 +20,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - name: Start the alpha PDS
+      - name: Start the PDS
         run: docker compose -f docker-compose.integration.yml up -d --wait --build
       - name: Run the integration suite
         run: pnpm test:integration

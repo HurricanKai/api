@@ -1,4 +1,4 @@
-# Overlay adding a local spaces-alpha PDS and its own PLC directory, so nothing
+# Overlay adding a local PDS with spaces support and its own PLC directory, so nothing
 # a development community mints reaches the public directory
 #
 #   docker compose -f docker-compose.yml -f docker-compose.pds.yml up
@@ -15,8 +15,7 @@ services:
         condition: service_healthy
 
   pds:
-    image: ghcr.io/bluesky-social/atproto:pds-spaces-alpha
-    platform: linux/amd64
+    image: ghcr.io/bluesky-social/pds:0.4.600
     restart: unless-stopped
     environment:
       PDS_HOSTNAME: localhost

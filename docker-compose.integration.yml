@@ -1,8 +1,7 @@
-# A spaces-alpha PDS with its own PLC directory
+# A PDS with spaces support and its own PLC directory
 services:
   pds:
-    image: ghcr.io/bluesky-social/atproto:pds-spaces-alpha
-    platform: linux/amd64
+    image: ghcr.io/bluesky-social/pds:0.4.600
     environment:
       PDS_HOSTNAME: localhost
       PDS_PORT: "3001"

@@ -1,8 +1,8 @@
 globe: colibri
 
 pds:
-  - name: alpha
-    image: ghcr.io/bluesky-social/atproto:pds-spaces-alpha
+  - name: main
+    image: ghcr.io/bluesky-social/pds:0.4.600
     invites: required
     bare_handles: true
 
@@ -12,13 +12,13 @@ services:
   pdsls: true
 
 lexicons:
-  authority: alpha
+  authority: main
   publish: packages/lexicons/lexicons/social
 
 accounts:
-  - alice@alpha
-  - bob@alpha
-  - charlie@alpha
+  - alice@main
+  - bob@main
+  - charlie@main
 
 apps:
   - name: appview
@@ -26,7 +26,7 @@ apps:
     env:
       APPVIEW_DID: did:web:${apps.appview.host}
       PUBLIC_URL: ${apps.appview.url}
-      PDS_URL: ${pds.alpha.url}
+      PDS_URL: ${pds.main.url}
       PLC_URL: ${services.plc.url}
       JETSTREAM_URL: wss://jetstream.${domain}
       COMMUNITY_HANDLE_DOMAIN: ${domain}

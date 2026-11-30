@@ -4,6 +4,8 @@
   gather_facts: false
   vars:
     stack_dir: /opt/colibri
+    restarting: "{{ not (pull_only | default(false) | bool) }}"
+    postgres_restart_command: docker compose up -d --force-recreate --no-deps --wait --wait-timeout 600 postgres
   tasks:
     - name: Point the stack at the new image
       ansible.builtin.lineinfile:
@@ -17,16 +19,49 @@
         chdir: "{{ stack_dir }}"
       changed_when: true
 
+    - name: List the stack's services
+      ansible.builtin.command: docker compose config --services
+      args:
+        chdir: "{{ stack_dir }}"
+      register: stack_services
+      changed_when: false
+      when: restarting | bool
+
+    - name: Read the replica entrypoint from the new image
+      ansible.builtin.command: docker run --rm --entrypoint cat {{ image }} /app/deploy/ansible/templates/replica-entrypoint.sh
+      register: image_entrypoint
+      changed_when: false
+      when: restarting | bool and 'postgres' in stack_services.stdout_lines
+
+    - name: Write the replica entrypoint
+      ansible.builtin.copy:
+        content: "{{ image_entrypoint.stdout }}\n"
+        dest: "{{ stack_dir }}/replica-entrypoint.sh"
+        mode: "0755"
+      register: entrypoint_file
+      when: image_entrypoint is not skipped
+
+    - name: Decide whether Postgres restarts
+      ansible.builtin.set_fact:
+        postgres_restart: "{{ entrypoint_file is changed and (restart_postgres | default(true) | bool) }}"
+
+    - name: Restart Postgres on the new entrypoint
+      ansible.builtin.command: "{{ postgres_restart_command }}"
+      args:
+        chdir: "{{ stack_dir }}"
+      changed_when: true
+      when: postgres_restart | bool and not (detach | default(false) | bool)
+
     - name: Restart the AppView
       ansible.builtin.command: "docker compose up -d{{ ' --timeout ' ~ stop_timeout if stop_timeout is defined else '' }} appview"
       args:
         chdir: "{{ stack_dir }}"
       changed_when: true
-      when: not (detach | default(false) | bool) and not (pull_only | default(false) | bool)
+      when: restarting | bool and not (detach | default(false) | bool)
 
     - name: Restart the AppView after this run ends
-      ansible.builtin.shell: nohup setsid sh -c 'sleep 5 && docker compose up -d{{ ' --timeout ' ~ stop_timeout if stop_timeout is defined else '' }} appview' >/dev/null 2>&1 &
+      ansible.builtin.shell: nohup setsid sh -c 'sleep 5 && {{ postgres_restart_command ~ "; " if postgres_restart | bool else "" }}docker compose up -d{{ ' --timeout ' ~ stop_timeout if stop_timeout is defined else '' }} appview' >/dev/null 2>&1 &
       args:
         chdir: "{{ stack_dir }}"
       changed_when: true
-      when: (detach | default(false) | bool) and not (pull_only | default(false) | bool)
+      when: restarting | bool and (detach | default(false) | bool)

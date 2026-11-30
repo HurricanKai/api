@@ -164,7 +164,12 @@ describe("createRollout", () => {
 			],
 			[
 				"hel-1.tail",
-				{ image: "ghcr.io/colibri-social/api@sha256:new", detach: true, stack_dir: "/srv/colibri" },
+				{
+					image: "ghcr.io/colibri-social/api@sha256:new",
+					detach: true,
+					stack_dir: "/srv/colibri",
+					restart_postgres: false,
+				},
 			],
 		]);
 	});
@@ -182,6 +187,7 @@ describe("createRollout", () => {
 		expect(await createRollout(deps).tick()).toBe("restarting");
 		expect(yieldMain).not.toHaveBeenCalled();
 		expect(runs.at(-1)?.vars).toMatchObject({ detach: true });
+		expect(runs.at(-1)?.vars).not.toHaveProperty("restart_postgres");
 	});
 
 	it("hands main to a node that holds the Postgres primary", async () => {

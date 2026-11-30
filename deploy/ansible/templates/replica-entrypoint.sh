@@ -45,7 +45,19 @@ if [ -n "${PGBACKREST_REPO1_SFTP_HOST:-}" ] && command -v pgbackrest >/dev/null 
 		-c archive_timeout="${ARCHIVE_TIMEOUT:-300}"
 fi
 
+memory_mb=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
+shared_buffers_mb=$((memory_mb / 4))
+if [ "$shared_buffers_mb" -gt 8192 ]; then
+	shared_buffers_mb=8192
+fi
+
 exec docker-entrypoint.sh postgres "$@" \
+	-c shared_buffers="${SHARED_BUFFERS:-${shared_buffers_mb}MB}" \
+	-c effective_cache_size="${EFFECTIVE_CACHE_SIZE:-$((memory_mb / 2))MB}" \
+	-c shared_preload_libraries=pg_stat_statements \
+	-c wal_compression=zstd \
+	-c checkpoint_timeout="${CHECKPOINT_TIMEOUT:-15min}" \
+	-c max_wal_size="${MAX_WAL_SIZE:-4GB}" \
 	-c wal_level=replica \
 	-c hot_standby=on \
 	-c wal_keep_size="${WAL_KEEP_SIZE:-2GB}" \

@@ -264,6 +264,7 @@ export const createRollout = (deps: RolloutDeps): Rollout => {
 			image: target.pinned,
 			detach: true,
 			stack_dir: deps.stackDir,
+			...(successor ? { restart_postgres: false } : {}),
 			...(options.graceMinutes === undefined
 				? {}
 				: { stop_timeout: Math.max(1, Math.ceil(options.graceMinutes * 60)) }),

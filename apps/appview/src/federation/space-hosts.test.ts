@@ -87,4 +87,24 @@ describe("createSpaceHosts", () => {
 
 		expect(row).toMatchObject({ authority: UNKNOWN, managingApp: null, endpoint: null });
 	});
+
+	it.each([
+		["a decommissioned host", new XrpcError(404, "UpstreamFailure", "404 page not found\n", "x")],
+		["a missing repo", new XrpcError(400, "RepoNotFound", "no repo", "x")],
+		["an unreachable host", new TypeError("fetch failed")],
+	])("caches a community on %s as unknown", async (_, failure) => {
+		getPublicRecord.mockRejectedValueOnce(failure);
+
+		const resolver = hosts();
+
+		await expect(resolver.resolve(UNKNOWN)).resolves.toBeUndefined();
+		await expect(resolver.resolve(UNKNOWN)).resolves.toBeUndefined();
+		expect(getPublicRecord).toHaveBeenCalledOnce();
+	});
+
+	it("rethrows a server error from the community's PDS", async () => {
+		getPublicRecord.mockRejectedValueOnce(new XrpcError(503, "UpstreamFailure", "down", "x"));
+
+		await expect(hosts().resolve(UNKNOWN)).rejects.toThrow("down");
+	});
 });

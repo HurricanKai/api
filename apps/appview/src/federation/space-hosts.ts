@@ -20,6 +20,12 @@ type StoredHostRecord = { value?: { managingApp?: unknown } };
 
 const APPVIEW_FRAGMENT = "colibri_appview";
 
+const hostIsGone = (error: unknown): boolean => {
+	if (error instanceof XrpcError) return error.status >= 400 && error.status < 500;
+
+	return error instanceof TypeError;
+};
+
 export const localManagingApp = (database: Database) => {
 	const { db, tables } = database;
 
@@ -77,7 +83,7 @@ export const createSpaceHosts = (deps: SpaceHostsDeps): SpaceHostResolver => {
 
 				return typeof managingApp === "string" ? managingApp : undefined;
 			} catch (error) {
-				if (error instanceof XrpcError && error.code === "RecordNotFound") return undefined;
+				if (hostIsGone(error)) return undefined;
 
 				throw error;
 			}

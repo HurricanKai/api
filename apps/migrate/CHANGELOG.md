@@ -1,5 +1,16 @@
 # @colibri-social/migrate
 
+## 1.0.86
+
+### Patch Changes
+
+- 55a81b7: Fixes a migrated community disappearing when its legacy icon was larger than 1 MB. The migration now leaves out an icon or banner over the size limit and reports a warning, and `colibri-migrate --only <step>` reruns a single migration step for a community.
+- Updated dependencies [55a81b7]
+- Updated dependencies [2bdff28]
+- Updated dependencies [3bf54ee]
+  - @colibri-social/community@2.21.7
+  - @colibri-social/appview@2.47.12
+
 ## 1.0.85
 
 ### Patch Changes

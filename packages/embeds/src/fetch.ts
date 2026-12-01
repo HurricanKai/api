@@ -4,7 +4,7 @@ import { buildConnector, Client, type Dispatcher, request } from "undici";
 import { notFetchable } from "./errors.js";
 import { isBlockedIp } from "./net.js";
 
-const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_REDIRECTS = 5;
 const DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 const USER_AGENT = "Mozilla/5.0 (compatible; ColibriBot/1.0; +https://colibri.social)";

@@ -1,5 +1,13 @@
 # @colibri-social/projections
 
+## 1.18.5
+
+### Patch Changes
+
+- Updated dependencies [6a4e033]
+- Updated dependencies [b2a3f60]
+  - @colibri-social/lexicons@2.47.1
+
 ## 1.18.4
 
 ### Patch Changes

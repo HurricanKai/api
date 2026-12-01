@@ -1,5 +1,12 @@
 # @colibri-social/lexicons
 
+## 2.47.1
+
+### Patch Changes
+
+- 6a4e033: Refuses to create a Space on the account of the person creating it. A Space needs its own account or a brand account.
+- b2a3f60: `social.colibri.beta.channel.create` accepts a request without `category` and creates the channel uncategorized.
+
 ## 2.47.0
 
 ### Minor Changes

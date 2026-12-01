@@ -761,6 +761,16 @@ export const applications = sqliteTable(
 	],
 );
 
+export const defaultCommunityGrants = sqliteTable(
+	"default_community_grants",
+	{
+		community: text("community").notNull(),
+		did: text("did").notNull(),
+		grantedAt: timestamp("granted_at").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.community, t.did] })],
+);
+
 export const emojiItems = sqliteTable(
 	"emoji_items",
 	{
@@ -1203,6 +1213,7 @@ export const schema = {
 	pushSubscriptions,
 	invitations,
 	applications,
+	defaultCommunityGrants,
 	emojiItems,
 	emojiPacks,
 	emojiPackItems,

@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { authVerifiers, mayActFor } from "./auth.js";
 import type { AppContext } from "./context.js";
+
+const ensure = vi.fn(async (_did: string) => {});
+
+vi.mock("./default-community.js", () => ({
+	createDefaultCommunity: () => ({ ensure }),
+}));
 
 const NS = "social.colibri.beta";
 const USER = "did:plc:userxxxxxxxxxxxxxxxxxxxxxx";
@@ -38,5 +44,48 @@ describe("authVerifiers", () => {
 		await expect(verifiers.required(request as never)).rejects.toMatchObject({
 			customErrorName: "ActingForNotAllowed",
 		});
+	});
+
+	it("asks to join the default community for a user's own request", async () => {
+		ensure.mockClear();
+
+		const verifiers = authVerifiers({
+			config: { DEFAULT_COMMUNITY_DID: "did:plc:playgroundxxxxxxxxxxxxxxxxxx" },
+			serviceAuth: { verify: async () => ({ did: USER, lxm: null }) },
+			log: { error: () => {} },
+		} as unknown as AppContext);
+
+		const request = {
+			req: {
+				url: `/xrpc/${NS}.actor.getPreferences`,
+				headers: { authorization: "Bearer user-token" },
+			},
+		};
+
+		await verifiers.required(request as never);
+
+		expect(ensure).toHaveBeenCalledTimes(1);
+		expect(ensure).toHaveBeenCalledWith(USER);
+	});
+
+	it("skips the default community when none is configured", async () => {
+		ensure.mockClear();
+
+		const verifiers = authVerifiers({
+			config: {},
+			serviceAuth: { verify: async () => ({ did: USER, lxm: null }) },
+			log: { error: () => {} },
+		} as unknown as AppContext);
+
+		const request = {
+			req: {
+				url: `/xrpc/${NS}.actor.getPreferences`,
+				headers: { authorization: "Bearer user-token" },
+			},
+		};
+
+		await verifiers.required(request as never);
+
+		expect(ensure).not.toHaveBeenCalled();
 	});
 });

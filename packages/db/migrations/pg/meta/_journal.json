@@ -365,6 +365,13 @@
 			"when": 1795767100119,
 			"tag": "0051_notifications_unique",
 			"breakpoints": true
+		},
+		{
+			"idx": 52,
+			"version": "7",
+			"when": 1796148773578,
+			"tag": "0052_default_community_grants",
+			"breakpoints": true
 		}
 	]
 }

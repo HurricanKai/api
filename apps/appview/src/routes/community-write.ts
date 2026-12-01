@@ -640,6 +640,26 @@ export const handleJoinCommunity = async (
 	}
 };
 
+export const joinCommunityAndAnnounce = async (
+	ctx: AppContext,
+	actors: ActorViews,
+	membership: Membership,
+	callerDid: string,
+	community: string,
+	invitation?: string,
+): Promise<{ status: "joined" | "pending"; member?: MemberView }> => {
+	const body = await handleJoinCommunity(ctx, actors, membership, callerDid, community, invitation);
+
+	if (body.member) {
+		ctx.announce.toCommunity(community, memberEvent("join", community, body.member));
+		ctx.announce.toUser(callerDid, memberEvent("join", community, body.member));
+	} else {
+		announceApplication(ctx, "create", community, callerDid);
+	}
+
+	return body;
+};
+
 export const handleLeaveCommunity = async (
 	ctx: AppContext,
 	membership: Membership,
@@ -972,7 +992,7 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 	route(server, social.colibri.beta.community.join, {
 		auth: auth.required,
 		handler: async ({ input, auth: caller }) => {
-			const body = await handleJoinCommunity(
+			const body = await joinCommunityAndAnnounce(
 				ctx,
 				actors,
 				membership,
@@ -980,20 +1000,6 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 				input.body.community,
 				input.body.invitation,
 			);
-
-			if (body.member) {
-				ctx.announce.toCommunity(
-					input.body.community,
-					memberEvent("join", input.body.community, body.member),
-				);
-
-				ctx.announce.toUser(
-					caller.credentials.did,
-					memberEvent("join", input.body.community, body.member),
-				);
-			} else {
-				announceApplication(ctx, "create", input.body.community, caller.credentials.did);
-			}
 
 			return { encoding: "application/json" as const, body };
 		},

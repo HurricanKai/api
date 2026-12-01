@@ -10,7 +10,7 @@ const HEADER = `/*
 
 `;
 
-const HELPER_LINE = /^const (json|flag|timestamp) = /;
+const HELPER_BLOCK = /^const (json|flag|timestamp) = [\s\S]*?^};$/gm;
 
 const UNSUPPORTED = [
 	[/text\([^)]*\{\s*mode:/, "text() with a mode, outside the json helper"],
@@ -23,14 +23,8 @@ const UNSUPPORTED = [
 const REWRITES = [
 	[/from "drizzle-orm\/sqlite-core"/g, 'from "drizzle-orm/pg-core"'],
 	[/\bsqliteTable\b/g, "pgTable"],
-	[
-		/const json = <T>\(name: string\) => text\(name, \{ mode: "json" \}\)\.\$type<T>\(\)/,
-		"const json = <T>(name: string) => jsonb(name).$type<T>()",
-	],
-	[
-		/const flag = \(name: string\) => integer\(name, \{ mode: "boolean" \}\)/,
-		"const flag = (name: string) => boolean(name)",
-	],
+	[/return text\(name, \{ mode: "json" \}\)\.\$type<T>\(\);/, "return jsonb(name).$type<T>();"],
+	[/return integer\(name, \{ mode: "boolean" \}\);/, "return boolean(name);"],
 	[
 		/^import \{([\s\S]+?)\} from "drizzle-orm\/pg-core";?$/m,
 		(_match, names) => {
@@ -49,10 +43,7 @@ const fail = (message) => {
 
 const original = readFileSync(source, "utf8");
 
-const withoutHelpers = original
-	.split("\n")
-	.filter((line) => !HELPER_LINE.test(line))
-	.join("\n");
+const withoutHelpers = original.replace(HELPER_BLOCK, "");
 
 for (const [pattern, what] of UNSUPPORTED) {
 	if (pattern.test(withoutHelpers)) {

@@ -767,6 +767,16 @@ export const applications = pgTable(
 	],
 );
 
+export const defaultCommunityGrants = pgTable(
+	"default_community_grants",
+	{
+		community: text("community").notNull(),
+		did: text("did").notNull(),
+		grantedAt: timestamp("granted_at").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.community, t.did] })],
+);
+
 export const emojiItems = pgTable(
 	"emoji_items",
 	{
@@ -1209,6 +1219,7 @@ export const schema = {
 	pushSubscriptions,
 	invitations,
 	applications,
+	defaultCommunityGrants,
 	emojiItems,
 	emojiPacks,
 	emojiPackItems,

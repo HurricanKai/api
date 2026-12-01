@@ -15,6 +15,7 @@ import { parkedState } from "./cluster/orders.js";
 import type { DrainMode } from "./cluster/protocol.js";
 import { describeConfig, loadConfig } from "./config.js";
 import { type AppContext, createContext } from "./context.js";
+import { seedDefaultCommunityGrants } from "./default-community.js";
 import { drainGraceMs, hasPeers, waitForConnections } from "./drain.js";
 import { eventDelivery } from "./event-delivery.js";
 import { backfillHostRecords } from "./federation/host-records.js";
@@ -112,6 +113,10 @@ const startMainJobs = async (ctx: AppContext, events: EventServer): Promise<Main
 
 	void healCategoryOrders(ctx).catch((error: unknown) =>
 		ctx.log.warn({ err: error }, "heal.categoryOrdersSweepFailed"),
+	);
+
+	void seedDefaultCommunityGrants(ctx).catch((error: unknown) =>
+		ctx.log.warn({ err: error }, "defaultCommunity.seedFailed"),
 	);
 
 	void backfillHostRecords(ctx).catch((error: unknown) =>

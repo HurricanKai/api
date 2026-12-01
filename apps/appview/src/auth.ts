@@ -2,6 +2,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import type { AuthResult, MethodAuthVerifier } from "@atproto/xrpc-server";
 import { AuthRequiredError, ForbiddenError } from "@atproto/xrpc-server";
 import type { AppContext } from "./context.js";
+import { createDefaultCommunity, type DefaultCommunity } from "./default-community.js";
 import {
 	ACTING_FOR_HEADER,
 	admitPeer,
@@ -11,6 +12,7 @@ import {
 	verifyForwarded,
 } from "./federation/inbound.js";
 import { routeOf } from "./federation/route-table.js";
+import { fireAndForget } from "./fire-and-forget.js";
 
 export type Caller = AuthResult & {
 	credentials: { did: string; lxm: string | null; peer?: string };
@@ -71,6 +73,20 @@ export const authVerifiers = (ctx: AppContext) => {
 		return inbound;
 	};
 
+	let defaultCommunity: DefaultCommunity | undefined;
+
+	const joinDefaultCommunity = (did: string) => {
+		if (!ctx.config.DEFAULT_COMMUNITY_DID) return;
+
+		defaultCommunity ??= createDefaultCommunity(ctx);
+
+		const target = defaultCommunity;
+
+		fireAndForget(ctx.log, "defaultCommunity.ensureFailed", () => target.ensure(did), {
+			did,
+		});
+	};
+
 	const verifyService: MethodAuthVerifier<Caller> = async (context) => {
 		const token = bearer(context.req.headers);
 
@@ -94,7 +110,13 @@ export const authVerifiers = (ctx: AppContext) => {
 		const actingFor = header(context.req.headers, ACTING_FOR_HEADER);
 		const token = bearer(context.req.headers);
 
-		if (!actingFor || !token) return verifyService(context);
+		if (!actingFor || !token) {
+			const verified = await verifyService(context);
+
+			if ("credentials" in verified) joinDefaultCommunity(verified.credentials.did);
+
+			return verified;
+		}
 
 		const lxm = nsidFromPath(context.req.url);
 

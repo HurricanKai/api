@@ -6,6 +6,7 @@ import {
 	canPost,
 	canRead,
 	effectivePermissions,
+	has,
 	isAdmin,
 	isMember,
 	isPrivateChannel,
@@ -358,14 +359,21 @@ export class CommunityViews {
 			channels.map((channel) => [channel.space.split("/").pop() as string, channel]),
 		);
 
-		return categories.map((category) => ({
-			...this.categoryScopeView(toCategoryScope(category), roles),
-			rkey: asRecordKey(category.rkey),
-			name: category.name,
-			channels: category.channelOrder
-				.map((skey) => bySkey.get(skey))
-				.filter((channel): channel is ChannelView => channel !== undefined),
-		}));
+		const managesLayout =
+			has(authz, "category.update") ||
+			has(authz, "category.delete") ||
+			has(authz, "channel.create");
+
+		return categories
+			.map((category) => ({
+				...this.categoryScopeView(toCategoryScope(category), roles),
+				rkey: asRecordKey(category.rkey),
+				name: category.name,
+				channels: category.channelOrder
+					.map((skey) => bySkey.get(skey))
+					.filter((channel): channel is ChannelView => channel !== undefined),
+			}))
+			.filter((category) => managesLayout || category.channels.length > 0);
 	}
 
 	private async memberRows(

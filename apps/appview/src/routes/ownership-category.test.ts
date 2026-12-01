@@ -334,6 +334,33 @@ describe("category permissions", () => {
 		expect(await readable(OWNER)).toEqual(["general", "guests", "lounge"]);
 	});
 
+	it("leaves out a category without readable channels for members who can't manage it", async () => {
+		const { category } = await handleCreateCategory(ctx, writer, communities, COMMUNITY, MOD, {
+			name: "Staff",
+		});
+
+		await addChannel("lounge", category.rkey);
+
+		await database.db
+			.update(database.tables.categories)
+			.set({ channelOrder: ["lounge"] })
+			.where(eq(database.tables.categories.rkey, category.rkey));
+
+		await handleUpdateCategory(ctx, writer, communities, COMMUNITY, MOD, category.rkey, {
+			permissionOverrides: HIDDEN,
+		});
+
+		const visible = async (did: string) => {
+			const authz = await ctx.loader.authz(COMMUNITY, did);
+
+			return (await communities.categories(COMMUNITY, authz)).map((entry) => entry.name);
+		};
+
+		expect(await visible(MEMBER)).toEqual([]);
+		expect(await visible(STAFFER)).toEqual(["Staff"]);
+		expect(await visible(EDITOR)).toEqual(["Staff"]);
+	});
+
 	it("keeps the overrides when only the name changes", async () => {
 		const { category } = await handleCreateCategory(ctx, writer, communities, COMMUNITY, MOD, {
 			name: "Staff",

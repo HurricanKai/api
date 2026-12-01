@@ -92,6 +92,13 @@ export const handleAuthorizeHost = async (
 
 		expected = await resolveAccount(ctx, input.identifier);
 
+		if (expected === caller) {
+			throw new InvalidRequestError(
+				"a community needs its own account, separate from the one you are signed in with",
+				"HostIsSignedInAccount",
+			);
+		}
+
 		if (await ctx.loader.community(expected)) {
 			throw new InvalidRequestError(`${expected} is already a community here`, "AlreadyExists");
 		}

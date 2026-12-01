@@ -160,6 +160,20 @@ describe("authorizeHost", () => {
 		expect(authorized).toEqual([]);
 	});
 
+	it("refuses the caller's own account as the host", async () => {
+		await expect(
+			errorOf(() =>
+				handleAuthorizeHost(ctx, BYO, {
+					identifier: "nightowls.example.com",
+					intent: "adopt",
+					name: "Night Owls",
+				}),
+			),
+		).resolves.toBe("HostIsSignedInAccount");
+
+		expect(authorized).toEqual([]);
+	});
+
 	it("only lets administrators reconnect a community", async () => {
 		await expect(
 			errorOf(() =>

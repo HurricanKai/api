@@ -47,6 +47,8 @@ export const loadVoiceStates = async (
 	ctx: AppContext,
 	dids: readonly string[],
 ): Promise<Map<string, VoiceStateView>> => {
+	await Promise.all(dids.map((did) => ctx.voiceRoster?.settled(did)));
+
 	const rows = await readParticipants(ctx.database, dids);
 
 	return new Map([...rows].map(([did, row]) => [did, voiceStateOf(row)]));

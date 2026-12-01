@@ -83,6 +83,7 @@ import type { VoiceRoster } from "./ws/voice.js";
 const emptyVoiceRoster: VoiceRoster = {
 	isJoined: () => false,
 	apply: async () => {},
+	settled: async () => {},
 };
 
 const authorityOf = (space: string): string | null => {

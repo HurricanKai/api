@@ -66,6 +66,7 @@ type ClientFrameName = keyof typeof clientFrames;
 export type VoiceRoster = {
 	isJoined: (channel: string, did: string) => boolean;
 	apply: (command: VoiceCommand) => Promise<void>;
+	settled: (did: string) => Promise<void>;
 };
 
 const frameName = (value: unknown): ClientFrameName | null => {
@@ -174,6 +175,10 @@ export class VoiceServer {
 
 	isJoined(channel: string, did: string): boolean {
 		return this.joined(channel, did).length > 0;
+	}
+
+	settled(did: string): Promise<void> {
+		return this.persisting.get(did) ?? Promise.resolve();
 	}
 
 	async apply(command: VoiceCommand): Promise<void> {

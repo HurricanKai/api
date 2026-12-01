@@ -1,5 +1,20 @@
 # @colibri-social/appview
 
+## 2.47.10
+
+### Patch Changes
+
+- 1262f22: `colibri_polyfill_users` counts the accounts whose Space repos this AppView stores, labelled by `mode` (`polyfill` or `migrating`). Space members on a PDS without spaces support who have never written through Colibri are left out.
+- 6a4e033: Refuses to create a Space on the account of the person creating it. A Space needs its own account or a brand account.
+- d5918e7: Fixes signing in to a host account when creating a Space. The OAuth client metadata now uses the AppView URL as `client_uri`, so PDSes accept it.
+- b2a3f60: `social.colibri.beta.channel.create` accepts a request without `category` and creates the channel uncategorized.
+- Updated dependencies [6a4e033]
+- Updated dependencies [b2a3f60]
+  - @colibri-social/lexicons@2.47.1
+  - @colibri-social/community@2.21.5
+  - @colibri-social/notifications@1.13.5
+  - @colibri-social/projections@1.18.5
+
 ## 2.47.9
 
 ### Patch Changes

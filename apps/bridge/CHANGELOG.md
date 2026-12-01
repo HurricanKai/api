@@ -1,5 +1,12 @@
 # @colibri-social/bridge
 
+## 0.1.43
+
+### Patch Changes
+
+- @colibri-social/bridge-core@0.5.8
+  - @colibri-social/bridge-discord@0.4.8
+
 ## 0.1.42
 
 ### Patch Changes

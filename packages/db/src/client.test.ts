@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Database, openDatabase } from "./client.js";
@@ -121,5 +121,33 @@ describe.skipIf(!adminUrl)("a database with a read replica", () => {
 
 	it("pings the primary", async () => {
 		await expect(database.ping()).resolves.toBeUndefined();
+	});
+});
+
+describe.skipIf(!adminUrl)("a database losing an idle connection", () => {
+	it("reports the error and keeps serving queries", async () => {
+		const errors: Error[] = [];
+
+		const database = openDatabase({
+			url: adminUrl as string,
+			maxConnections: 1,
+			onPoolError: (error) => errors.push(error),
+		});
+
+		try {
+			const primary = database.primary as unknown as {
+				execute: (query: unknown) => Promise<{ rows: { pid: number }[] }>;
+			};
+
+			const result = await primary.execute(sql`select pg_backend_pid() as pid`);
+
+			const pid = result.rows[0]?.pid;
+
+			await admin(`select pg_terminate_backend(${pid})`);
+			await expect.poll(() => errors.length).toBe(1);
+			await expect(database.ping()).resolves.toBeUndefined();
+		} finally {
+			await database.close();
+		}
 	});
 });

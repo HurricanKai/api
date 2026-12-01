@@ -103,6 +103,7 @@ export const createContext = async (config: Config) => {
 		...(config.DATABASE_AUTH_TOKEN ? { authToken: config.DATABASE_AUTH_TOKEN } : {}),
 		maxConnections: config.DATABASE_MAX_CONNECTIONS,
 		...(config.DATABASE_READ_URL ? { readUrl: config.DATABASE_READ_URL } : {}),
+		onPoolError: (error) => log.warn({ err: error }, "database.idleClientLost"),
 	});
 
 	if (!config.ROLES.includes("main")) {

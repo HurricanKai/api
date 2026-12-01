@@ -36,6 +36,7 @@ export type DatabaseOptions = {
 	maxConnections?: number;
 	poolWaitMs?: number;
 	readUrl?: string;
+	onPoolError?: (error: Error) => void;
 };
 
 export const dialectFor = (url: string): Dialect => {
@@ -71,6 +72,7 @@ const openPostgres = ({
 	maxConnections,
 	poolWaitMs = POOL_WAIT_MS,
 	readUrl,
+	onPoolError = () => {},
 }: DatabaseOptions): Database => {
 	const max = maxConnections ?? 20;
 
@@ -84,6 +86,8 @@ const openPostgres = ({
 			connectionTimeoutMillis: poolWaitMs,
 		});
 
+	pool.on("error", onPoolError);
+
 	const primary = drizzlePg(pool, { schema: pgTables });
 
 	const readPool = readUrl
@@ -93,6 +97,8 @@ const openPostgres = ({
 				connectionTimeoutMillis: poolWaitMs,
 			})
 		: null;
+
+	readPool?.on("error", onPoolError);
 
 	const db = readPool
 		? withReplicas(primary, [drizzlePg(readPool, { schema: pgTables })])

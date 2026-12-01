@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { communitySpaces, SPACE_TYPES } from "@colibri-social/lexicons";
 import { type PdsAdmin, type PdsClient, type PdsSession, XrpcError } from "@colibri-social/space";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -34,6 +36,7 @@ let createdSpaces: Array<{
 let stored: StoredCredentials[];
 let forgotten: string[];
 let existingSpaces: string[];
+let listFilters: Array<{ spaceDid: string; spaceType: string }>;
 let deletedSpaces: string[];
 let sessionDid: string;
 let registered: Array<{ uri: string; community: string | null; host: string }>;
@@ -43,7 +46,14 @@ const fakeClient = (service: string): PdsClient => {
 	return {
 		service,
 		login: async () => ({ did: sessionDid, handle: "byo.example" }) as unknown as PdsSession,
-		listSpaces: async () => ({ spaces: existingSpaces.map((space) => ({ space })) }),
+		listSpaces: async (_session: PdsSession, filter: { spaceDid: string; spaceType: string }) => {
+			listFilters.push(filter);
+
+			const prefix = `at:space/${filter.spaceDid}/${filter.spaceType}/`;
+			const matching = existingSpaces.filter((space) => space.startsWith(prefix));
+
+			return { spaces: matching.map((space) => ({ space })) };
+		},
 		createSpace: async (
 			_session: PdsSession,
 			params: { spaceType: string; skey: string; policy: unknown },
@@ -175,6 +185,7 @@ beforeEach(() => {
 	stored = [];
 	forgotten = [];
 	existingSpaces = [];
+	listFilters = [];
 	deletedSpaces = [];
 	sessionDid = COMMUNITY;
 	registered = [];
@@ -380,6 +391,17 @@ describe("adopting an existing account", () => {
 		expect(createdSpaces).toEqual([]);
 	});
 
+	it("checks for existing spaces one community space type at a time", async () => {
+		await adopt();
+
+		expect(listFilters).toEqual([
+			{ spaceDid: COMMUNITY, spaceType: SPACE_TYPES.communityProfile },
+			{ spaceDid: COMMUNITY, spaceType: SPACE_TYPES.communityConfiguration },
+			{ spaceDid: COMMUNITY, spaceType: SPACE_TYPES.communityMembers },
+			{ spaceDid: COMMUNITY, spaceType: SPACE_TYPES.communityModeration },
+		]);
+	});
+
 	it("refuses to provision a new account with no PDS admin password", async () => {
 		await expect(provisioner().create({ name: "Nope", creator: CREATOR })).rejects.toMatchObject({
 			reason: "adminUnavailable",
@@ -484,5 +506,74 @@ describe("seeding settings", () => {
 	it("turns the name colour override on when the creator asks for it", async () => {
 		await create("Coloured", { overrideUserNameColors: true });
 		expect(settingsRecord()?.overrideUserNameColors).toBe(true);
+	});
+});
+
+type HostGrant = {
+	spaceType: string;
+	authority: string;
+	collection: string[];
+	action: string[];
+	manage: string[];
+};
+
+const hostGrants = (): HostGrant[] => {
+	const path = createRequire(import.meta.url).resolve(
+		"@colibri-social/lexicons/lexicons/social/colibri/beta/permissionHost.json",
+	);
+
+	const lexicon = JSON.parse(readFileSync(path, "utf8")) as {
+		defs: { main: { permissions: HostGrant[] } };
+	};
+
+	return lexicon.defs.main.permissions;
+};
+
+const spaceTypeOf = (space: string): string => {
+	return space.replace(/^at:(\/\/|space\/)/, "").split("/")[1] ?? "";
+};
+
+describe("the host permission set", () => {
+	it("grants every space and record a BYO host account seeds", async () => {
+		await adopt();
+
+		const grants = hostGrants();
+
+		const grantFor = (spaceType: string) => {
+			return grants.find((grant) => grant.spaceType === spaceType);
+		};
+
+		const ungrantedSpaces = createdSpaces
+			.filter((space) => !grantFor(space.spaceType)?.manage.includes("create"))
+			.map((space) => space.spaceType);
+
+		const ungrantedWrites = writes
+			.filter((write) => write.space !== PUBLIC_REPO)
+			.filter((write) => {
+				const grant = grantFor(spaceTypeOf(write.space));
+
+				return !grant?.action.includes("create") || !grant.collection.includes(write.collection);
+			})
+			.map((write) => `${spaceTypeOf(write.space)} ${write.collection}`);
+
+		expect(writes.length).toBeGreaterThan(0);
+		expect(ungrantedSpaces).toEqual([]);
+		expect(ungrantedWrites).toEqual([]);
+	});
+
+	it("covers the existence check with a read on each community space type", async () => {
+		await adopt();
+
+		const grants = hostGrants();
+
+		for (const filter of listFilters) {
+			const grant = grants.find((entry) => entry.spaceType === filter.spaceType);
+
+			expect(grant?.action).toContain("read");
+		}
+	});
+
+	it("only grants the account its own spaces", () => {
+		for (const grant of hostGrants()) expect(grant.authority).toBe("self");
 	});
 });

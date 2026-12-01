@@ -20,6 +20,7 @@ export * as notification from "./beta/notification.js";
 export * as permissionAccount from "./beta/permissionAccount.js";
 export * as permissionBridge from "./beta/permissionBridge.js";
 export * as permissionCommunity from "./beta/permissionCommunity.js";
+export * as permissionHost from "./beta/permissionHost.js";
 export * as permissionMessaging from "./beta/permissionMessaging.js";
 export * as permissionNotification from "./beta/permissionNotification.js";
 export * as permissionPush from "./beta/permissionPush.js";

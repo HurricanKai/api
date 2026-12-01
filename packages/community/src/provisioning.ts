@@ -271,11 +271,16 @@ export class CommunityProvisioner {
 			);
 		}
 
-		const spaces = communitySpaces(request.did);
-		const { spaces: existing } = await host.pds.listSpaces(host.session);
-		const taken = new Set(existing.map((entry) => entry.space));
+		const listings = await Promise.all(
+			COMMUNITY_SPACE_TYPES.map((spaceType) =>
+				host.pds.listSpaces(host.session, { spaceDid: request.did, spaceType }),
+			),
+		);
 
-		if (Object.values(spaces).some((space) => taken.has(space))) {
+		const ours = new Set(Object.values(communitySpaces(request.did)));
+		const existing = listings.flatMap((listing) => listing.spaces);
+
+		if (existing.some((entry) => ours.has(entry.space))) {
 			throw new ProvisioningRefused(
 				"alreadyASpaceCommunity",
 				`${request.did} already has community spaces, so it cannot be adopted again`,

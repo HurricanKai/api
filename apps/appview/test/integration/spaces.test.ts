@@ -1,4 +1,10 @@
-import { COLLECTIONS, communitySpaces, SELF, SPACE_TYPES } from "@colibri-social/lexicons";
+import {
+	COLLECTIONS,
+	COMMUNITY_SPACE_TYPES,
+	communitySpaces,
+	SELF,
+	SPACE_TYPES,
+} from "@colibri-social/lexicons";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -52,8 +58,14 @@ describe("provisioning a community", () => {
 
 	it("reports every space back through listSpaces", async () => {
 		const session = await harness.credentials.session(community);
-		const { spaces } = await harness.pds.listSpaces(session);
-		const uris = spaces.map((entry) => entry.space);
+
+		const listings = await Promise.all(
+			[...COMMUNITY_SPACE_TYPES, SPACE_TYPES.channelText].map((spaceType) =>
+				harness.pds.listSpaces(session, { spaceDid: community, spaceType }),
+			),
+		);
+
+		const uris = listings.flatMap((listing) => listing.spaces.map((entry) => entry.space));
 
 		for (const space of Object.values(communitySpaces(community))) {
 			expect(uris).toContain(space);

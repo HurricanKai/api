@@ -179,7 +179,6 @@ export const createContext = async (config: Config) => {
 				database,
 				secrets,
 				publicUrl: config.PUBLIC_URL,
-				appviewDid: config.APPVIEW_DID,
 				privateKey: config.HOST_OAUTH_PRIVATE_KEY,
 				keyId: config.HOST_OAUTH_KEY_ID,
 				plcUrl: config.PLC_URL,

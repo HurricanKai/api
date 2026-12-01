@@ -318,18 +318,30 @@ describe("handOverHost", () => {
 	});
 });
 
+let listFilters: unknown[] = [];
+
 const signInAs = (did: string, handle: string, request: string) => {
+	const listSpaces = async (_session: unknown, filter: unknown) => {
+		listFilters.push(filter);
+
+		return { spaces: [] };
+	};
+
 	return {
 		request,
 		session: { did },
 		host: {
-			pds: { service: "https://pds.example.com", listSpaces: async () => ({ spaces: [] }) },
+			pds: { service: "https://pds.example.com", listSpaces },
 			session: { did, handle },
 		},
 	} as never;
 };
 
 describe("finishing a sign-in", () => {
+	beforeEach(() => {
+		listFilters = [];
+	});
+
 	it("refuses a different account and lets go of its session", async () => {
 		const { request } = await handleAuthorizeHost(ctx, OWNER, {
 			identifier: "nightowls.example.com",
@@ -373,6 +385,10 @@ describe("finishing a sign-in", () => {
 		await expect(
 			finishSignIn(ctx, signInAs(COMMUNITY, "nightowls.example.com", request)),
 		).resolves.toEqual({ id: request, failure: undefined });
+
+		expect(listFilters).toEqual([
+			{ spaceDid: COMMUNITY, spaceType: "social.colibri.beta.community.profile" },
+		]);
 
 		expect(storedOAuth).toEqual([
 			{

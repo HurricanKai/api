@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HOST_OAUTH_PATHS, HostOAuth, hostOAuthScope } from "./host-oauth.js";
 
 const PUBLIC_URL = "https://spaces-api.colibri.test";
-const APPVIEW = "did:web:spaces-api.colibri.test";
 
 let database: TestDatabase;
 
@@ -16,7 +15,6 @@ const create = async () => {
 		database,
 		secrets: await SecretBox.fromBase64(SecretBox.generateKeyBase64()),
 		publicUrl: PUBLIC_URL,
-		appviewDid: APPVIEW,
 		privateKey: JSON.stringify(key.privateJwk),
 		keyId: "host-test",
 		plcUrl: "https://plc.directory",
@@ -44,8 +42,20 @@ describe("host sign-in client", () => {
 			jwks_uri: `${PUBLIC_URL}${HOST_OAUTH_PATHS.jwks}`,
 			token_endpoint_auth_method: "private_key_jwt",
 			dpop_bound_access_tokens: true,
-			scope: hostOAuthScope(APPVIEW),
+			scope: hostOAuthScope(),
 		});
+	});
+
+	it("asks for the Space's own records and emoji, and nothing wider", () => {
+		expect(hostOAuthScope().split(" ")).toEqual([
+			"atproto",
+			"blob:*/*",
+			"repo:social.colibri.beta.community.host",
+			"repo:blue.moji.collection.item",
+			"repo:blue.moji.packs.pack",
+			"repo:blue.moji.packs.packitem",
+			"include:social.colibri.beta.permissionHost",
+		]);
 	});
 
 	it("publishes only the public half of its key", async () => {

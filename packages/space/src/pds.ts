@@ -179,11 +179,14 @@ export class PdsClient {
 		});
 	}
 
-	listSpaces(session: HostSession): Promise<{ spaces: Array<{ space: string }> }> {
+	listSpaces(
+		session: HostSession,
+		filter: { spaceDid: string; spaceType: string },
+	): Promise<{ spaces: Array<{ space: string }> }> {
 		return session.run((auth) =>
 			this.xrpc.query<{ spaces: Array<{ space: string }> }>(
 				"com.atproto.space.listSpaces",
-				{},
+				filter,
 				auth,
 			),
 		);

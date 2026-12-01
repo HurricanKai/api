@@ -7,7 +7,7 @@ import {
 	isAdmin,
 	ProvisioningRefused,
 } from "@colibri-social/community";
-import { asDatetime, asDid, asUri, social } from "@colibri-social/lexicons";
+import { asDatetime, asDid, asUri, SPACE_TYPES, social } from "@colibri-social/lexicons";
 import { XrpcError } from "@colibri-social/space";
 import { and, eq } from "drizzle-orm";
 import type { Request, Response, Router } from "express";
@@ -248,7 +248,10 @@ const finishReconnect = async (
 	const community = signIn.session.did;
 
 	try {
-		await signIn.host.pds.listSpaces(signIn.host.session);
+		await signIn.host.pds.listSpaces(signIn.host.session, {
+			spaceDid: community,
+			spaceType: SPACE_TYPES.communityProfile,
+		});
 	} catch (error) {
 		if (spacesUnsupported(error)) return { failure: "spacesUnsupported" };
 

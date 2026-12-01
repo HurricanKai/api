@@ -19,6 +19,7 @@ import {
 	type OAuthHosts,
 	type SecretBox,
 } from "@colibri-social/community";
+import { emojiRegistry } from "@colibri-social/emoji";
 import { COLLECTIONS } from "@colibri-social/lexicons";
 import { type Auth, type HostSession, PdsClient } from "@colibri-social/space";
 import { eq, lt } from "drizzle-orm";
@@ -31,20 +32,17 @@ export const HOST_OAUTH_PATHS = {
 
 const STATE_TTL_MS = 60 * 60 * 1000;
 
-export const hostOAuthScope = (appviewDid: string): string => {
+export const hostOAuthScope = (): string => {
 	return [
 		"atproto",
 		"blob:*/*",
 		`repo:${COLLECTIONS.communityHost}`,
-		`include:social.colibri.beta.permissionCommunity?aud=${appviewDid}#colibri_appview`,
-		`include:social.colibri.beta.permissionMessaging?aud=${appviewDid}#colibri_appview`,
+		...emojiRegistry.collections.map((collection) => `repo:${collection}`),
+		"include:social.colibri.beta.permissionHost",
 	].join(" ");
 };
 
-export const hostOAuthMetadata = (
-	publicUrl: string,
-	appviewDid: string,
-): OAuthClientMetadataInput => {
+export const hostOAuthMetadata = (publicUrl: string): OAuthClientMetadataInput => {
 	const base = publicUrl.replace(/\/$/, "");
 
 	return {
@@ -55,7 +53,7 @@ export const hostOAuthMetadata = (
 		jwks_uri: `${base}${HOST_OAUTH_PATHS.jwks}`,
 		grant_types: ["authorization_code", "refresh_token"],
 		response_types: ["code"],
-		scope: hostOAuthScope(appviewDid),
+		scope: hostOAuthScope(),
 		application_type: "web",
 		token_endpoint_auth_method: "private_key_jwt",
 		token_endpoint_auth_signing_alg: "ES256",
@@ -182,7 +180,6 @@ export type HostOAuthDeps = {
 	database: Database;
 	secrets: SecretBox;
 	publicUrl: string;
-	appviewDid: string;
 	privateKey: string;
 	keyId: string;
 	plcUrl: string;
@@ -207,7 +204,7 @@ export class HostOAuth implements OAuthHosts {
 		const key = await JoseKey.fromImportable(deps.privateKey.replace(/\\n/g, "\n"), deps.keyId);
 
 		const client = new NodeOAuthClient({
-			clientMetadata: hostOAuthMetadata(deps.publicUrl, deps.appviewDid),
+			clientMetadata: hostOAuthMetadata(deps.publicUrl),
 			keyset: [key],
 			stateStore: stateStore(deps.database, deps.secrets),
 			sessionStore: sessionStore(deps.database, deps.secrets),
@@ -230,7 +227,7 @@ export class HostOAuth implements OAuthHosts {
 	authorize(identifier: string, request: string): Promise<URL> {
 		return this.client.authorize(identifier, {
 			state: request,
-			scope: hostOAuthScope(this.deps.appviewDid),
+			scope: hostOAuthScope(),
 		});
 	}
 

@@ -29,7 +29,7 @@ const main = async (): Promise<void> => {
 
 	const completed = only ? new Set(MIGRATION_STEPS.filter((step) => step !== only)) : undefined;
 
-	const config = loadConfig();
+	const config = loadConfig({ ...process.env, VOICE_ENABLED: "false" });
 	const ctx = await createContext(config);
 
 	const report = await migrateCommunity(

@@ -35,6 +35,15 @@ const legacy = (did: string, collection: string, rkey: string, value: Record<str
 	};
 };
 
+const blob = (cid: string, size: number) => {
+	return {
+		$type: "blob",
+		ref: { $link: cid },
+		mimeType: "image/jpeg",
+		size,
+	};
+};
+
 describe("migration steps", () => {
 	it("runs in order and finishes on done", () => {
 		expect(MIGRATION_STEPS.at(0)).toBe("readingLegacyRepo");
@@ -325,6 +334,7 @@ describe("migrateCommunity", () => {
 
 	const harness = (failOn?: (write: Write) => boolean) => {
 		const writes: Write[] = [];
+		const records = new Map<string, Record<string, unknown>>();
 		const createdSpaces: string[] = [];
 		const repoWrites: Array<Record<string, unknown>> = [];
 
@@ -349,10 +359,11 @@ describe("migrateCommunity", () => {
 				clientFor: () => client as unknown as PdsClient,
 			} as unknown as CommunityCredentials,
 			writer: {
-				put: async (_community: string, write: Write) => {
+				put: async (_community: string, write: Write & { record: Record<string, unknown> }) => {
 					if (failOn?.(write)) throw new Error("PDS unavailable");
 
 					writes.push({ space: write.space, collection: write.collection, rkey: write.rkey });
+					records.set(write.collection, write.record);
 
 					return { rkey: write.rkey };
 				},
@@ -362,7 +373,7 @@ describe("migrateCommunity", () => {
 			log: () => undefined,
 		};
 
-		return { deps, writes, createdSpaces, repoWrites };
+		return { deps, writes, records, createdSpaces, repoWrites };
 	};
 
 	beforeEach(async () => {
@@ -455,6 +466,28 @@ describe("migrateCommunity", () => {
 				space: spaceUri(NEW, SPACE_TYPES.channelText, TEXT),
 				author: MEMBER,
 			}),
+		]);
+	});
+
+	it("drops a profile image over the lexicon limit and still writes the profile", async () => {
+		repos.get(COMMUNITY)?.set(LEGACY_COLLECTIONS.community, [
+			legacy(COMMUNITY, LEGACY_COLLECTIONS.community, "self", {
+				name: "Flock",
+				picture: blob("bafkreipicture", 2_599_607),
+				banner: blob("bafkreibanner", 3_333_284),
+			}),
+		]);
+
+		const { deps, records } = harness();
+
+		const report = await migrateCommunity(deps, COMMUNITY);
+		const profile = records.get(COLLECTIONS.community);
+
+		expect(profile).toMatchObject({ name: "Flock", banner: expect.anything() });
+		expect(profile).not.toHaveProperty("picture");
+
+		expect(report.warnings).toEqual([
+			expect.stringContaining("dropped the picture bafkreipicture"),
 		]);
 	});
 

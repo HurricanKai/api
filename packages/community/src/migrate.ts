@@ -22,6 +22,8 @@ export type LegacyRecord<T = Record<string, unknown>> = {
 	value: T;
 };
 
+type ProfileImage = "picture" | "banner";
+
 export type MigrationReport = {
 	community: string;
 	spacesCreated: string[];
@@ -50,6 +52,11 @@ export const MIGRATION_STEPS = [
 ] as const;
 
 export type MigrationStep = (typeof MIGRATION_STEPS)[number];
+
+const PROFILE_IMAGE_MAX_BYTES: Record<ProfileImage, number> = {
+	picture: 1024 * 1024,
+	banner: 4 * 1024 * 1024,
+};
 
 export const isMigrationStep = (value: string): value is MigrationStep => {
 	return (MIGRATION_STEPS as readonly string[]).includes(value);
@@ -533,10 +540,27 @@ export const migrateCommunity = async (
 		}
 	});
 
-	const carryBlob = async (blob: unknown): Promise<unknown> => {
-		if (!blob || target === community || deps.dryRun) return blob;
+	const oversized = (field: ProfileImage, cid: string | null, size: number) => {
+		if (size <= PROFILE_IMAGE_MAX_BYTES[field]) return false;
+
+		report.warnings.push(
+			`dropped the ${field} ${cid ?? "(no cid)"}: ${size} bytes is over the ${PROFILE_IMAGE_MAX_BYTES[field]} byte limit`,
+		);
+
+		return true;
+	};
+
+	const carryBlob = async (field: ProfileImage, blob: unknown): Promise<unknown> => {
+		if (!blob) return undefined;
 
 		const cid = blobCid(blob);
+		const declaredSize = (blob as { size?: unknown }).size;
+
+		if (typeof declaredSize === "number" && oversized(field, cid, declaredSize)) {
+			return undefined;
+		}
+
+		if (target === community || deps.dryRun) return blob;
 
 		if (!cid) return undefined;
 
@@ -556,6 +580,8 @@ export const migrateCommunity = async (
 
 			const bytes = new Uint8Array(await response.arrayBuffer());
 
+			if (oversized(field, cid, bytes.byteLength)) return undefined;
+
 			return await deps.writer.uploadBlob(target, bytes, mimeType);
 		} catch (error) {
 			report.warnings.push(
@@ -569,8 +595,8 @@ export const migrateCommunity = async (
 	await run("writingProfile", async () => {
 		deps.log("writing the community profile");
 
-		const picture = await carryBlob(legacy.picture);
-		const banner = await carryBlob(legacy.banner);
+		const picture = await carryBlob("picture", legacy.picture);
+		const banner = await carryBlob("banner", legacy.banner);
 
 		await put(spaces.profile, COLLECTIONS.community, SELF, {
 			$type: COLLECTIONS.community,

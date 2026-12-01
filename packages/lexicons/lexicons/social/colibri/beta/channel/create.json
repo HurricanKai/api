@@ -9,7 +9,7 @@
 				"encoding": "application/json",
 				"schema": {
 					"type": "object",
-					"required": ["community", "type", "name", "category"],
+					"required": ["community", "type", "name"],
 					"properties": {
 						"community": {
 							"type": "string",
@@ -34,7 +34,7 @@
 						"category": {
 							"type": "string",
 							"format": "record-key",
-							"description": "The category to list the channel under."
+							"description": "The category to list the channel under. Without one, the channel is uncategorized."
 						},
 						"description": {
 							"type": "string",

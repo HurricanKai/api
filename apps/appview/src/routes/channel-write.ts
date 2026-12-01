@@ -181,7 +181,7 @@ export const handleCreateChannel = async (
 	input: {
 		type: string;
 		name: string;
-		category: string;
+		category?: string;
 		description?: string;
 		permissionOverrides?: readonly PermissionOverrideShape[];
 	},
@@ -191,9 +191,9 @@ export const handleCreateChannel = async (
 
 		const authz = await requirePermission(ctx, community, actor, "channel.create");
 
-		const category = await loadCategoryRow(ctx, community, input.category);
+		const category = input.category ? await loadCategoryRow(ctx, community, input.category) : null;
 
-		if (!category) throw categoryNotFound();
+		if (input.category && !category) throw categoryNotFound();
 
 		const permissionOverrides = input.permissionOverrides
 			? await authorizeOverrideWrite(ctx, community, authz, [], input.permissionOverrides)
@@ -210,13 +210,19 @@ export const handleCreateChannel = async (
 
 		const skey = space.split("/").pop() as string;
 
-		const placements = await loadChannelPlacements(ctx, community);
+		let position = 0;
 
-		const order = reconcileChannelOrder(category.rkey, category.channelOrder, placements).filter(
-			(entry) => entry !== skey,
-		);
+		if (category) {
+			const placements = await loadChannelPlacements(ctx, community);
 
-		await writeCategoryOrder(writer, community, category, [...order, skey]);
+			const order = reconcileChannelOrder(category.rkey, category.channelOrder, placements).filter(
+				(entry) => entry !== skey,
+			);
+
+			await writeCategoryOrder(writer, community, category, [...order, skey]);
+
+			position = order.length;
+		}
 
 		const row = {
 			space,
@@ -225,8 +231,8 @@ export const handleCreateChannel = async (
 			skey,
 			name: input.name,
 			description: input.description ?? null,
-			category: category.rkey,
-			position: order.length,
+			category: category?.rkey ?? null,
+			position,
 			ownerOnly: false,
 			allowedRoles: [],
 			allowedMembers: [],

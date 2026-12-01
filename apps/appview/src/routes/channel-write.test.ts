@@ -9,6 +9,7 @@ import type { AppContext } from "../context.js";
 import { ActorViews } from "../views/actor.js";
 import { CommunityViews } from "../views/community.js";
 import {
+	handleCreateChannel,
 	handleDeleteChannel,
 	handleReorderChannels,
 	handleUpdateChannel,
@@ -450,5 +451,54 @@ describe("updating a channel's permission overrides", () => {
 		await expect(
 			update({ permissionOverrides: [{ member: ADMIN, allow: [], deny: ["message.send"] }] }),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
+	});
+});
+
+describe("creating a channel", () => {
+	const NEW_SKEY = "3lkchannelnew00";
+
+	const create = (category?: string) => {
+		return handleCreateChannel(ctx, fakeWriter(), communities, COMMUNITY, ADMIN, {
+			type: SPACE_TYPES.channelText,
+			name: "new",
+			category,
+		});
+	};
+
+	beforeEach(async () => {
+		await database.db
+			.update(database.tables.roles)
+			.set({ permissions: ["channel.create", "channel.update", "channel.delete"] })
+			.where(eq(database.tables.roles.rkey, "admin"));
+
+		(ctx as unknown as { provisioner: object }).provisioner = {
+			createChannel: async () => {
+				return channelSpace(COMMUNITY, SPACE_TYPES.channelText, NEW_SKEY);
+			},
+		};
+	});
+
+	it("appends the channel to the given category", async () => {
+		await addCategory(CATEGORY, [CHANNEL_SKEY]);
+
+		const { channel } = await create(CATEGORY);
+
+		expect(channel.category).toBe(CATEGORY);
+		expect(categoryOrders(CATEGORY)).toEqual([[CHANNEL_SKEY, NEW_SKEY]]);
+	});
+
+	it("leaves the channel uncategorized without a category", async () => {
+		await addCategory(CATEGORY, [CHANNEL_SKEY]);
+
+		const { channel } = await create();
+
+		expect(channel.category).toBeUndefined();
+		expect(categoryOrders(CATEGORY)).toEqual([]);
+	});
+
+	it("rejects a category that does not exist", async () => {
+		await expect(create(OTHER_CATEGORY)).rejects.toMatchObject({
+			customErrorName: "CategoryNotFound",
+		});
 	});
 });

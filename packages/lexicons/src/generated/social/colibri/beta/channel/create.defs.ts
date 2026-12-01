@@ -16,7 +16,7 @@ export const $params = /*#__PURE__*/ l.params();
 
 export type $Params = l.InferOutput<typeof $params>;
 
-export const $input = /*#__PURE__*/ l.jsonPayload({"community":/*#__PURE__*/ l.string({"format":"did"}),"type":/*#__PURE__*/ l.string<{"format":"nsid","knownValues":["social.colibri.beta.channel.text","social.colibri.beta.channel.voice"]}>({"format":"nsid"}),"name":/*#__PURE__*/ l.string({"minLength":1,"maxLength":32}),"category":/*#__PURE__*/ l.string({"format":"record-key"}),"description":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":256})),"permissionOverrides":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<BetaDefs.PermissionOverride>((() => BetaDefs.permissionOverride) as any), {"maxLength":200}))});
+export const $input = /*#__PURE__*/ l.jsonPayload({"community":/*#__PURE__*/ l.string({"format":"did"}),"type":/*#__PURE__*/ l.string<{"format":"nsid","knownValues":["social.colibri.beta.channel.text","social.colibri.beta.channel.voice"]}>({"format":"nsid"}),"name":/*#__PURE__*/ l.string({"minLength":1,"maxLength":32}),"category":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"record-key"})),"description":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":256})),"permissionOverrides":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<BetaDefs.PermissionOverride>((() => BetaDefs.permissionOverride) as any), {"maxLength":200}))});
 
 export type $Input<B = l.BinaryData> = l.InferPayload<typeof $input, B>;
 export type $InputBody<B = l.BinaryData> = l.InferPayloadBody<typeof $input, B>;

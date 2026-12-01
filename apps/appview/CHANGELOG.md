@@ -1,5 +1,39 @@
 # @colibri-social/appview
 
+## 2.48.0
+
+### Minor Changes
+
+- c379be5: Channels can move out of a category, and the channels outside any category keep the order they're arranged in.
+- f0b4a91: Users can choose to show only one listening activity at a time. When they pick teal.fm, Rocksky or atradio, others see that app's activity while it's live and the newest other one when it isn't
+
+### Patch Changes
+
+- 5537578: Channel summaries report a video as `attachmentKind: "video"` and a GIF as `attachmentKind: "gif"`, so clients can preview them as such.
+- 6a702a8: New messages and unread markers reach clients faster. Write notifications and client hints now sync ahead of sweep work, and the sweep probes a member's empty channel repo at most once an hour.
+- 1f14c06: Creating or reconnecting a Space on your own account works on PDSes that enforce space permissions. The sign-in asks for a new host permission set that covers the Space's own records, plus access to its emoji.
+- 8468bc4: Members of a community that moves onto Spaces see the new Space in their sidebar right away, without restarting the app.
+- 1685e1d: Presence updates sent right after someone joins or leaves a voice channel carry their current call.
+- 2e3ea9d: Link previews and external media from slow hosts now load. The AppView waits up to 30 seconds for an external fetch, up from 10.
+- 1513eb5: Categories are left out of the category list for members who can't see any of their channels.
+- 3ebf0f6: The AppView joins every user to the Space set in `DEFAULT_COMMUNITY_DID` on their first signed-in request, whichever client they use and however they created their profile. A user who leaves that Space stays out.
+- Updated dependencies [5537578]
+- Updated dependencies [6a702a8]
+- Updated dependencies [c379be5]
+- Updated dependencies [1f14c06]
+- Updated dependencies [f0b4a91]
+- Updated dependencies [2e3ea9d]
+- Updated dependencies [3ebf0f6]
+  - @colibri-social/lexicons@2.48.0
+  - @colibri-social/space-sync@0.10.7
+  - @colibri-social/projections@1.19.0
+  - @colibri-social/community@2.21.8
+  - @colibri-social/space@0.13.2
+  - @colibri-social/appview-db@0.29.0
+  - @colibri-social/embeds@0.3.2
+  - @colibri-social/notifications@1.13.7
+  - @colibri-social/blobs@0.5.3
+
 ## 2.47.12
 
 ### Patch Changes

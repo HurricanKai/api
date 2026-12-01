@@ -1,5 +1,15 @@
 # @colibri-social/bridge-core
 
+## 0.5.9
+
+### Patch Changes
+
+- Updated dependencies [5537578]
+- Updated dependencies [c379be5]
+- Updated dependencies [1f14c06]
+- Updated dependencies [f0b4a91]
+  - @colibri-social/lexicons@2.48.0
+
 ## 0.5.8
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @colibri-social/embeds
 
+## 0.3.2
+
+### Patch Changes
+
+- 2e3ea9d: Link previews and external media from slow hosts now load. The AppView waits up to 30 seconds for an external fetch, up from 10.
+
 ## 0.3.1
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @colibri-social/lexicons
 
+## 2.48.0
+
+### Minor Changes
+
+- c379be5: Channels can move out of a category, and the channels outside any category keep the order they're arranged in.
+- f0b4a91: Users can choose to show only one listening activity at a time. When they pick teal.fm, Rocksky or atradio, others see that app's activity while it's live and the newest other one when it isn't
+
+### Patch Changes
+
+- 5537578: Channel summaries report a video as `attachmentKind: "video"` and a GIF as `attachmentKind: "gif"`, so clients can preview them as such.
+- 1f14c06: Creating or reconnecting a Space on your own account works on PDSes that enforce space permissions. The sign-in asks for a new host permission set that covers the Space's own records, plus access to its emoji.
+
 ## 2.47.1
 
 ### Patch Changes

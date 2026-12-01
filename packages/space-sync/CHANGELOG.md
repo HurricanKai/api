@@ -1,5 +1,13 @@
 # @colibri-social/space-sync
 
+## 0.10.7
+
+### Patch Changes
+
+- 6a702a8: New messages and unread markers reach clients faster. Write notifications and client hints now sync ahead of sweep work, and the sweep probes a member's empty channel repo at most once an hour.
+- Updated dependencies [1f14c06]
+  - @colibri-social/space@0.13.2
+
 ## 0.10.6
 
 ### Patch Changes

@@ -29,6 +29,12 @@
         chdir: "{{ kuma_dir }}"
       changed_when: true
 
+    - name: Let containers on this node reach Uptime Kuma
+      ansible.builtin.command: >-
+        ufw allow from 172.16.0.0/12
+        to {{ tailnet_ip.stdout }} port 3001 proto tcp
+      changed_when: true
+
     - name: Create the Caddy sites directory
       ansible.builtin.file:
         path: "{{ stack_dir }}/caddy-sites"

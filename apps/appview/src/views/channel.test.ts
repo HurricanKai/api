@@ -1757,6 +1757,26 @@ describe("ChannelViews.summaries", () => {
 		expect(summary).not.toHaveProperty("attachmentKind");
 	});
 
+	it("reports a GIF upload as gif and other images as image", async () => {
+		const blob = (mimeType: string) => {
+			return {
+				blob: { $type: "blob", ref: { $link: ATTACHMENT_CID }, mimeType, size: 10 },
+			};
+		};
+
+		await putMessage(nextTid(), { text: "", attachments: [blob("image/gif")] });
+
+		const [gif] = await summariesFor(AUTHOR_B);
+
+		expect(gif).toMatchObject({ attachmentKind: "gif", attachmentCount: 1 });
+
+		await putMessage(nextTid(), { text: "", attachments: [blob("image/png")] });
+
+		const [image] = await summariesFor(AUTHOR_B);
+
+		expect(image).toMatchObject({ attachmentKind: "image", attachmentCount: 1 });
+	});
+
 	it("carries the latest message's facets and drops custom emoji the policy disallows", async () => {
 		const own = `at://${COMMUNITY}/blue.moji.collection.item/kek`;
 		const foreign = "at://did:plc:otherspaceotherspaceother/blue.moji.collection.item/owl";

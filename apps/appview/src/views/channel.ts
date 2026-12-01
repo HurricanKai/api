@@ -120,6 +120,7 @@ const isBridged = (row: MessageRow): boolean => {
 };
 
 const attachmentKindOf = (mimeType: string) => {
+	if (mimeType === "image/gif") return "gif";
 	if (mimeType.startsWith("image/")) return "image";
 	if (mimeType.startsWith("video/")) return "video";
 

@@ -3,4 +3,4 @@
 "@colibri-social/appview": patch
 ---
 
-Channel summaries report a video as `attachmentKind: "video"`, so clients can preview it as a video.
+Channel summaries report a video as `attachmentKind: "video"` and a GIF as `attachmentKind: "gif"`, so clients can preview them as such.

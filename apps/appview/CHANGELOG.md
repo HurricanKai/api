@@ -1,5 +1,17 @@
 # @colibri-social/appview
 
+## 2.47.11
+
+### Patch Changes
+
+- cf38194: Fixes requests for a Space whose PDS is gone failing with `UpstreamFailure`. When the Space's PDS answers with a 4xx error or can't be reached, the AppView treats the Space as having no other managing AppView, caches that for a minute, and serves the request itself.
+- 96fab4c: Fixes the AppView crashing when Postgres closes an idle pooled connection, for example during a database restart or failover. The pool now drops the connection and logs `database.idleClientLost`.
+- Updated dependencies [96fab4c]
+  - @colibri-social/appview-db@0.28.2
+  - @colibri-social/community@2.21.6
+  - @colibri-social/notifications@1.13.6
+  - @colibri-social/projections@1.18.6
+
 ## 2.47.10
 
 ### Patch Changes

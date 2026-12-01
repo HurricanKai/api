@@ -1,5 +1,11 @@
 # @colibri-social/appview-db
 
+## 0.28.2
+
+### Patch Changes
+
+- 96fab4c: Fixes the AppView crashing when Postgres closes an idle pooled connection, for example during a database restart or failover. The pool now drops the connection and logs `database.idleClientLost`.
+
 ## 0.28.1
 
 ### Patch Changes

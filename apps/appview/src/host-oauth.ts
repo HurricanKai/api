@@ -50,7 +50,7 @@ export const hostOAuthMetadata = (
 	return {
 		client_id: `${base}${HOST_OAUTH_PATHS.metadata}`,
 		client_name: "Colibri",
-		client_uri: "https://colibri.social",
+		client_uri: base,
 		redirect_uris: [`${base}${HOST_OAUTH_PATHS.callback}`],
 		jwks_uri: `${base}${HOST_OAUTH_PATHS.jwks}`,
 		grant_types: ["authorization_code", "refresh_token"],

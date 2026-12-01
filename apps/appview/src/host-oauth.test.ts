@@ -39,6 +39,7 @@ describe("host sign-in client", () => {
 
 		expect(oauth.clientMetadata).toMatchObject({
 			client_id: `${PUBLIC_URL}${HOST_OAUTH_PATHS.metadata}`,
+			client_uri: PUBLIC_URL,
 			redirect_uris: [`${PUBLIC_URL}${HOST_OAUTH_PATHS.callback}`],
 			jwks_uri: `${PUBLIC_URL}${HOST_OAUTH_PATHS.jwks}`,
 			token_endpoint_auth_method: "private_key_jwt",

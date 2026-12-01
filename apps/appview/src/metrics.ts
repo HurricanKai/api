@@ -98,7 +98,7 @@ const GAUGES: Record<GaugeName, { name: string; description: string }> = {
 	},
 	polyfillUsers: {
 		name: "colibri_polyfill_users",
-		description: "Users whose Space repos this AppView knows a hosting mode for, by mode",
+		description: "Users whose Space repos this AppView stores, by mode",
 	},
 	polyfillBlobs: {
 		name: "colibri_polyfill_blobs",

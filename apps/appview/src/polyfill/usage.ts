@@ -1,5 +1,5 @@
 import type { Database } from "@colibri-social/appview-db";
-import { and, count, eq, ne, sql, sum } from "drizzle-orm";
+import { and, count, countDistinct, eq, ne, sql, sum } from "drizzle-orm";
 
 export const POLYFILL_USAGE_TTL_MS = 5 * 60 * 1000;
 
@@ -27,7 +27,6 @@ export const createPolyfillUsage = (database: Database, options: PolyfillUsageOp
 			: sql<number>`length(${tables.records.value})`;
 
 	const measure = async (): Promise<PolyfillUsage> => {
-		const actors = tables.polyfillActors;
 		const blobs = tables.polyfillBlobs;
 		const repos = tables.polyfillRepos;
 		const records = tables.records;
@@ -35,11 +34,12 @@ export const createPolyfillUsage = (database: Database, options: PolyfillUsageOp
 		const [users, [blobTotals], [recordTotals]] = await Promise.all([
 			db
 				.select({
-					mode: actors.mode,
-					count: count(),
+					mode: repos.mode,
+					count: countDistinct(repos.author),
 				})
-				.from(actors)
-				.groupBy(actors.mode),
+				.from(repos)
+				.where(ne(repos.mode, "native"))
+				.groupBy(repos.mode),
 			db.select({ count: count(), bytes: sum(blobs.size) }).from(blobs),
 			db
 				.select({ bytes: sum(recordSize) })

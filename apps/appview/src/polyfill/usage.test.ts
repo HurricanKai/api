@@ -5,6 +5,7 @@ import { createPolyfillUsage } from "./usage.js";
 const NOW = "2026-11-27T12:00:00.000Z";
 const POLYFILLED = "did:plc:polyfilledxxxxxxxxxxxxxxx";
 const NATIVE = "did:plc:nativexxxxxxxxxxxxxxxxxxx";
+const SYNCED_ONLY = "did:plc:syncedonlyxxxxxxxxxxxxxx";
 
 const SPACE =
 	"at:space/did:plc:spacexxxxxxxxxxxxxxxxxxxxx/social.colibri.beta.channel.text/general";
@@ -31,6 +32,7 @@ beforeEach(async () => {
 	await db.insert(tables.polyfillActors).values([
 		{ did: POLYFILLED, mode: "polyfill", checkedAt: NOW },
 		{ did: NATIVE, mode: "native", checkedAt: NOW },
+		{ did: SYNCED_ONLY, mode: "polyfill", checkedAt: NOW },
 	]);
 
 	await db.insert(tables.polyfillRepos).values([
@@ -70,15 +72,10 @@ afterEach(async () => {
 });
 
 describe("createPolyfillUsage", () => {
-	it("counts users by mode, blobs and the storage polyfilled repos take", async () => {
+	it("counts users with hosted repos by mode, blobs and the storage polyfilled repos take", async () => {
 		const usage = await createPolyfillUsage(database).read();
 
-		expect(usage.users).toEqual(
-			expect.arrayContaining([
-				{ mode: "polyfill", count: 1 },
-				{ mode: "native", count: 1 },
-			]),
-		);
+		expect(usage.users).toEqual([{ mode: "polyfill", count: 1 }]);
 
 		expect(usage.blobs).toBe(2);
 		expect(usage.blobBytes).toBe(3_500);

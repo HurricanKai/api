@@ -283,6 +283,11 @@ type Preferences = { $type?: "social.colibri.beta.actor.defs#preferences";
   "shareActivity"?:boolean;
 
   /**
+   * Which listening activities others see. all shows every live one. A source shows only one, preferring that source.
+   */
+  "listeningSource"?:"all" | "teal.fm" | "rocksky.app" | "atradio.fm" | l.UnknownString;
+
+  /**
    * Notification levels the user set for single communities. A community without an entry follows notificationLevel.
    */
   "spaceNotifications"?:(SpaceNotification)[];
@@ -315,7 +320,7 @@ type Preferences = { $type?: "social.colibri.beta.actor.defs#preferences";
 export type { Preferences };
 
 /** The authenticated user's own settings, as the AppView currently holds them. */
-const preferences = /*#__PURE__*/ l.typedObject<Preferences>($nsid, "preferences", /*#__PURE__*/ l.object({"notificationLevel":/*#__PURE__*/ l.string<{"knownValues":["all","mentionsAndReplies","nothing"]}>(),"communityOrder":/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"did"}), ),"mutes":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<Mute>((() => mute) as any), ),"gifFavorites":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<EmbedDefs.GifView>((() => EmbedDefs.gifView) as any), ),"shareActivity":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"spaceNotifications":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<SpaceNotification>((() => spaceNotification) as any), )),"spaceModerations":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<SpaceModeration>((() => spaceModeration) as any), )),"blocks":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<Block>((() => block) as any), )),"leftThreads":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<LeftThread>((() => leftThread) as any), )),"clientPreferences":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<ClientPreferences>((() => clientPreferences) as any)),"composerState":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<ComposerState>((() => composerState) as any))}));
+const preferences = /*#__PURE__*/ l.typedObject<Preferences>($nsid, "preferences", /*#__PURE__*/ l.object({"notificationLevel":/*#__PURE__*/ l.string<{"knownValues":["all","mentionsAndReplies","nothing"]}>(),"communityOrder":/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"did"}), ),"mutes":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<Mute>((() => mute) as any), ),"gifFavorites":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<EmbedDefs.GifView>((() => EmbedDefs.gifView) as any), ),"shareActivity":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"listeningSource":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["all","teal.fm","rocksky.app","atradio.fm"]}>()),"spaceNotifications":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<SpaceNotification>((() => spaceNotification) as any), )),"spaceModerations":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<SpaceModeration>((() => spaceModeration) as any), )),"blocks":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<Block>((() => block) as any), )),"leftThreads":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<LeftThread>((() => leftThread) as any), )),"clientPreferences":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<ClientPreferences>((() => clientPreferences) as any)),"composerState":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<ComposerState>((() => composerState) as any))}));
 
 export { preferences };
 

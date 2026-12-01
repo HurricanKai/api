@@ -47,6 +47,7 @@ export type NotificationKind = "mention" | "reply" | "message";
 export type NotificationLevel = "all" | "mentionsAndReplies" | "nothing";
 export type OnlineState = "online" | "away" | "dnd" | "offline";
 export type ActivityKind = "listening" | "playing" | "streaming";
+export type ListeningSource = "all" | "teal.fm" | "rocksky.app" | "atradio.fm";
 export type PushProvider = "webpush" | "fcm" | "apns";
 export type PushPlatform = "web" | "ios" | "android" | "macos";
 export type PushEnvironment = "sandbox" | "production";
@@ -571,6 +572,7 @@ export const actorSettings = pgTable("actor_settings", {
 		.notNull()
 		.$defaultFn(() => []),
 	shareActivity: flag("share_activity").notNull().default(false),
+	listeningSource: text("listening_source").notNull().$type<ListeningSource>().default("all"),
 	clientPreferences: json<ClientPreferences>("client_preferences").notNull().default({}),
 	composerState: json<ComposerState>("composer_state").notNull().default({}),
 });

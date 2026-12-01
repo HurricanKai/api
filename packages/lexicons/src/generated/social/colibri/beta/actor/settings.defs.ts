@@ -32,12 +32,17 @@ type Main = { $type: "social.colibri.beta.actor.settings";
   /**
    * Whether the AppView may read the user's listening records from the services they publish to and show what they are playing to others.
    */
-  "shareActivity"?:boolean };
+  "shareActivity"?:boolean;
+
+  /**
+   * Which listening activities others see. all shows every live one. A source shows only one: that source's activity when it is live, otherwise the newest live one.
+   */
+  "listeningSource"?:"all" | "teal.fm" | "rocksky.app" | "atradio.fm" | l.UnknownString };
 
 export type { Main };
 
 /** A user's Colibri settings. */
-const main = /*#__PURE__*/ l.record<"literal:self", Main>("literal:self", $nsid, /*#__PURE__*/ l.object({"notificationLevel":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.string<{"knownValues":["all","mentionsAndReplies","nothing"]}>(), "all")),"communityOrder":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"did"}), )),"gifFavorites":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<EmbedDefs.GifView>((() => EmbedDefs.gifView) as any), )),"shareActivity":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false))}));
+const main = /*#__PURE__*/ l.record<"literal:self", Main>("literal:self", $nsid, /*#__PURE__*/ l.object({"notificationLevel":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.string<{"knownValues":["all","mentionsAndReplies","nothing"]}>(), "all")),"communityOrder":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"did"}), )),"gifFavorites":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<EmbedDefs.GifView>((() => EmbedDefs.gifView) as any), )),"shareActivity":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false)),"listeningSource":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.string<{"knownValues":["all","teal.fm","rocksky.app","atradio.fm"]}>(), "all"))}));
 
 export { main };
 

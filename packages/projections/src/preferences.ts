@@ -2,6 +2,7 @@ import type {
 	ClientPreferences,
 	ComposerState,
 	GifFavorite,
+	ListeningSource,
 	NotificationLevel,
 } from "@colibri-social/appview-db";
 import type { social } from "@colibri-social/lexicons";
@@ -18,6 +19,17 @@ const NOTIFICATION_LEVELS: ReadonlySet<string> = new Set<NotificationLevel>([
 
 export const isNotificationLevel = (value: string): value is NotificationLevel => {
 	return NOTIFICATION_LEVELS.has(value);
+};
+
+const LISTENING_SOURCE_VALUES: ReadonlySet<string> = new Set<ListeningSource>([
+	"all",
+	"teal.fm",
+	"rocksky.app",
+	"atradio.fm",
+]);
+
+export const isListeningSource = (value: string): value is ListeningSource => {
+	return LISTENING_SOURCE_VALUES.has(value);
 };
 
 const withoutUndefined = <T extends object>(value: T): T => {

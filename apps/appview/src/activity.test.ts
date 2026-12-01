@@ -1,4 +1,8 @@
-import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
+import {
+	type ListeningSource,
+	openTestDatabase,
+	type TestDatabase,
+} from "@colibri-social/appview-db";
 import { createTtlCache, type TtlCache } from "@colibri-social/embeds";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +27,7 @@ import {
 	TEAL_STATUS_COLLECTION,
 } from "./activity-providers.js";
 import type { AppContext } from "./context.js";
-import { loadActorActivities } from "./views/activity.js";
+import { loadActorActivities, pickListening } from "./views/activity.js";
 import type { ServerFrame } from "./ws/events.js";
 
 const published = new Map<string, unknown>();
@@ -773,6 +777,99 @@ describe("loadActorActivities", () => {
 			.where(eq(database.tables.actorActivity.did, ACTOR));
 
 		expect(await loadActorActivities(ctx, ACTOR)).toEqual([]);
+	});
+});
+
+describe("listening source", () => {
+	const seedLive = async () => {
+		const live = [
+			{ source: "teal.fm", kind: "listening", title: "Sick Like You", startedAt: "13:18:00" },
+			{
+				source: "rocksky.app",
+				kind: "listening",
+				title: "The Diary of Jane",
+				startedAt: "13:19:00",
+			},
+			{ source: "atradio.fm", kind: "listening", title: "Rock Antenne", startedAt: "13:15:00" },
+			{
+				source: "atmosphere.games",
+				kind: "playing",
+				title: "Wuthering Waves",
+				startedAt: "13:10:00",
+			},
+		] as const;
+
+		await database.db.insert(database.tables.actorActivity).values(
+			live.map((activity) => ({
+				did: ACTOR,
+				kind: activity.kind,
+				title: activity.title,
+				source: activity.source,
+				startedAt: `2026-08-25T${activity.startedAt}.000Z`,
+				endsAt: "2026-08-25T14:00:00.000Z",
+				updatedAt: "2026-08-25T13:19:00.000Z",
+			})),
+		);
+	};
+
+	const preferring = async (listeningSource: ListeningSource) => {
+		await database.db
+			.update(database.tables.actorSettings)
+			.set({ listeningSource })
+			.where(eq(database.tables.actorSettings.did, ACTOR));
+	};
+
+	const shownSources = async () => {
+		return (await loadActorActivities(ctx, ACTOR)).map((activity) => activity.source);
+	};
+
+	it("shows every listening activity by default", async () => {
+		await sharing(true);
+		await seedLive();
+
+		expect(await shownSources()).toEqual([
+			"rocksky.app",
+			"teal.fm",
+			"atradio.fm",
+			"atmosphere.games",
+		]);
+	});
+
+	it("shows only the preferred source when it is live", async () => {
+		await sharing(true);
+		await seedLive();
+		await preferring("atradio.fm");
+
+		expect(await shownSources()).toEqual(["atradio.fm", "atmosphere.games"]);
+	});
+
+	it("falls back to the newest listening activity when the preferred source is not live", async () => {
+		await sharing(true);
+		await seedLive();
+		await preferring("teal.fm");
+
+		await database.db
+			.delete(database.tables.actorActivity)
+			.where(eq(database.tables.actorActivity.source, "teal.fm"));
+
+		expect(await shownSources()).toEqual(["rocksky.app", "atmosphere.games"]);
+	});
+});
+
+describe("pickListening", () => {
+	const rows = [{ source: "rocksky.app" }, { source: "atmosphere.games" }, { source: "teal.fm" }];
+
+	it("keeps games next to the single listening activity", () => {
+		expect(pickListening(rows, "teal.fm")).toEqual([
+			{ source: "atmosphere.games" },
+			{ source: "teal.fm" },
+		]);
+	});
+
+	it("leaves games alone when nothing is listening", () => {
+		expect(pickListening([{ source: "atmosphere.games" }], "teal.fm")).toEqual([
+			{ source: "atmosphere.games" },
+		]);
 	});
 });
 

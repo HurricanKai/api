@@ -92,6 +92,7 @@ export const loadPreferences = async (ctx: AppContext, callerDid: string): Promi
 		})),
 		gifFavorites: (settings?.gifFavorites ?? []).map(toGifView),
 		shareActivity: settings?.shareActivity ?? false,
+		listeningSource: settings?.listeningSource ?? "all",
 		spaceNotifications: spaceNotificationRows.map((row) => ({
 			community: asDid(row.community),
 			level: row.level,

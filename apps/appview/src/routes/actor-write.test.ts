@@ -194,6 +194,26 @@ describe("putSettings", () => {
 
 		expect(rows).toEqual([]);
 	});
+
+	it("shows every listening source until the caller picks one", async () => {
+		const result = await handlePutSettings(ctx, CALLER, {});
+
+		expect(result.preferences.listeningSource).toBe("all");
+	});
+
+	it("records the preferred listening source and keeps it when the field is absent", async () => {
+		await handlePutSettings(ctx, CALLER, { listeningSource: "atradio.fm" });
+
+		const result = await handlePutSettings(ctx, CALLER, { shareActivity: true });
+
+		expect(result.preferences.listeningSource).toBe("atradio.fm");
+	});
+
+	it("rejects an unknown listening source", async () => {
+		await expect(
+			handlePutSettings(ctx, CALLER, { listeningSource: "spotify.com" }),
+		).rejects.toThrow("unknown listening source 'spotify.com'");
+	});
 });
 
 const asPreferencesOutput = (body: unknown): void => {

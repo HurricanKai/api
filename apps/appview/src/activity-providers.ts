@@ -12,6 +12,12 @@ export const ROCKSKY_SOURCE = "rocksky.app";
 export const ATRADIO_SOURCE = "atradio.fm";
 export const GAMES_SOURCE = "atmosphere.games";
 
+export const LISTENING_SOURCES: ReadonlySet<string> = new Set([
+	TEAL_SOURCE,
+	ROCKSKY_SOURCE,
+	ATRADIO_SOURCE,
+]);
+
 const LISTENING = "listening" satisfies ActivityKind;
 const PLAYING = "playing" satisfies ActivityKind;
 const MAX_TEXT = 256;

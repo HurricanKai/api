@@ -1,5 +1,7 @@
+import type { ListeningSource } from "@colibri-social/appview-db";
 import { asDatetime, asUri, type social } from "@colibri-social/lexicons";
 import { and, eq, inArray } from "drizzle-orm";
+import { LISTENING_SOURCES } from "../activity-providers.js";
 import type { AppContext } from "../context.js";
 import { embedMediaUrl } from "../embed-token.js";
 
@@ -83,6 +85,19 @@ const startedFirst = (left: ActivityRow, right: ActivityRow): number => {
 	return left.source.localeCompare(right.source);
 };
 
+export const pickListening = <Row extends Pick<ActivityRow, "source">>(
+	newestFirst: readonly Row[],
+	listeningSource: ListeningSource,
+): Row[] => {
+	if (listeningSource === "all") return [...newestFirst];
+
+	const listening = newestFirst.filter((row) => LISTENING_SOURCES.has(row.source));
+
+	const shown = listening.find((row) => row.source === listeningSource) ?? listening[0];
+
+	return newestFirst.filter((row) => !LISTENING_SOURCES.has(row.source) || row === shown);
+};
+
 export const loadActivities = async (
 	ctx: AppContext,
 	dids: readonly string[],
@@ -94,7 +109,10 @@ export const loadActivities = async (
 	const { db, tables } = ctx.database;
 
 	const rows = await db
-		.select({ activity: tables.actorActivity })
+		.select({
+			activity: tables.actorActivity,
+			listeningSource: tables.actorSettings.listeningSource,
+		})
 		.from(tables.actorActivity)
 		.innerJoin(tables.actorSettings, eq(tables.actorSettings.did, tables.actorActivity.did))
 		.where(
@@ -106,8 +124,11 @@ export const loadActivities = async (
 
 	const now = Date.now();
 	const current = new Map<string, ActivityRow[]>();
+	const preferred = new Map<string, ListeningSource>();
 
-	for (const { activity } of rows) {
+	for (const { activity, listeningSource } of rows) {
+		preferred.set(activity.did, listeningSource);
+
 		if (!activityIsCurrent(activity, now)) continue;
 
 		const forDid = current.get(activity.did) ?? [];
@@ -117,9 +138,11 @@ export const loadActivities = async (
 	}
 
 	for (const [did, forDid] of current) {
+		const shown = pickListening(forDid.sort(startedFirst), preferred.get(did) ?? "all");
+
 		out.set(
 			did,
-			forDid.sort(startedFirst).map((row) => activityView(ctx, row)),
+			shown.map((row) => activityView(ctx, row)),
 		);
 	}
 

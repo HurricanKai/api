@@ -1,0 +1,1 @@
+ALTER TABLE "actor_settings" ADD COLUMN "listening_source" text DEFAULT 'all' NOT NULL;

@@ -1,6 +1,11 @@
 import { AtUri } from "@atproto/syntax";
 import { InvalidRequestError } from "@atproto/xrpc-server";
-import type { NotificationLevel, OnlineState, ReactionEmojiRef } from "@colibri-social/appview-db";
+import type {
+	ListeningSource,
+	NotificationLevel,
+	OnlineState,
+	ReactionEmojiRef,
+} from "@colibri-social/appview-db";
 import { emojiRegistry } from "@colibri-social/emoji";
 import {
 	asDatetime,
@@ -10,13 +15,14 @@ import {
 	spaceTypeOf,
 } from "@colibri-social/lexicons";
 import {
+	isListeningSource,
 	isNotificationLevel,
 	toStoredClientPreferences,
 	toStoredComposerState,
 } from "@colibri-social/projections";
 import { nextTid, parseSpaceRef, SpaceCredentialError } from "@colibri-social/space";
 import { and, eq, inArray, notInArray } from "drizzle-orm";
-import { setActivitySharing } from "../activity.js";
+import { announceActivity, setActivitySharing } from "../activity.js";
 import { announceToCommunities, preferencesEvent, presenceEvent } from "../announce.js";
 import type { AppContext } from "../context.js";
 import { isOnlineState, presenceOf } from "../presence.js";
@@ -43,6 +49,14 @@ const soleOwnerOfCommunity = () => {
 const assertNotificationLevel = (value: string): NotificationLevel => {
 	if (!isNotificationLevel(value)) {
 		throw new InvalidRequestError(`unknown notification level '${value}'`, "InvalidRequest");
+	}
+
+	return value;
+};
+
+const assertListeningSource = (value: string): ListeningSource => {
+	if (!isListeningSource(value)) {
+		throw new InvalidRequestError(`unknown listening source '${value}'`, "InvalidRequest");
 	}
 
 	return value;
@@ -95,6 +109,7 @@ export const handlePutSettings = async (
 		communityOrder?: string[];
 		gifFavorites?: social.colibri.beta.embed.defs.GifView[];
 		shareActivity?: boolean;
+		listeningSource?: string;
 		clientPreferences?: social.colibri.beta.actor.defs.ClientPreferences;
 		composerState?: social.colibri.beta.actor.defs.ComposerState;
 	},
@@ -103,6 +118,9 @@ export const handlePutSettings = async (
 		input.notificationLevel === undefined
 			? undefined
 			: assertNotificationLevel(input.notificationLevel);
+
+	const listeningSource =
+		input.listeningSource === undefined ? undefined : assertListeningSource(input.listeningSource);
 
 	const [existing] = await ctx.database.db
 		.select()
@@ -116,6 +134,7 @@ export const handlePutSettings = async (
 		communityOrder: input.communityOrder ?? existing?.communityOrder ?? [],
 		gifFavorites: input.gifFavorites?.map(toGifFavorite) ?? existing?.gifFavorites ?? [],
 		shareActivity: input.shareActivity ?? existing?.shareActivity ?? false,
+		listeningSource: listeningSource ?? existing?.listeningSource ?? ("all" as const),
 		clientPreferences:
 			input.clientPreferences === undefined
 				? (existing?.clientPreferences ?? {})
@@ -137,6 +156,10 @@ export const handlePutSettings = async (
 		);
 
 		if (!row.shareActivity) await changed;
+	} else if (row.shareActivity && row.listeningSource !== (existing?.listeningSource ?? "all")) {
+		await announceActivity(ctx, callerDid).catch((error: unknown) =>
+			ctx.log.warn({ err: error }, "activity.listeningSourceChangeFailed"),
+		);
 	}
 
 	return { preferences: await announcePreferences(ctx, callerDid) };

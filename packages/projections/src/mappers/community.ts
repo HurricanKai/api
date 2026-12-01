@@ -8,7 +8,7 @@ import {
 	SPACE_TYPES,
 	social,
 } from "@colibri-social/lexicons";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull, notInArray } from "drizzle-orm";
 import type { ProjectionDeps, RecordRef } from "../context.js";
 import { communityOf, type Projector } from "../projector.js";
 
@@ -161,6 +161,21 @@ export const communitySettings: Projector<social.colibri.beta.community.settings
 					),
 			),
 		);
+
+		await Promise.all(
+			(value.channelOrder ?? []).map((skey, position) =>
+				deps.db
+					.update(deps.tables.channels)
+					.set({ position })
+					.where(
+						and(
+							eq(deps.tables.channels.community, community),
+							eq(deps.tables.channels.skey, skey),
+							isNull(deps.tables.channels.category),
+						),
+					),
+			),
+		);
 	},
 	remove: async (deps, ref) => {
 		const community = communityOf(ref.space);
@@ -218,6 +233,20 @@ export const category: Projector<social.colibri.beta.category.Main> = {
 					),
 			),
 		);
+
+		const listed = [
+			eq(deps.tables.channels.community, community),
+			eq(deps.tables.channels.category, ref.rkey),
+		];
+
+		if (value.channelOrder.length > 0) {
+			listed.push(notInArray(deps.tables.channels.skey, [...value.channelOrder]));
+		}
+
+		await deps.db
+			.update(deps.tables.channels)
+			.set({ category: null })
+			.where(and(...listed));
 	},
 	remove: async (deps, ref) => {
 		const community = communityOf(ref.space);

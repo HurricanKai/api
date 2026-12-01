@@ -264,6 +264,72 @@ describe("community projections", () => {
 		expect(row?.position).toBe(4);
 	});
 
+	it("moves a channel out of a category that stops listing it", async () => {
+		await applyChange(
+			deps,
+			put(TEXT_CHANNEL, COMMUNITY, "social.colibri.beta.channel", SELF, {
+				$type: "social.colibri.beta.channel",
+				name: "general",
+			}),
+		);
+
+		await applyChange(
+			deps,
+			put(SPACES.configuration, COMMUNITY, "social.colibri.beta.category", "3lkcat1", {
+				$type: "social.colibri.beta.category",
+				name: "Text",
+				channelOrder: ["3lkchannel1"],
+			}),
+		);
+
+		await applyChange(
+			deps,
+			put(SPACES.configuration, COMMUNITY, "social.colibri.beta.category", "3lkcat1", {
+				$type: "social.colibri.beta.category",
+				name: "Text",
+				channelOrder: [],
+			}),
+		);
+
+		const [row] = await database.db.select().from(database.tables.channels);
+
+		expect(row?.category).toBeNull();
+	});
+
+	it("orders the channels outside any category from the settings record", async () => {
+		const second = channelSpace(COMMUNITY, "social.colibri.beta.channel.text", "3lkchannel2");
+
+		const channels: Array<[string, string]> = [
+			[TEXT_CHANNEL, "general"],
+			[second, "random"],
+		];
+
+		for (const [space, name] of channels) {
+			await applyChange(
+				deps,
+				put(space, COMMUNITY, "social.colibri.beta.channel", SELF, {
+					$type: "social.colibri.beta.channel",
+					name,
+				}),
+			);
+		}
+
+		await applyChange(
+			deps,
+			put(SPACES.configuration, COMMUNITY, "social.colibri.beta.community.settings", SELF, {
+				$type: "social.colibri.beta.community.settings",
+				categoryOrder: [],
+				channelOrder: ["3lkchannel2", "3lkchannel1"],
+				requiresApprovalToJoin: false,
+			}),
+		);
+
+		const rows = await database.db.select().from(database.tables.channels);
+		const positions = Object.fromEntries(rows.map((row) => [row.skey, row.position]));
+
+		expect(positions).toEqual({ "3lkchannel1": 1, "3lkchannel2": 0 });
+	});
+
 	it("projects a category's permissions and announces them as an authz change", async () => {
 		await applyChange(
 			deps,

@@ -4,11 +4,12 @@ import {
 	customEmojiPolicy,
 } from "@colibri-social/community";
 import { COLLECTIONS, communitySpaces, SELF } from "@colibri-social/lexicons";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 
 export type SettingsPatch = {
 	categoryOrder?: readonly string[];
+	channelOrder?: readonly string[];
 	requiresApprovalToJoin?: boolean;
 	linkEmbeds?: boolean;
 	overrideUserNameColors?: boolean;
@@ -30,6 +31,21 @@ export const currentCategoryOrder = async (
 	return rows.map((row) => row.rkey);
 };
 
+export const currentUncategorizedOrder = async (
+	ctx: AppContext,
+	community: string,
+): Promise<string[]> => {
+	const { channels } = ctx.database.tables;
+
+	const rows = await ctx.database.db
+		.select({ skey: channels.skey })
+		.from(channels)
+		.where(and(eq(channels.community, community), isNull(channels.category)))
+		.orderBy(asc(channels.position), asc(channels.skey));
+
+	return rows.map((row) => row.skey);
+};
+
 export const writeCommunitySettings = async (
 	ctx: AppContext,
 	writer: CommunityWriter,
@@ -41,6 +57,7 @@ export const writeCommunitySettings = async (
 	if (!row) return;
 
 	const categoryOrder = patch.categoryOrder ?? (await currentCategoryOrder(ctx, community));
+	const channelOrder = patch.channelOrder ?? (await currentUncategorizedOrder(ctx, community));
 	const labelers = patch.labelers ?? row.labelers;
 	const overrideUserNameColors = patch.overrideUserNameColors ?? row.overrideUserNameColors;
 	const hideOwnerBadge = patch.hideOwnerBadge ?? row.hideOwnerBadge;
@@ -53,6 +70,7 @@ export const writeCommunitySettings = async (
 		record: {
 			$type: COLLECTIONS.communitySettings,
 			categoryOrder: [...categoryOrder],
+			...(channelOrder.length ? { channelOrder: [...channelOrder] } : {}),
 			requiresApprovalToJoin: patch.requiresApprovalToJoin ?? row.requiresApproval,
 			linkEmbeds: patch.linkEmbeds ?? row.linkEmbeds,
 			...(overrideUserNameColors ? { overrideUserNameColors: true } : {}),

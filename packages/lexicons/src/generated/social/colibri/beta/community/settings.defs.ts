@@ -19,6 +19,11 @@ type Main = { $type: "social.colibri.beta.community.settings";
   "categoryOrder":(l.RecordKeyString)[];
 
   /**
+   * The order of the channels outside any category. They are displayed above the first category.
+   */
+  "channelOrder"?:(l.RecordKeyString)[];
+
+  /**
    * Whether joining produces an application a moderator must approve.
    */
   "requiresApprovalToJoin":boolean;
@@ -51,7 +56,7 @@ type Main = { $type: "social.colibri.beta.community.settings";
 export type { Main };
 
 /** A community's operational settings. Separate from the profile record so the two have different read audiences. */
-const main = /*#__PURE__*/ l.record<"literal:self", Main>("literal:self", $nsid, /*#__PURE__*/ l.object({"categoryOrder":/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"record-key"}), ),"requiresApprovalToJoin":/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false),"linkEmbeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), true)),"overrideUserNameColors":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false)),"hideOwnerBadge":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false)),"customEmoji":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.string<{"knownValues":["all","local","none"]}>(), "all")),"labelers":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"did"}), ))}));
+const main = /*#__PURE__*/ l.record<"literal:self", Main>("literal:self", $nsid, /*#__PURE__*/ l.object({"categoryOrder":/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"record-key"}), ),"channelOrder":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"record-key"}), )),"requiresApprovalToJoin":/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false),"linkEmbeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), true)),"overrideUserNameColors":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false)),"hideOwnerBadge":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false)),"customEmoji":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.string<{"knownValues":["all","local","none"]}>(), "all")),"labelers":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"did"}), ))}));
 
 export { main };
 

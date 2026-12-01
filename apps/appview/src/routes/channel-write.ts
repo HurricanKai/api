@@ -1,5 +1,5 @@
 import { InvalidRequestError } from "@atproto/xrpc-server";
-import { type CommunityWriter, has } from "@colibri-social/community";
+import { type ActorAuthz, type CommunityWriter, has } from "@colibri-social/community";
 import {
 	COLLECTIONS,
 	type PermissionOverrideShape,
@@ -8,7 +8,7 @@ import {
 } from "@colibri-social/lexicons";
 import { parseSpaceRef } from "@colibri-social/space";
 import { and, eq } from "drizzle-orm";
-import { categoryEvent } from "../announce.js";
+import { categoryEvent, channelEvent } from "../announce.js";
 import {
 	failureCode,
 	loadChannelPlacements,
@@ -28,6 +28,7 @@ import {
 	currentOverrides,
 	overridesRecordFields,
 } from "./permission-overrides.js";
+import { currentUncategorizedOrder, writeCommunitySettings } from "./settings.js";
 import type { RouteDeps } from "./types.js";
 
 type ChannelRow = Awaited<ReturnType<typeof loadChannelRow>>;
@@ -172,6 +173,27 @@ const dropFromCategories = async (
 	}
 };
 
+const writeUncategorizedOrder = async (
+	ctx: AppContext,
+	writer: CommunityWriter,
+	community: string,
+	place: (order: string[]) => string[],
+): Promise<string[]> => {
+	const order = place(await currentUncategorizedOrder(ctx, community));
+
+	await writeCommunitySettings(ctx, writer, community, { channelOrder: order });
+
+	return order;
+};
+
+const withoutChannel = (skey: string) => {
+	return (order: string[]) => order.filter((entry) => entry !== skey);
+};
+
+const appendChannel = (skey: string) => {
+	return (order: string[]) => [...withoutChannel(skey)(order), skey];
+};
+
 export const handleCreateChannel = async (
 	ctx: AppContext,
 	writer: CommunityWriter,
@@ -222,6 +244,10 @@ export const handleCreateChannel = async (
 			await writeCategoryOrder(writer, community, category, [...order, skey]);
 
 			position = order.length;
+		} else {
+			const order = await writeUncategorizedOrder(ctx, writer, community, appendChannel(skey));
+
+			position = order.length - 1;
 		}
 
 		const row = {
@@ -261,12 +287,17 @@ export const handleUpdateChannel = async (
 		name?: string;
 		description?: string;
 		category?: string;
+		removeCategory?: boolean;
 		linkEmbeds?: boolean;
 		removeLinkEmbeds?: boolean;
 		permissionOverrides?: readonly PermissionOverrideShape[];
 	},
 ): Promise<{ channel: ChannelView }> => {
 	try {
+		if (input.removeCategory && input.category !== undefined) {
+			throw invalidRequest("removeCategory can't be combined with category");
+		}
+
 		const existing = await loadChannelRow(ctx, space);
 
 		if (!existing) throw channelNotFound(space);
@@ -323,6 +354,13 @@ export const handleUpdateChannel = async (
 			]);
 
 			category = nextCategory.rkey;
+		}
+
+		if (input.removeCategory && existing.category !== null) {
+			await dropFromCategories(ctx, writer, community, existing.skey);
+			await writeUncategorizedOrder(ctx, writer, community, appendChannel(existing.skey));
+
+			category = null;
 		}
 
 		const name = input.name ?? existing.name;
@@ -385,7 +423,11 @@ export const handleDeleteChannel = async (
 		await ctx.provisioner.deleteChannel(host, space);
 		ctx.announce.channelChanged(community, space, "delete");
 
-		await dropFromCategories(ctx, writer, community, existing.skey).catch((error: unknown) =>
+		const dropOrder = existing.category
+			? dropFromCategories(ctx, writer, community, existing.skey)
+			: writeUncategorizedOrder(ctx, writer, community, withoutChannel(existing.skey));
+
+		await dropOrder.catch((error: unknown) =>
 			ctx.log.warn({ community, space, code: failureCode(error) }, "channel.deleteOrderFailed"),
 		);
 
@@ -395,13 +437,59 @@ export const handleDeleteChannel = async (
 	}
 };
 
+const visibleChannels = async (
+	communities: CommunityViews,
+	community: string,
+	authz: ActorAuthz,
+): Promise<Set<string>> => {
+	const views = await communities.channels(community, authz);
+
+	return new Set(views.map((channel) => channel.space.split("/").pop() as string));
+};
+
+const reorderUncategorized = async (
+	ctx: AppContext,
+	writer: CommunityWriter,
+	communities: CommunityViews,
+	community: string,
+	authz: ActorAuthz,
+	channels: string[],
+): Promise<void> => {
+	const order = await currentUncategorizedOrder(ctx, community);
+	const visible = await visibleChannels(communities, community, authz);
+	const next = mergeVisibleOrder(order, visible, channels);
+
+	if (!next) {
+		throw invalidRequest(
+			"the given channels do not match the current set of channels outside any category",
+		);
+	}
+
+	if (sameOrder(next, order)) return;
+
+	await writeCommunitySettings(ctx, writer, community, { channelOrder: next });
+
+	const [first] = await ctx.database.db
+		.select({ space: ctx.database.tables.channels.space })
+		.from(ctx.database.tables.channels)
+		.where(
+			and(
+				eq(ctx.database.tables.channels.community, community),
+				eq(ctx.database.tables.channels.skey, next[0] as string),
+			),
+		)
+		.limit(1);
+
+	if (first) ctx.announce.toCommunity(community, channelEvent("update", community, first.space));
+};
+
 export const handleReorderChannels = async (
 	ctx: AppContext,
 	writer: CommunityWriter,
 	communities: CommunityViews,
 	community: string,
 	actor: string,
-	category: string,
+	category: string | undefined,
 	channels: string[],
 ): Promise<Record<string, never>> => {
 	try {
@@ -409,17 +497,19 @@ export const handleReorderChannels = async (
 
 		const authz = await requirePermission(ctx, community, actor, "channel.update");
 
+		if (category === undefined) {
+			await reorderUncategorized(ctx, writer, communities, community, authz, channels);
+
+			return {};
+		}
+
 		const existing = await loadCategoryRow(ctx, community, category);
 
 		if (!existing) throw categoryNotFound();
 
 		const { order } = await repairCategoryOrder(ctx, writer, community, existing);
 
-		const visible = new Set(
-			(await communities.channels(community, authz)).map(
-				(channel) => channel.space.split("/").pop() as string,
-			),
-		);
+		const visible = await visibleChannels(communities, community, authz);
 
 		const next = mergeVisibleOrder(order, visible, channels);
 
@@ -478,6 +568,7 @@ export const registerChannelWriteRoutes = ({ server, ctx, auth }: RouteDeps): vo
 					name: input.body.name,
 					description: input.body.description,
 					category: input.body.category,
+					removeCategory: input.body.removeCategory,
 					linkEmbeds: input.body.linkEmbeds,
 					removeLinkEmbeds: input.body.removeLinkEmbeds,
 					permissionOverrides: input.body.permissionOverrides,

@@ -14,7 +14,7 @@ export const $params = /*#__PURE__*/ l.params();
 
 export type $Params = l.InferOutput<typeof $params>;
 
-export const $input = /*#__PURE__*/ l.jsonPayload({"community":/*#__PURE__*/ l.string({"format":"did"}),"category":/*#__PURE__*/ l.string({"format":"record-key"}),"channels":/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"record-key"}), )});
+export const $input = /*#__PURE__*/ l.jsonPayload({"community":/*#__PURE__*/ l.string({"format":"did"}),"category":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"record-key"})),"channels":/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"record-key"}), )});
 
 export type $Input<B = l.BinaryData> = l.InferPayload<typeof $input, B>;
 export type $InputBody<B = l.BinaryData> = l.InferPayloadBody<typeof $input, B>;
@@ -24,7 +24,7 @@ export const $output = /*#__PURE__*/ l.jsonPayload({});
 export type $Output<B = l.BinaryData> = l.InferPayload<typeof $output, B>;
 export type $OutputBody<B = l.BinaryData> = l.InferPayloadBody<typeof $output, B>;
 
-/** Sets the channel order within one category. */
+/** Sets the channel order within one category, or of the channels outside any category. */
 const main = /*#__PURE__*/ l.procedure($nsid, $params, $input, $output, ["AuthRequired","Forbidden","CommunityNotFound","CategoryNotFound","InvalidRequest","CredentialsUnavailable"]);
 
 export { main };

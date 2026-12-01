@@ -16,7 +16,7 @@ export const $params = /*#__PURE__*/ l.params();
 
 export type $Params = l.InferOutput<typeof $params>;
 
-export const $input = /*#__PURE__*/ l.jsonPayload({"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"name":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"minLength":1,"maxLength":32})),"description":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":256})),"category":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"record-key"})),"linkEmbeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"removeLinkEmbeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"permissionOverrides":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<BetaDefs.PermissionOverride>((() => BetaDefs.permissionOverride) as any), {"maxLength":200}))});
+export const $input = /*#__PURE__*/ l.jsonPayload({"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"name":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"minLength":1,"maxLength":32})),"description":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":256})),"category":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"record-key"})),"removeCategory":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"linkEmbeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"removeLinkEmbeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"permissionOverrides":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<BetaDefs.PermissionOverride>((() => BetaDefs.permissionOverride) as any), {"maxLength":200}))});
 
 export type $Input<B = l.BinaryData> = l.InferPayload<typeof $input, B>;
 export type $InputBody<B = l.BinaryData> = l.InferPayloadBody<typeof $input, B>;

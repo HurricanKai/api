@@ -502,3 +502,99 @@ describe("creating a channel", () => {
 		});
 	});
 });
+
+const settingsOrders = () => {
+	return writes
+		.filter((write) => write.collection === COLLECTIONS.communitySettings)
+		.map((write) => (write.record as { channelOrder?: string[] }).channelOrder);
+};
+
+describe("channels outside any category", () => {
+	const LOOSE_SKEY = "3lkchannelzzzz0";
+
+	const reorderLoose = (channels: string[]) => {
+		return handleReorderChannels(
+			ctx,
+			fakeWriter(),
+			communities,
+			COMMUNITY,
+			ADMIN,
+			undefined,
+			channels,
+		);
+	};
+
+	beforeEach(async () => {
+		await database.db.insert(database.tables.spaces).values({
+			uri: SPACE,
+			authority: COMMUNITY,
+			spaceType: SPACE_TYPES.channelText,
+			skey: CHANNEL_SKEY,
+			community: COMMUNITY,
+			host: "https://pds.test",
+			createdAt: NOW,
+		});
+
+		await addChannel(LOOSE_SKEY, { category: null });
+	});
+
+	it("moves a channel out of its category to the end of the loose channels", async () => {
+		await database.db
+			.update(database.tables.channels)
+			.set({ category: CATEGORY })
+			.where(eq(database.tables.channels.space, SPACE));
+
+		await addChannel("3lkchannelaaaa0");
+		await addCategory(CATEGORY, [CHANNEL_SKEY, "3lkchannelaaaa0"]);
+
+		const { channel } = await update({ removeCategory: true });
+
+		expect(channel.category).toBeUndefined();
+		expect(categoryOrders(CATEGORY)).toEqual([["3lkchannelaaaa0"]]);
+		expect(settingsOrders()).toEqual([[LOOSE_SKEY, CHANNEL_SKEY]]);
+	});
+
+	it("rejects removeCategory together with a category", async () => {
+		await expect(update({ removeCategory: true, category: CATEGORY })).rejects.toMatchObject({
+			customErrorName: "InvalidRequest",
+		});
+	});
+
+	it("reorders the loose channels without a category", async () => {
+		await reorderLoose([LOOSE_SKEY, CHANNEL_SKEY]);
+
+		expect(settingsOrders()).toEqual([[LOOSE_SKEY, CHANNEL_SKEY]]);
+	});
+
+	it("leaves an unchanged order alone", async () => {
+		await reorderLoose([CHANNEL_SKEY, LOOSE_SKEY]);
+
+		expect(settingsOrders()).toEqual([]);
+	});
+
+	it("rejects channels that are not the loose set", async () => {
+		await expect(reorderLoose([LOOSE_SKEY])).rejects.toMatchObject({
+			customErrorName: "InvalidRequest",
+		});
+	});
+
+	it("appends a new channel without a category to the loose order", async () => {
+		await database.db
+			.update(database.tables.roles)
+			.set({ permissions: ["channel.create", "channel.update"] })
+			.where(eq(database.tables.roles.rkey, "admin"));
+
+		(ctx as unknown as { provisioner: object }).provisioner = {
+			createChannel: async () => {
+				return channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannelnew00");
+			},
+		};
+
+		await handleCreateChannel(ctx, fakeWriter(), communities, COMMUNITY, ADMIN, {
+			type: SPACE_TYPES.channelText,
+			name: "new",
+		});
+
+		expect(settingsOrders()).toEqual([[CHANNEL_SKEY, LOOSE_SKEY, "3lkchannelnew00"]]);
+	});
+});

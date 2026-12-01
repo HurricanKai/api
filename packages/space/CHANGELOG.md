@@ -1,5 +1,11 @@
 # @colibri-social/space
 
+## 0.13.2
+
+### Patch Changes
+
+- 1f14c06: Creating or reconnecting a Space on your own account works on PDSes that enforce space permissions. The sign-in asks for a new host permission set that covers the Space's own records, plus access to its emoji.
+
 ## 0.13.1
 
 ### Patch Changes

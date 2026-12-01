@@ -1,5 +1,15 @@
 # @colibri-social/appview-db
 
+## 0.29.0
+
+### Minor Changes
+
+- f0b4a91: Users can choose to show only one listening activity at a time. When they pick teal.fm, Rocksky or atradio, others see that app's activity while it's live and the newest other one when it isn't
+
+### Patch Changes
+
+- 3ebf0f6: The AppView joins every user to the Space set in `DEFAULT_COMMUNITY_DID` on their first signed-in request, whichever client they use and however they created their profile. A user who leaves that Space stays out.
+
 ## 0.28.2
 
 ### Patch Changes

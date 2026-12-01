@@ -1,7 +1,9 @@
 import {
+	emptySetHash,
 	REPO_REMOVED_TYPE,
 	REPO_WRITE_TYPE,
 	SpaceCredentialError,
+	setHashToBase64,
 	XrpcError,
 } from "@colibri-social/space";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -329,6 +331,55 @@ describe("sweeping a space", () => {
 		expect(dropped).toEqual([]);
 	});
 
+	it("probes an expected repo with nothing in it at most once an hour", async () => {
+		let now = new Date("2026-12-01T12:00:00.000Z");
+
+		cursors.set(ALICE, cursor(ALICE, null, { setHashBase64: setHashToBase64(emptySetHash()) }));
+
+		const pulled: string[] = [];
+
+		const { engine } = engineFor([], async (_space, author) => void pulled.push(author), {
+			expected: [ALICE],
+			now: () => now,
+		});
+
+		await engine.sweepSpace(SPACE);
+		await engine.drain();
+
+		now = new Date(now.getTime() + 5 * 60 * 1000);
+
+		await engine.sweepSpace(SPACE);
+		await engine.drain();
+
+		expect(pulled).toEqual([ALICE]);
+
+		now = new Date(now.getTime() + 60 * 60 * 1000);
+
+		await engine.sweepSpace(SPACE);
+		await engine.drain();
+
+		expect(pulled).toEqual([ALICE, ALICE]);
+	});
+
+	it("still syncs a listed writer whose last probe found nothing", async () => {
+		cursors.set(ALICE, cursor(ALICE, null, { setHashBase64: setHashToBase64(emptySetHash()) }));
+
+		const pulled: string[] = [];
+
+		const { engine } = engineFor(
+			[{ did: ALICE, rev: "3a" }],
+			async (_space, author) => void pulled.push(author),
+			{ expected: [ALICE] },
+		);
+
+		await engine.sweepSpace(SPACE);
+		await engine.drain();
+		await engine.sweepSpace(SPACE);
+		await engine.drain();
+
+		expect(pulled).toEqual([ALICE, ALICE]);
+	});
+
 	it("authorizes with a notify registration, and only once while it holds", async () => {
 		const { engine, credentials } = engineFor([], async () => undefined);
 
@@ -368,6 +419,40 @@ describe("write notifications", () => {
 		await engine.drain();
 
 		expect(pulled).toEqual([ALICE]);
+	});
+
+	it("pulls a notified repo ahead of sweep work already waiting", async () => {
+		const pulled: string[] = [];
+		const CAROL = "did:plc:carol";
+		const DAVE = "did:plc:dave";
+
+		let release: () => void = () => {
+			return undefined;
+		};
+
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+
+		const { engine } = engineFor(
+			[],
+			async (_space, author) => {
+				pulled.push(author);
+
+				if (author === ALICE) await held;
+			},
+			{
+				expected: [ALICE, BOB, CAROL],
+				engine: { concurrency: 1 },
+			},
+		);
+
+		await engine.sweepSpace(SPACE);
+		engine.notifyWrite(SPACE, DAVE);
+		release();
+		await engine.drain();
+
+		expect(pulled).toEqual([ALICE, DAVE, BOB, CAROL]);
 	});
 
 	it("collapses repeated notifications for the same repo into one pull", async () => {

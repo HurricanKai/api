@@ -188,4 +188,85 @@ describe("KeyedWorkQueue", () => {
 
 		expect(peak).toBe(2);
 	});
+
+	it("runs an urgent key before keys that were waiting in the normal lane", async () => {
+		const runs: string[] = [];
+		const gate = deferred();
+
+		const queue = new KeyedWorkQueue(
+			async (key) => {
+				runs.push(key);
+
+				if (key === "first") await gate.promise;
+			},
+			{ concurrency: 1 },
+		);
+
+		queue.push("first");
+		await Promise.resolve();
+		await Promise.resolve();
+		queue.pushAll(["a", "b"]);
+		queue.push("live", { urgent: true });
+		gate.resolve();
+		await queue.onIdle();
+
+		expect(runs).toEqual(["first", "live", "a", "b"]);
+	});
+
+	it("promotes a key already waiting in the normal lane when it is pushed as urgent", async () => {
+		const runs: string[] = [];
+		const gate = deferred();
+
+		const queue = new KeyedWorkQueue(
+			async (key) => {
+				runs.push(key);
+
+				if (key === "first") await gate.promise;
+			},
+			{ concurrency: 1 },
+		);
+
+		queue.push("first");
+		await Promise.resolve();
+		await Promise.resolve();
+		queue.pushAll(["a", "b", "c"]);
+		queue.push("c", { urgent: true });
+		gate.resolve();
+		await queue.onIdle();
+
+		expect(runs).toEqual(["first", "c", "a", "b"]);
+	});
+
+	it("re-runs a running key in the urgent lane when it was pushed as urgent", async () => {
+		const runs: string[] = [];
+		const gate = deferred();
+
+		const queue = new KeyedWorkQueue(
+			async (key) => {
+				runs.push(key);
+
+				if (runs.length === 1) await gate.promise;
+			},
+			{ concurrency: 1 },
+		);
+
+		queue.push("a");
+		await Promise.resolve();
+		await Promise.resolve();
+		queue.push("b");
+		queue.push("a", { urgent: true });
+		gate.resolve();
+		await queue.onIdle();
+
+		expect(runs).toEqual(["a", "a", "b"]);
+	});
+
+	it("counts both lanes as pending", () => {
+		const queue = new KeyedWorkQueue(async () => undefined, { concurrency: 1 });
+
+		queue.push("a");
+		queue.push("b", { urgent: true });
+
+		expect(queue.stats.pending).toBe(2);
+	});
 });

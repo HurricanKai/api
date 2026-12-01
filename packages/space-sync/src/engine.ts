@@ -4,7 +4,13 @@ import type {
 	SpaceCredentials,
 	WriterEntry,
 } from "@colibri-social/space";
-import { REPO_REMOVED_TYPE, SpaceCredentialError, XrpcError } from "@colibri-social/space";
+import {
+	emptySetHash,
+	REPO_REMOVED_TYPE,
+	SpaceCredentialError,
+	setHashToBase64,
+	XrpcError,
+} from "@colibri-social/space";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { Emitter } from "./emitter.js";
 import { KeyedWorkQueue } from "./queue.js";
@@ -126,6 +132,16 @@ const DEFAULT_CHASE_ATTEMPTS = 3;
 const DEFAULT_CHASE_DELAYS_MS = [250, 1_000, 3_000];
 const HINT_SATISFIED_WINDOW_MS = 1_000;
 const HOST_PARK_FAILURES = 3;
+const EMPTY_REPROBE_MS = 60 * 60 * 1000;
+const EMPTY_SET_HASH = setHashToBase64(emptySetHash());
+
+const isKnownEmpty = (cursor: RepoCursor) => {
+	return (
+		cursor.state === "active" &&
+		cursor.appliedRev === null &&
+		cursor.setHashBase64 === EMPTY_SET_HASH
+	);
+};
 
 const tracer = trace.getTracer("colibri-space-sync");
 
@@ -175,6 +191,7 @@ export class SpaceSyncEngine {
 	private readonly targets = new Map<string, PendingTarget>();
 	private readonly appliedRevs = new Map<string, string>();
 	private readonly advancedAt = new Map<string, number>();
+	private readonly emptyProbedAt = new Map<string, number>();
 	private readonly chaseTimers = new Map<string, NodeJS.Timeout>();
 	private readonly spaceRevs = new Map<string, string>();
 	private readonly catchingUp = new Set<string>();
@@ -324,7 +341,7 @@ export class SpaceSyncEngine {
 		});
 
 		this.cancelChase(key);
-		this.queue.push(key);
+		this.queue.push(key, { urgent: (hint.trigger ?? "notify") !== "sweep" });
 	}
 
 	publish(change: RepoChange): void {
@@ -530,7 +547,7 @@ export class SpaceSyncEngine {
 
 		for (const repo of expected) {
 			if (seen.has(repo) || removed.has(repo)) continue;
-			if (!this.mayHaveAdvanced(cursors.get(repo))) continue;
+			if (!this.mayHaveAdvanced(encodeKey(space, repo), cursors.get(repo))) continue;
 
 			stale.push(encodeKey(space, repo));
 		}
@@ -592,11 +609,23 @@ export class SpaceSyncEngine {
 		});
 	}
 
-	private mayHaveAdvanced(cursor: RepoCursor | undefined): boolean {
+	private mayHaveAdvanced(key: string, cursor: RepoCursor | undefined): boolean {
 		if (!cursor) return true;
 		if (cursor.state === "gone") return false;
+		if (isKnownEmpty(cursor)) return this.emptyProbeDue(key);
 
 		return !cursor.retryAfter || cursor.retryAfter <= this.now();
+	}
+
+	private emptyProbeDue(key: string): boolean {
+		const now = this.now().getTime();
+		const probedAt = this.emptyProbedAt.get(key);
+
+		if (probedAt !== undefined && now - probedAt < EMPTY_REPROBE_MS) return false;
+
+		this.emptyProbedAt.set(key, now);
+
+		return true;
 	}
 
 	private shouldSync(cursor: RepoCursor | undefined, remoteRev: string): boolean {
@@ -620,6 +649,7 @@ export class SpaceSyncEngine {
 		this.targets.delete(key);
 		this.appliedRevs.delete(key);
 		this.advancedAt.delete(key);
+		this.emptyProbedAt.delete(key);
 		this.cancelChase(key);
 	}
 
@@ -1045,7 +1075,10 @@ export class SpaceSyncEngine {
 
 		const timer = setTimeout(() => {
 			this.chaseTimers.delete(key);
-			this.queue.push(key);
+
+			this.queue.push(key, {
+				urgent: (this.targets.get(key)?.trigger ?? "sweep") !== "sweep",
+			});
 		}, delay);
 
 		timer.unref?.();

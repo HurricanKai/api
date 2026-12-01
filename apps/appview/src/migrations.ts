@@ -7,11 +7,13 @@ import {
 	migrationProgress,
 } from "@colibri-social/community";
 import { SERVICE_FRAGMENTS, serviceId } from "@colibri-social/identity";
+import { asDatetime, asRecordKey } from "@colibri-social/lexicons";
 import { eq } from "drizzle-orm";
-import { communityProgressEvent } from "./announce.js";
+import { communityProgressEvent, memberEvent } from "./announce.js";
 import type { AppContext } from "./context.js";
 import { backfillDefaultRole } from "./heal.js";
 import { seedReadCursorsOnJoin } from "./routes/read-cursors.js";
+import { ActorViews } from "./views/actor.js";
 
 export type MigrationState = "running" | "failed" | "done";
 
@@ -41,6 +43,46 @@ export const progressOf = (row: MigrationRow): MigrationProgress & { failed?: bo
 		completed: row.completedSteps.filter((step) => step !== "done").length,
 		...(row.state === "failed" ? { failed: true } : {}),
 	};
+};
+
+export const announceMigratedMembers = async (
+	ctx: AppContext,
+	community: string,
+	skip: string,
+): Promise<void> => {
+	const tables = ctx.database.tables;
+
+	try {
+		const members = (
+			await ctx.database.db
+				.select()
+				.from(tables.members)
+				.where(eq(tables.members.community, community))
+		).filter((member) => member.did !== skip);
+
+		if (members.length === 0) return;
+
+		const profiles = await new ActorViews(ctx).hydrate(members.map((member) => member.did));
+
+		for (const member of members) {
+			const actor = profiles.get(member.did);
+
+			if (!actor) continue;
+
+			const view = {
+				actor,
+				roles: member.roles.map(asRecordKey),
+				joinedAt: asDatetime(member.joinedAt),
+				nickname: member.nickname ?? undefined,
+			};
+
+			ctx.announce.toUser(member.did, memberEvent("join", community, view));
+		}
+	} catch (error) {
+		const code = error instanceof Error ? error.name : "Unknown";
+
+		ctx.log.warn({ community, code }, "migration.joinAnnounceFailed");
+	}
 };
 
 export class MigrationJobs {
@@ -223,6 +265,8 @@ export class MigrationJobs {
 			);
 
 			announce(migrationProgress(community, "done"));
+
+			await announceMigratedMembers(this.ctx, target, row.requestedBy);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 

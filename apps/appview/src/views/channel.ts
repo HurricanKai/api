@@ -119,6 +119,13 @@ const isBridged = (row: MessageRow): boolean => {
 	return Boolean(row.bridged) && row.author === row.community;
 };
 
+const attachmentKindOf = (mimeType: string) => {
+	if (mimeType.startsWith("image/")) return "image";
+	if (mimeType.startsWith("video/")) return "video";
+
+	return "file";
+};
+
 const toSummary = (
 	channel: string,
 	row: MessageRow,
@@ -135,12 +142,7 @@ const toSummary = (
 		...(authorProfile ? { authorProfile } : {}),
 		text: row.text,
 		...(facets?.length ? { facets } : {}),
-		...(firstMime
-			? {
-					attachmentKind:
-						firstMime.startsWith("image/") || firstMime.startsWith("video/") ? "image" : "file",
-				}
-			: {}),
+		...(firstMime ? { attachmentKind: attachmentKindOf(firstMime) } : {}),
 		attachmentCount: attachments.length,
 		forward: isForward(row.forward as RawForward | null),
 		createdAt: asDatetime(row.createdAt),

@@ -1726,7 +1726,7 @@ describe("ChannelViews.summaries", () => {
 				rkey: latest,
 				author: AUTHOR_B,
 				text: "",
-				attachmentKind: "image",
+				attachmentKind: "video",
 				attachmentCount: 2,
 				forward: false,
 				createdAt: "2026-08-24T00:00:00.000Z",

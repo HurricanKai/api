@@ -277,6 +277,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 			secret,
 			windowMs: config.WRITE_QUEUE_SECONDS * 1_000,
 			mainUrl,
+			ownUrl: address.tailnetUrl,
 			log,
 			onMode: deps.onWriteMode,
 			forwarding: () => !deps.isMain(),

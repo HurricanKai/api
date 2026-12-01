@@ -67,7 +67,7 @@ const proxies: WriteProxy[] = [];
 const startSub = async (
 	mainUrl: string,
 	windowMs = 2_000,
-	extra: Pick<WriteProxyDeps, "bodyLimits" | "queueMaxBytes"> = {},
+	extra: Pick<WriteProxyDeps, "bodyLimits" | "queueMaxBytes" | "forwarding" | "ownUrl"> = {},
 ) => {
 	const modes: WriteMode[] = [];
 
@@ -228,6 +228,45 @@ describe("WriteProxy", () => {
 		await vi.waitFor(() => expect(proxy.mode).toBe("normal"));
 		expect(modes).toEqual(["queued", "readOnly", "normal"]);
 		expect((await write("a.b.e", {})).status).toBe(200);
+	});
+
+	it("sends held writes to its own node once it takes over as main", async () => {
+		const port = await freePort();
+		const own = await startMain(ok);
+		let main = false;
+
+		const { write, modes, proxy } = await startSub(`http://127.0.0.1:${port}`, 2_000, {
+			forwarding: () => !main,
+			ownUrl: own.url,
+		});
+
+		const held = write("a.b.c", { n: 1 });
+
+		await vi.waitFor(() => expect(proxy.waiting).toBe(1));
+
+		main = true;
+
+		expect((await held).status).toBe(200);
+		expect(own.seen.map((entry) => entry.url)).toEqual(["/xrpc/a.b.c"]);
+		expect(modes).toEqual(["queued", "normal"]);
+	});
+
+	it("leaves read-only once its own node holds the main role", async () => {
+		const port = await freePort();
+		const own = await startMain(ok);
+		let main = false;
+
+		const { write, modes, proxy } = await startSub(`http://127.0.0.1:${port}`, 100, {
+			forwarding: () => !main,
+			ownUrl: own.url,
+		});
+
+		expect((await write("a.b.c", {})).body.error).toBe("ReadOnly");
+
+		main = true;
+
+		await vi.waitFor(() => expect(proxy.mode).toBe("normal"));
+		expect(modes).toEqual(["queued", "readOnly", "normal"]);
 	});
 
 	it("follows a former main node to the current one", async () => {

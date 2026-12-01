@@ -50,6 +50,7 @@ export type WriteProxyDeps = {
 	secret: string;
 	windowMs: number;
 	mainUrl: () => Promise<string | null>;
+	ownUrl?: string;
 	log: Pick<Logger, "info" | "warn">;
 	onMode: (mode: WriteMode) => void;
 	forwarding?: () => boolean;
@@ -377,7 +378,9 @@ export class WriteProxy {
 	}
 
 	private async base(): Promise<string> {
-		const base = this.target ?? (await this.deps.mainUrl());
+		const base = this.forwarding
+			? (this.target ?? (await this.deps.mainUrl()))
+			: (this.deps.ownUrl ?? null);
 
 		if (!base) {
 			throw new Unreachable("no main node is known");

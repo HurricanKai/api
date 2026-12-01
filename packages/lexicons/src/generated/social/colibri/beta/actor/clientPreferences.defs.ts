@@ -95,7 +95,7 @@ type Main = { $type: "social.colibri.beta.actor.clientPreferences";
   "experiments"?:(string)[];
 
   /**
-   * Legacy communities that cannot move onto spaces and that the user removed from their sidebar.
+   * Legacy communities the user removed from their sidebar.
    */
   "dismissedLegacyCommunities"?:(l.DidString)[] };
 

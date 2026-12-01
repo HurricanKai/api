@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepsTransaction, skipsTracing } from "./sentry.js";
+import { isClientAbort, keepsTransaction, skipsTracing } from "./sentry.js";
 
 const transaction = (seconds: number, code?: number, status?: string) => {
 	return {
@@ -34,5 +34,23 @@ describe("keepsTransaction", () => {
 		expect(keepsTransaction(transaction(0.05, 404, "not_found"), 0.1, () => 0.99)).toBe(false);
 		expect(keepsTransaction(transaction(0.05, 200), 0.1, () => 0.05)).toBe(true);
 		expect(keepsTransaction(transaction(0.05, 200), 0.1, () => 0.5)).toBe(false);
+	});
+});
+
+describe("isClientAbort", () => {
+	it("matches the error Node raises when a client drops a request", () => {
+		const error = Object.assign(new Error("aborted"), { code: "ECONNRESET" });
+
+		expect(isClientAbort(error)).toBe(true);
+	});
+
+	it("leaves other errors alone", () => {
+		const reset = Object.assign(new Error("socket hang up"), {
+			code: "ECONNRESET",
+		});
+
+		expect(isClientAbort(new Error("aborted"))).toBe(false);
+		expect(isClientAbort(reset)).toBe(false);
+		expect(isClientAbort(undefined)).toBe(false);
 	});
 });

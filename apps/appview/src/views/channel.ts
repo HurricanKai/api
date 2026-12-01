@@ -37,6 +37,7 @@ import { and, asc, desc, eq, gt, gte, inArray, lt, lte, ne, or } from "drizzle-o
 import type { AppContext } from "../context.js";
 import { linkUrisOf } from "../link-embeds.js";
 import type { ActorViews } from "./actor.js";
+import { repairChannelFacets } from "./channel-facets.js";
 import { type LinkEmbedView, toLinkEmbedView } from "./embed.js";
 
 export type MessageView = social.colibri.beta.channel.defs.MessageView;
@@ -652,7 +653,7 @@ export class ChannelViews {
 		return new Map(
 			latest.map(([space, message]) => {
 				const facets = filterCustomEmojiFacets(
-					(message.facets as social.colibri.beta.richtext.facet.Main[] | null) ?? undefined,
+					repairChannelFacets(message.facets as social.colibri.beta.richtext.facet.Main[] | null),
 					emojiPolicy,
 					community,
 				);
@@ -912,7 +913,7 @@ export class ChannelViews {
 
 		const facetsFor = (facets: unknown) => {
 			return filterCustomEmojiFacets(
-				(facets as social.colibri.beta.richtext.facet.Main[] | null) ?? undefined,
+				repairChannelFacets(facets as social.colibri.beta.richtext.facet.Main[] | null),
 				emojiPolicy,
 				community,
 			);

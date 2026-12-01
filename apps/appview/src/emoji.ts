@@ -183,6 +183,24 @@ export const isEmojiTracked = async (ctx: AppContext, owner: string): Promise<bo
 	return row !== undefined;
 };
 
+const listOrEmpty = async (
+	pds: PdsClient,
+	owner: string,
+	collection: string,
+	cursor: string | undefined,
+) => {
+	try {
+		return await pds.listPublicRecords<Record<string, unknown>>(owner, collection, {
+			limit: BACKFILL_PAGE,
+			...(cursor ? { cursor } : {}),
+		});
+	} catch (error) {
+		if (!(error instanceof XrpcError && error.isNotFound)) throw error;
+
+		return { records: [], cursor: undefined };
+	}
+};
+
 export const backfillEmoji = async (
 	ctx: AppContext,
 	owner: string,
@@ -195,10 +213,7 @@ export const backfillEmoji = async (
 		let cursor: string | undefined;
 
 		for (let page = 0; page < BACKFILL_PAGES_MAX; page += 1) {
-			const result = await pds.listPublicRecords<Record<string, unknown>>(owner, collection, {
-				limit: BACKFILL_PAGE,
-				...(cursor ? { cursor } : {}),
-			});
+			const result = await listOrEmpty(pds, owner, collection, cursor);
 
 			for (const record of result.records) {
 				const parsed = parseEmojiUri(record.uri);

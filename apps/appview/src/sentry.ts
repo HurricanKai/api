@@ -94,11 +94,17 @@ export const installFatalHandlers = (logger: Logger): void => {
 	process.on("unhandledRejection", (reason) => void onFatal(reason, "unhandledRejection"));
 };
 
+export const isClientAbort = (error: unknown): boolean => {
+	const shape = error as { message?: unknown; code?: unknown } | null;
+
+	return shape?.message === "aborted" && shape.code === "ECONNRESET";
+};
+
 export const reportFailure = (
 	error: unknown,
 	context: { stage: string } & Record<string, string | number | undefined>,
 ): void => {
-	if (!reporting) return;
+	if (!reporting || isClientAbort(error)) return;
 
 	const { stage, ...rest } = context;
 

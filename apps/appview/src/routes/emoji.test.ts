@@ -522,6 +522,43 @@ describe("the catalog", () => {
 			[ITEM_ONLY, "x"],
 		]);
 	});
+
+	it("reads a collection the PDS answers with 404 as empty", async () => {
+		const USER = "did:plc:user";
+
+		const client = {
+			listPublicRecords: async (_repo: string, collection: string) => {
+				if (collection === BLUEMOJI.item) {
+					throw new XrpcError(
+						404,
+						"Unknown",
+						"404 page not found\n",
+						"com.atproto.repo.listRecords",
+					);
+				}
+
+				if (collection === "test.items.emoji") {
+					return {
+						records: [
+							{
+								uri: `at://${USER}/test.items.emoji/3abc`,
+								cid: "cid-x",
+								value: { label: "x" },
+							},
+						],
+					};
+				}
+
+				return { records: [] };
+			},
+		} as unknown as PdsClient;
+
+		await backfillEmoji(ctx, USER, registry, client);
+
+		const { catalog } = await handleGetCatalog(ctx, USER, registry);
+
+		expect(catalog.emojis.map((entry) => [entry.provider, entry.name])).toEqual([[ITEM_ONLY, "x"]]);
+	});
 });
 
 describe("batch lookup", () => {

@@ -385,6 +385,41 @@ const listingCategory = async (
 	return null;
 };
 
+const loosePosition = async (
+	deps: ProjectionDeps,
+	community: string,
+	space: string,
+	skey: string,
+): Promise<{ position: number } | null> => {
+	const [existing] = await deps.db
+		.select({ category: deps.tables.channels.category })
+		.from(deps.tables.channels)
+		.where(eq(deps.tables.channels.space, space))
+		.limit(1);
+
+	if (existing?.category) return null;
+
+	const { records } = deps.tables;
+
+	const [settings] = await deps.db
+		.select({ value: records.value })
+		.from(records)
+		.where(
+			and(
+				eq(records.space, communitySpaces(community).configuration),
+				eq(records.author, community),
+				eq(records.collection, COLLECTIONS.communitySettings),
+				eq(records.rkey, SELF),
+			),
+		)
+		.limit(1);
+
+	const order = (settings?.value as { channelOrder?: unknown } | undefined)?.channelOrder;
+	const position = Array.isArray(order) ? order.indexOf(skey) : -1;
+
+	return position >= 0 ? { position } : null;
+};
+
 export const channel: Projector<social.colibri.beta.channel.Main> = {
 	collection: COLLECTIONS.channel,
 	writer: "authority",
@@ -413,7 +448,10 @@ export const channel: Projector<social.colibri.beta.channel.Main> = {
 				: null,
 		};
 
-		const placement = await listingCategory(deps, community, ref.space.uri, ref.space.skey);
+		const placement =
+			(await listingCategory(deps, community, ref.space.uri, ref.space.skey)) ??
+			(await loosePosition(deps, community, ref.space.uri, ref.space.skey));
+
 		const placed = placement ? { ...row, ...placement } : row;
 
 		await deps.db

@@ -330,6 +330,49 @@ describe("community projections", () => {
 		expect(positions).toEqual({ "3lkchannel1": 1, "3lkchannel2": 0 });
 	});
 
+	it("places a loose channel projected after the settings record that orders it", async () => {
+		const settings = {
+			$type: "social.colibri.beta.community.settings",
+			categoryOrder: [],
+			channelOrder: ["3lkchannel0", "3lkchannel1"],
+			requiresApprovalToJoin: false,
+		};
+
+		await database.db.insert(database.tables.records).values({
+			space: SPACES.configuration,
+			author: COMMUNITY,
+			collection: "social.colibri.beta.community.settings",
+			rkey: SELF,
+			cid: "bafytest",
+			value: settings,
+			indexedAt: NOW,
+		});
+
+		await applyChange(
+			deps,
+			put(
+				SPACES.configuration,
+				COMMUNITY,
+				"social.colibri.beta.community.settings",
+				SELF,
+				settings,
+			),
+		);
+
+		await applyChange(
+			deps,
+			put(TEXT_CHANNEL, COMMUNITY, "social.colibri.beta.channel", SELF, {
+				$type: "social.colibri.beta.channel",
+				name: "general",
+			}),
+		);
+
+		const [row] = await database.db.select().from(database.tables.channels);
+
+		expect(row?.category).toBeNull();
+		expect(row?.position).toBe(1);
+	});
+
 	it("projects a category's permissions and announces them as an authz change", async () => {
 		await applyChange(
 			deps,

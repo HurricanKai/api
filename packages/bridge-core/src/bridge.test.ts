@@ -939,7 +939,6 @@ describe("open channels", () => {
 		const started = new Bridge({
 			client: client as unknown as ColibriClient,
 			connector,
-			store: new MemoryBridgeStore(),
 			sleep: async () => {},
 			createEventStream: (options: EventStreamOptions) => {
 				hear = options.onFrame;
@@ -984,6 +983,16 @@ describe("open channels", () => {
 					store: new MemoryBridgeStore(),
 				}),
 		).toThrow(/neither relays rooms nor handles open channels/);
+	});
+
+	it("refuses a relaying connector without a store", () => {
+		expect(
+			() =>
+				new Bridge({
+					client: client as unknown as ColibriClient,
+					connector: new FakeConnector(),
+				}),
+		).toThrow(/needs a store for its message mappings/);
 	});
 
 	it("ignores remote room events for an open-only connector", async () => {

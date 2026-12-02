@@ -55,7 +55,12 @@ import {
 } from "./connector.js";
 import { EventStream, type EventStreamOptions, frameKind, type ServerFrame } from "./events.js";
 import { BoundedSet, ExpiringCache, outboundAttachments, outboundEmbeds } from "./open.js";
-import { type BackfillProgress, type BridgeStore, canonicalSpaceRefs } from "./store.js";
+import {
+	type BackfillProgress,
+	type BridgeStore,
+	canonicalSpaceRefs,
+	MemoryBridgeStore,
+} from "./store.js";
 import {
 	colibriToMarkdown,
 	type Feature,
@@ -69,7 +74,7 @@ import {
 export type BridgeOptions = {
 	client: ColibriClient;
 	connector: Connector;
-	store: BridgeStore;
+	store?: BridgeStore;
 	log?: BridgeLogger;
 	maxAttachmentBytes?: number;
 	maxRetries?: number;
@@ -231,6 +236,7 @@ class SerialQueues {
 
 export class Bridge {
 	private readonly log: BridgeLogger;
+	private readonly store: BridgeStore;
 	private readonly queues = new SerialQueues();
 	private readonly stream: Pick<EventStream, "start" | "stop" | "setChannels">;
 	private readonly sleep: (ms: number) => Promise<void>;
@@ -260,6 +266,13 @@ export class Bridge {
 			);
 		}
 
+		if (canRelay(options.connector) && !options.store) {
+			throw new Error(
+				`The ${options.connector.platform} connector relays rooms and needs a store for its message mappings`,
+			);
+		}
+
+		this.store = options.store ?? new MemoryBridgeStore();
 		this.log = options.log ?? silentLogger;
 		this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 
@@ -420,7 +433,7 @@ export class Bridge {
 		for (const registration of this.registrations) {
 			if (!registration.enabled || !relaying) continue;
 
-			const mappings = await this.options.store.list({
+			const mappings = await this.store.list({
 				registration: registrationKey(registration.community, registration.id),
 				kind: "thread",
 			});
@@ -470,10 +483,10 @@ export class Bridge {
 			registrations.map((registration) => registrationKey(registration.community, registration.id)),
 		);
 
-		for (const registration of await this.options.store.registrations()) {
+		for (const registration of await this.store.registrations()) {
 			if (held.has(registration)) continue;
 
-			await this.options.store.purge(registration);
+			await this.store.purge(registration);
 			this.log.info({ registration }, "bridge.registration.purged");
 		}
 	}
@@ -1604,7 +1617,7 @@ export class Bridge {
 		owner: RegistrationRef,
 		author: RemoteAuthor,
 	): Promise<BlobRef | undefined> {
-		const { store } = this.options;
+		const store = this.store;
 		const registration = this.mappingRegistration(owner);
 		const cached = await store.avatar(registration, author.id);
 
@@ -1725,7 +1738,7 @@ export class Bridge {
 	): Promise<Portal | null> {
 		const registration = this.mappingRegistration(parent);
 
-		const known = await this.options.store.byRemote({
+		const known = await this.store.byRemote({
 			registration,
 			kind: "thread",
 			remoteId: thread.id,
@@ -1734,7 +1747,7 @@ export class Bridge {
 		if (known) return this.addThread(parent, known.rkey, thread.id);
 
 		const anchorMapping = thread.anchor
-			? await this.options.store.byRemote({
+			? await this.store.byRemote({
 					registration,
 					kind: "message",
 					remoteId: thread.anchor,
@@ -1755,7 +1768,7 @@ export class Bridge {
 			...(createdAt ? { createdAt } : {}),
 		});
 
-		await this.options.store.put({
+		await this.store.put({
 			registration,
 			channel: parent.channel,
 			kind: "thread",
@@ -1768,7 +1781,7 @@ export class Bridge {
 	}
 
 	private async knownThread(parent: Portal, remoteThread: string): Promise<Portal | null> {
-		const mapping = await this.options.store.byRemote({
+		const mapping = await this.store.byRemote({
 			registration: this.mappingRegistration(parent),
 			kind: "thread",
 			remoteId: remoteThread,
@@ -1778,7 +1791,7 @@ export class Bridge {
 	}
 
 	private async inboundThreadUpdate(parent: Portal, id: string, name: string): Promise<void> {
-		const mapping = await this.options.store.byRemote({
+		const mapping = await this.store.byRemote({
 			registration: this.mappingRegistration(parent),
 			kind: "thread",
 			remoteId: id,
@@ -1796,7 +1809,7 @@ export class Bridge {
 	private async inboundThreadDelete(parent: Portal, id: string): Promise<void> {
 		const registration = this.mappingRegistration(parent);
 
-		const mapping = await this.options.store.byRemote({
+		const mapping = await this.store.byRemote({
 			registration,
 			kind: "thread",
 			remoteId: id,
@@ -1808,7 +1821,7 @@ export class Bridge {
 			await this.options.client.deleteThread({ ...this.ref(parent), thread: mapping.rkey });
 		}
 
-		await this.options.store.remove({ registration, kind: "thread", rkey: mapping.rkey });
+		await this.store.remove({ registration, kind: "thread", rkey: mapping.rkey });
 		this.dropThread(mapping.rkey, parent);
 	}
 
@@ -1819,7 +1832,7 @@ export class Bridge {
 		const { attachments } = await this.attachmentsFor(portal, forward.attachments);
 
 		const source = forward.remoteMessage
-			? await this.options.store.byRemote({
+			? await this.store.byRemote({
 					registration: this.mappingRegistration(portal),
 					kind: "message",
 					remoteId: forward.remoteMessage,
@@ -1869,7 +1882,7 @@ export class Bridge {
 		if (text.trim().length === 0 && attachments.length === 0 && !forward) return null;
 
 		const parentMapping = message.replyTo
-			? await this.options.store.byRemote({
+			? await this.store.byRemote({
 					registration,
 					kind: "message",
 					remoteId: message.replyTo,
@@ -1894,7 +1907,7 @@ export class Bridge {
 	}
 
 	private async mapMessage(portal: Portal, remoteId: string, rkey: string): Promise<void> {
-		await this.options.store.put({
+		await this.store.put({
 			registration: this.mappingRegistration(portal),
 			channel: portal.channel,
 			kind: "message",
@@ -1908,7 +1921,7 @@ export class Bridge {
 		portal: Portal,
 		event: Extract<InboundEvent, { type: "message" }>,
 	): Promise<void> {
-		const existing = await this.options.store.byRemote({
+		const existing = await this.store.byRemote({
 			registration: this.mappingRegistration(portal),
 			kind: "message",
 			remoteId: event.id,
@@ -1956,7 +1969,7 @@ export class Bridge {
 
 		if (!request) return;
 
-		const store = this.options.store;
+		const store = this.store;
 		const stored = await store.backfill(key);
 
 		if (stored && stored.state !== "running") return;
@@ -2068,7 +2081,7 @@ export class Bridge {
 
 		progress.threadsDone.push(thread.id);
 		delete progress.thread;
-		await this.options.store.putBackfill(job.key, progress);
+		await this.store.putBackfill(job.key, progress);
 	}
 
 	private async walk(
@@ -2142,7 +2155,7 @@ export class Bridge {
 			const messages: ImportedMessageInput[] = [];
 
 			for (const message of batch) {
-				const known = await this.options.store.byRemote({
+				const known = await this.store.byRemote({
 					registration,
 					kind: "message",
 					remoteId: message.id,
@@ -2174,7 +2187,7 @@ export class Bridge {
 			}
 
 			advance(last);
-			await this.options.store.putBackfill(job.key, job.progress);
+			await this.store.putBackfill(job.key, job.progress);
 		});
 
 		await this.report(job, false);
@@ -2232,7 +2245,7 @@ export class Bridge {
 	}
 
 	private async inboundEdit(portal: Portal, id: string, markdown: string): Promise<void> {
-		const mapping = await this.options.store.byRemote({
+		const mapping = await this.store.byRemote({
 			registration: this.mappingRegistration(portal),
 			kind: "message",
 			remoteId: id,
@@ -2256,7 +2269,7 @@ export class Bridge {
 	private async inboundDelete(portal: Portal, id: string): Promise<void> {
 		const registration = this.mappingRegistration(portal);
 
-		const mapping = await this.options.store.byRemote({
+		const mapping = await this.store.byRemote({
 			registration,
 			kind: "message",
 			remoteId: id,
@@ -2283,7 +2296,7 @@ export class Bridge {
 			});
 		}
 
-		await this.options.store.remove({ registration, kind: "message", rkey: mapping.rkey });
+		await this.store.remove({ registration, kind: "message", rkey: mapping.rkey });
 	}
 
 	private async inboundReactionAdd(
@@ -2294,7 +2307,7 @@ export class Bridge {
 	): Promise<void> {
 		const registration = this.mappingRegistration(portal);
 
-		const message = await this.options.store.byRemote({
+		const message = await this.store.byRemote({
 			registration,
 			kind: "message",
 			remoteId: messageId,
@@ -2306,7 +2319,7 @@ export class Bridge {
 
 		const remoteId = `${messageId} ${author.id} ${emoji}`;
 
-		if (await this.options.store.byRemote({ registration, kind: "reaction", remoteId })) return;
+		if (await this.store.byRemote({ registration, kind: "reaction", remoteId })) return;
 
 		let rkey: string;
 
@@ -2324,7 +2337,7 @@ export class Bridge {
 			throw error;
 		}
 
-		await this.options.store.put({
+		await this.store.put({
 			registration,
 			channel: portal.channel,
 			kind: "reaction",
@@ -2342,7 +2355,7 @@ export class Bridge {
 	): Promise<void> {
 		const registration = this.mappingRegistration(portal);
 
-		const mapping = await this.options.store.byRemote({
+		const mapping = await this.store.byRemote({
 			registration,
 			kind: "reaction",
 			remoteId: `${messageId} ${authorId} ${emoji}`,
@@ -2358,7 +2371,7 @@ export class Bridge {
 			rkey: target.rkey,
 		});
 
-		await this.options.store.remove({ registration, kind: "reaction", rkey: mapping.rkey });
+		await this.store.remove({ registration, kind: "reaction", rkey: mapping.rkey });
 	}
 
 	private isOwnEcho(portal: Portal, author: { did: string; bridgeRegistration?: string }): boolean {
@@ -2391,7 +2404,7 @@ export class Bridge {
 			rkey: message.rkey,
 		});
 
-		const existing = await this.options.store.byColibri({
+		const existing = await this.store.byColibri({
 			registration,
 			kind: "message",
 			rkey: key,
@@ -2431,7 +2444,7 @@ export class Bridge {
 
 		const replyMapping =
 			parent?.author?.did && parent.rkey
-				? await this.options.store.byColibri({
+				? await this.store.byColibri({
 						registration,
 						kind: "message",
 						rkey: colibriRecordKey({
@@ -2454,7 +2467,7 @@ export class Bridge {
 			...(forward ? { forward } : {}),
 		});
 
-		await this.options.store.put({
+		await this.store.put({
 			registration,
 			channel: portal.channel,
 			kind: "message",
@@ -2468,7 +2481,7 @@ export class Bridge {
 		const registration = this.mappingRegistration(portal);
 		const key = colibriRecordKey({ channel: portal.channel, ...subject });
 
-		const mapping = await this.options.store.byColibri({
+		const mapping = await this.store.byColibri({
 			registration,
 			kind: "message",
 			rkey: key,
@@ -2483,7 +2496,7 @@ export class Bridge {
 			});
 		}
 
-		await this.options.store.remove({ registration, kind: "message", rkey: key });
+		await this.store.remove({ registration, kind: "message", rkey: key });
 	}
 
 	private async outboundForward(
@@ -2492,7 +2505,7 @@ export class Bridge {
 	): Promise<OutboundForward> {
 		const source = forward.source;
 
-		const mapping = await this.options.store.byColibri({
+		const mapping = await this.store.byColibri({
 			registration: this.mappingRegistration(portal),
 			kind: "message",
 			rkey: colibriRecordKey({ channel: source.space, did: source.did, rkey: source.rkey }),
@@ -2515,7 +2528,7 @@ export class Bridge {
 		const registration = this.mappingRegistration(portal);
 		const key = colibriRecordKey({ channel: portal.channel, ...subject });
 
-		const mapping = await this.options.store.byColibri({
+		const mapping = await this.store.byColibri({
 			registration,
 			kind: "message",
 			rkey: key,
@@ -2536,7 +2549,7 @@ export class Bridge {
 			await connector.removeMessage(target);
 		}
 
-		await this.options.store.remove({ registration, kind: "message", rkey: key });
+		await this.store.remove({ registration, kind: "message", rkey: key });
 	}
 
 	private async outboundThread(parent: Portal, thread: ThreadView): Promise<void> {
@@ -2546,7 +2559,7 @@ export class Bridge {
 
 		const registration = this.mappingRegistration(parent);
 
-		const mapping = await this.options.store.byColibri({
+		const mapping = await this.store.byColibri({
 			registration,
 			kind: "thread",
 			rkey: thread.space,
@@ -2567,7 +2580,7 @@ export class Bridge {
 
 		const anchor =
 			thread.anchor && thread.anchor.space === parent.channel
-				? await this.options.store.byColibri({
+				? await this.store.byColibri({
 						registration,
 						kind: "message",
 						rkey: colibriRecordKey({
@@ -2584,7 +2597,7 @@ export class Bridge {
 			...(anchor ? { anchor: anchor.remoteId } : {}),
 		});
 
-		await this.options.store.put({
+		await this.store.put({
 			registration,
 			channel: parent.channel,
 			kind: "thread",
@@ -2613,7 +2626,7 @@ export class Bridge {
 	private async outboundThreadDelete(space: string, portal: Portal): Promise<void> {
 		const registration = this.mappingRegistration(portal);
 
-		const mapping = await this.options.store.byColibri({
+		const mapping = await this.store.byColibri({
 			registration,
 			kind: "thread",
 			rkey: space,
@@ -2628,7 +2641,7 @@ export class Bridge {
 			});
 		}
 
-		await this.options.store.remove({ registration, kind: "thread", rkey: space });
+		await this.store.remove({ registration, kind: "thread", rkey: space });
 		this.dropThread(space, portal);
 	}
 
@@ -2646,7 +2659,7 @@ export class Bridge {
 		const emoji = frame.emoji as string;
 		const registration = this.mappingRegistration(portal);
 
-		const message = await this.options.store.byColibri({
+		const message = await this.store.byColibri({
 			registration,
 			kind: "message",
 			rkey: colibriRecordKey({ channel: portal.channel, ...target }),
@@ -2664,14 +2677,14 @@ export class Bridge {
 		};
 
 		if (frame.event === "delete") {
-			if ((await this.options.store.removeReactor(reactionKey, reactor)) === 0) {
+			if ((await this.store.removeReactor(reactionKey, reactor)) === 0) {
 				await connector.removeReaction(reaction);
 			}
 
 			return;
 		}
 
-		if ((await this.options.store.addReactor(reactionKey, reactor)) === 1) {
+		if ((await this.store.addReactor(reactionKey, reactor)) === 1) {
 			await connector.addReaction(reaction);
 		}
 	}

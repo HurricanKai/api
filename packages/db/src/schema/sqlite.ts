@@ -117,6 +117,7 @@ export type ClientPreferences = {
 	messagePreviews?: boolean;
 	linkEmbedsByDefault?: boolean;
 	gifLoopLimit?: number;
+	autoplayGifs?: boolean;
 	soundVolume?: number;
 	soundVolumes?: StoredSoundVolumes;
 	warnOnExternalLinks?: boolean;

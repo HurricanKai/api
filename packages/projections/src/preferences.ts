@@ -63,6 +63,7 @@ export const toStoredClientPreferences = (value: ClientPreferencesIn): ClientPre
 		messagePreviews: value.messagePreviews,
 		linkEmbedsByDefault: value.linkEmbedsByDefault,
 		gifLoopLimit: value.gifLoopLimit,
+		autoplayGifs: value.autoplayGifs,
 		soundVolume: value.soundVolume,
 		soundVolumes:
 			value.soundVolumes &&

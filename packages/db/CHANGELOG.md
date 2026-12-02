@@ -1,5 +1,11 @@
 # @colibri-social/appview-db
 
+## 0.29.1
+
+### Patch Changes
+
+- b1d071c: Signing in to a Space host account started from the desktop or mobile app returns to the app when the sign-in ends.
+
 ## 0.29.0
 
 ### Minor Changes

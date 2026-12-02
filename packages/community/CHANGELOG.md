@@ -1,5 +1,19 @@
 # @colibri-social/community
 
+## 2.21.9
+
+### Patch Changes
+
+- d8f512b: Messages migrated from legacy communities no longer break `channel.listSummaries`. Community migration writes role and channel mentions as record keys, and message views reduce stored legacy role URIs to their key. When the default community doesn't exist, the AppView logs `defaultCommunity.missing` once and checks again every 10 minutes. A failed join for one user is retried after 5 minutes instead of on every request.
+- Updated dependencies [b1d071c]
+- Updated dependencies [816acef]
+- Updated dependencies [8a75c8c]
+- Updated dependencies [489f892]
+  - @colibri-social/appview-db@0.29.1
+  - @colibri-social/lexicons@2.49.0
+  - @colibri-social/space@0.13.3
+  - @colibri-social/projections@1.19.1
+
 ## 2.21.8
 
 ### Patch Changes

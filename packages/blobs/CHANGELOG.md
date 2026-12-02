@@ -1,5 +1,13 @@
 # @colibri-social/blobs
 
+## 0.5.4
+
+### Patch Changes
+
+- Updated dependencies [816acef]
+- Updated dependencies [8a75c8c]
+  - @colibri-social/space@0.13.3
+
 ## 0.5.3
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @colibri-social/space
 
+## 0.13.3
+
+### Patch Changes
+
+- 816acef: Spaces whose host account is connected through OAuth can upload a picture or banner again. Blob uploads now sign in with the host session, and a refused upload reports why. Uploads for password-hosted Spaces renew an expired session before they give up.
+- 8a75c8c: Emoji lookups for an account whose repo is gone, deactivated or taken down return an empty catalog.
+
 ## 0.13.2
 
 ### Patch Changes

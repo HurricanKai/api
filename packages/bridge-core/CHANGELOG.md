@@ -1,5 +1,17 @@
 # @colibri-social/bridge-core
 
+## 0.6.0
+
+### Minor Changes
+
+- 7960075: Bridges with a connector that only handles open channels no longer need a store. Without one, avatars are cached in memory.
+
+### Patch Changes
+
+- Updated dependencies [b1d071c]
+- Updated dependencies [489f892]
+  - @colibri-social/lexicons@2.49.0
+
 ## 0.5.9
 
 ### Patch Changes

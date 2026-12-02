@@ -1,5 +1,32 @@
 # @colibri-social/appview
 
+## 2.49.0
+
+### Minor Changes
+
+- 489f892: Add `autoplayGifs` to `social.colibri.beta.actor.defs#clientPreferences`, whether GIFs in chat play on their own
+
+### Patch Changes
+
+- d8f512b: Messages migrated from legacy communities no longer break `channel.listSummaries`. Community migration writes role and channel mentions as record keys, and message views reduce stored legacy role URIs to their key. When the default community doesn't exist, the AppView logs `defaultCommunity.missing` once and checks again every 10 minutes. A failed join for one user is retried after 5 minutes instead of on every request.
+- b1d071c: Signing in to a Space host account started from the desktop or mobile app returns to the app when the sign-in ends.
+- 8a75c8c: Emoji lookups for an account whose repo is gone, deactivated or taken down return an empty catalog.
+- db287c1: Calls forwarded to another AppView no longer pass on the upstream `content-encoding` header. The forwarder receives the body already decoded, so browsers such as Firefox rejected these replies with `NS_ERROR_INVALID_CONTENT_ENCODING`.
+- d8f512b: The main node no longer gets stuck in read-only after it takes the main role back while writes are held. It sends held writes to itself over loopback, and `colibri_process_memory_bytes` reports each node's resident memory and V8 heap.
+- Updated dependencies [d8f512b]
+- Updated dependencies [b1d071c]
+- Updated dependencies [816acef]
+- Updated dependencies [8a75c8c]
+- Updated dependencies [489f892]
+  - @colibri-social/community@2.21.9
+  - @colibri-social/appview-db@0.29.1
+  - @colibri-social/lexicons@2.49.0
+  - @colibri-social/space@0.13.3
+  - @colibri-social/notifications@1.13.8
+  - @colibri-social/projections@1.19.1
+  - @colibri-social/blobs@0.5.4
+  - @colibri-social/space-sync@0.10.8
+
 ## 2.48.0
 
 ### Minor Changes

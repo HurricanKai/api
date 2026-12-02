@@ -1,5 +1,12 @@
 # @colibri-social/migrate
 
+## 1.0.90
+
+### Patch Changes
+
+- Updated dependencies [3432ca7]
+  - @colibri-social/appview@2.49.2
+
 ## 1.0.89
 
 ### Patch Changes

@@ -63,6 +63,28 @@ describe("createForwarder", () => {
 		});
 	});
 
+	it("drops the upstream content-encoding after fetch decodes the body", async () => {
+		const fetch = vi.fn(async () =>
+			Response.json(
+				{ ok: true },
+				{
+					headers: { "content-encoding": "gzip" },
+				},
+			),
+		);
+
+		const forward = createForwarder({
+			mint: vi.fn(async () => "peer-token"),
+			allowPrivateAddresses: true,
+			fetch: fetch as unknown as typeof globalThis.fetch,
+		});
+
+		const answer = await forward(TARGET, request(USER));
+
+		expect(answer.headers["content-encoding"]).toBeUndefined();
+		expect(JSON.parse(answer.body.toString("utf8"))).toEqual({ ok: true });
+	});
+
 	it("forwards an anonymous request without any credentials", async () => {
 		const fetch = vi.fn(async () => Response.json({}));
 		const mint = vi.fn(async () => "peer-token");

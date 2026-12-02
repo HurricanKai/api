@@ -10,7 +10,6 @@ const SENT_HEADERS = ["content-type", "content-encoding", "accept", "accept-lang
 
 const PASSED_BACK = [
 	"content-type",
-	"content-encoding",
 	"cache-control",
 	"ratelimit-limit",
 	"ratelimit-remaining",

@@ -1,5 +1,15 @@
 # @colibri-social/community
 
+## 2.21.10
+
+### Patch Changes
+
+- 0a78188: Invitations accept an optional `skipApproval` flag. Redeeming an invitation with the flag admits the user directly, even when the community requires approval to join. `createInvitation` needs the `approval.manage` permission to set it, and `invitationView` returns it.
+- Updated dependencies [0a78188]
+  - @colibri-social/lexicons@2.50.0
+  - @colibri-social/appview-db@0.29.2
+  - @colibri-social/projections@1.19.2
+
 ## 2.21.9
 
 ### Patch Changes

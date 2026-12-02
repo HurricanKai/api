@@ -1,5 +1,18 @@
 # @colibri-social/appview
 
+## 2.49.1
+
+### Patch Changes
+
+- ecec694: A large emoji pack no longer runs the main node out of memory. The AppView sends one catalog and library update per owner once a burst of emoji commits settles, at most 15 seconds after the first one.
+- 0a78188: Invitations accept an optional `skipApproval` flag. Redeeming an invitation with the flag admits the user directly, even when the community requires approval to join. `createInvitation` needs the `approval.manage` permission to set it, and `invitationView` returns it.
+- Updated dependencies [0a78188]
+  - @colibri-social/lexicons@2.50.0
+  - @colibri-social/appview-db@0.29.2
+  - @colibri-social/community@2.21.10
+  - @colibri-social/notifications@1.13.9
+  - @colibri-social/projections@1.19.2
+
 ## 2.49.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @colibri-social/bridge-core
 
+## 0.6.2
+
+### Patch Changes
+
+- 3432ca7: A bridge added to a Space by its handle or DID now picks up that registration and relays messages. The AppView also resolves the handle of a bridge whose DID document has no PDS, so admin views and `com.atproto.identity.resolveDid` show it.
+
 ## 0.6.1
 
 ### Patch Changes

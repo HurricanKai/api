@@ -72,6 +72,7 @@ const invitationView = (row: {
 	expiresAt: string | null;
 	uses: number;
 	maxUses: number | null;
+	skipApproval: boolean;
 }): InvitationView => {
 	return {
 		code: row.code,
@@ -81,6 +82,7 @@ const invitationView = (row: {
 		expiresAt: asDatetimeOrUndefined(row.expiresAt),
 		uses: row.uses,
 		maxUses: row.maxUses ?? undefined,
+		skipApproval: row.skipApproval,
 	};
 };
 

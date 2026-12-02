@@ -81,6 +81,7 @@ const invitationView = (row: {
 	expiresAt: string | null;
 	uses: number;
 	maxUses: number | null;
+	skipApproval: boolean;
 }): InvitationView => {
 	return {
 		code: row.code,
@@ -90,6 +91,7 @@ const invitationView = (row: {
 		expiresAt: row.expiresAt ? asDatetime(row.expiresAt) : undefined,
 		uses: row.uses,
 		maxUses: row.maxUses ?? undefined,
+		skipApproval: row.skipApproval,
 	};
 };
 
@@ -813,13 +815,22 @@ export const handleReorderCategories = async (
 export const handleCreateInvitation = async (
 	ctx: AppContext,
 	callerDid: string,
-	input: { community: string; maxUses?: number; expiresAt?: string },
+	input: {
+		community: string;
+		maxUses?: number;
+		expiresAt?: string;
+		skipApproval?: boolean;
+	},
 ): Promise<{ invitation: InvitationView }> => {
 	await requireCommunity(ctx, input.community);
 
 	const authz = await ctx.loader.authz(input.community, callerDid);
 
 	if (!has(authz, "invitation.create")) throw forbidden("invitation.create");
+
+	if (input.skipApproval && !has(authz, "approval.manage")) {
+		throw forbidden("approval.manage");
+	}
 
 	const row = {
 		code: generatePassword(10),
@@ -830,6 +841,7 @@ export const handleCreateInvitation = async (
 		maxUses: input.maxUses ?? null,
 		createdAt: new Date().toISOString(),
 		expiresAt: input.expiresAt ?? null,
+		skipApproval: input.skipApproval ?? false,
 	};
 
 	await ctx.database.db.insert(ctx.database.tables.invitations).values(row);

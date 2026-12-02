@@ -1,0 +1,1 @@
+ALTER TABLE "invitations" ADD COLUMN "skip_approval" boolean DEFAULT false NOT NULL;

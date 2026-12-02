@@ -50,7 +50,7 @@ export class Membership {
 		this.now = deps.now ?? (() => new Date());
 	}
 
-	private async requireUsableInvitation(community: string, code: string): Promise<void> {
+	private async requireUsableInvitation(community: string, code: string) {
 		const [invitation] = await this.deps.db
 			.select()
 			.from(this.deps.tables.invitations)
@@ -67,6 +67,8 @@ export class Membership {
 		if (!usable) {
 			throw new MembershipError("invitationNotFound", "that invitation cannot be redeemed");
 		}
+
+		return invitation;
 	}
 
 	private async consumeInvitation(code: string): Promise<void> {
@@ -86,9 +88,11 @@ export class Membership {
 		if (authz.isBanned) throw new MembershipError("banned", "you are banned from this community");
 		if (authz.member) throw new MembershipError("alreadyMember", "you are already a member");
 
-		if (invitation) await this.requireUsableInvitation(community, invitation);
+		const redeemed = invitation
+			? await this.requireUsableInvitation(community, invitation)
+			: undefined;
 
-		if (row.requiresApproval) {
+		if (row.requiresApproval && !redeemed?.skipApproval) {
 			const application = this.deps.db.insert(this.deps.tables.applications).values({
 				community,
 				did: actor,

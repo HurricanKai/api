@@ -379,6 +379,13 @@
 			"when": 1796155669025,
 			"tag": "0053_listening_source",
 			"breakpoints": true
+		},
+		{
+			"idx": 54,
+			"version": "6",
+			"when": 1796205602710,
+			"tag": "0054_invitation_skip_approval",
+			"breakpoints": true
 		}
 	]
 }

@@ -514,12 +514,17 @@ type InvitationView = { $type?: "social.colibri.beta.community.defs#invitationVi
   /**
    * How many times it may be redeemed, if limited.
    */
-  "maxUses"?:number };
+  "maxUses"?:number;
+
+  /**
+   * Whether redeeming it admits the user directly in a community that requires approval to join.
+   */
+  "skipApproval"?:boolean };
 
 export type { InvitationView };
 
 /** An invitation code. */
-const invitationView = /*#__PURE__*/ l.typedObject<InvitationView>($nsid, "invitationView", /*#__PURE__*/ l.object({"code":/*#__PURE__*/ l.string(),"createdBy":/*#__PURE__*/ l.string({"format":"did"}),"active":/*#__PURE__*/ l.boolean(),"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"expiresAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"uses":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.integer()),"maxUses":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.integer())}));
+const invitationView = /*#__PURE__*/ l.typedObject<InvitationView>($nsid, "invitationView", /*#__PURE__*/ l.object({"code":/*#__PURE__*/ l.string(),"createdBy":/*#__PURE__*/ l.string({"format":"did"}),"active":/*#__PURE__*/ l.boolean(),"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"expiresAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"uses":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.integer()),"maxUses":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.integer()),"skipApproval":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean())}));
 
 export { invitationView };
 

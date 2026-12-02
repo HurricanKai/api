@@ -1,0 +1,1 @@
+ALTER TABLE `invitations` ADD `skip_approval` integer DEFAULT false NOT NULL;

@@ -589,6 +589,47 @@ describe("invitation sync frames", () => {
 		]);
 	});
 
+	it("refuses a link that skips approval without approval.manage", async () => {
+		await database.db.insert(database.tables.roles).values({
+			community: COMMUNITY,
+			rkey: "inviter",
+			name: "Inviter",
+			color: null,
+			permissions: ["invitation.create"],
+			position: 1,
+			hoisted: false,
+			mentionable: false,
+			protected: false,
+			channelOverrides: [],
+		});
+
+		await insertMember(COMMUNITY, MEMBER, NOW, ["inviter"]);
+
+		await expect(
+			handleCreateInvitation(ctx, MEMBER, {
+				community: COMMUNITY,
+				skipApproval: true,
+			}),
+		).rejects.toMatchObject({ customErrorName: "Forbidden" });
+
+		const { invitation } = await handleCreateInvitation(ctx, MEMBER, {
+			community: COMMUNITY,
+		});
+
+		expect(invitation.skipApproval).toBe(false);
+	});
+
+	it("stores skipApproval for a caller with approval.manage", async () => {
+		const { invitation } = await handleCreateInvitation(ctx, COMMUNITY, {
+			community: COMMUNITY,
+			skipApproval: true,
+		});
+
+		const preview = await handleGetInvitation(ctx, communities, invitation.code, null);
+
+		expect(preview.invitation.skipApproval).toBe(true);
+	});
+
 	it("sends nothing when the caller may not create invitations", async () => {
 		await insertMember(COMMUNITY, MEMBER, NOW);
 

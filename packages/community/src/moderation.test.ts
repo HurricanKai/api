@@ -158,7 +158,7 @@ const addCommunity = (requiresApproval: boolean) => {
 
 const INVITE = "invite-code";
 
-const addInvitation = (maxUses: number | null = null) => {
+const addInvitation = (maxUses: number | null = null, skipApproval = false) => {
 	return database.db.insert(database.tables.invitations).values({
 		code: INVITE,
 		community: COMMUNITY,
@@ -168,6 +168,7 @@ const addInvitation = (maxUses: number | null = null) => {
 		maxUses,
 		createdAt: NOW.toISOString(),
 		expiresAt: null,
+		skipApproval,
 	});
 };
 
@@ -342,6 +343,20 @@ describe("joining", () => {
 		expect(await membership.join(COMMUNITY, OUTSIDER, INVITE)).toEqual({ status: "pending" });
 		expect((await loader.authz(COMMUNITY, OUTSIDER)).member).toBeNull();
 		expect(await usesOf(INVITE)).toBe(0);
+	});
+
+	it("admits straight away with an invitation that skips approval", async () => {
+		await requireApproval();
+		await addInvitation(1, true);
+
+		expect(await membership.join(COMMUNITY, OUTSIDER, INVITE)).toEqual({
+			status: "joined",
+			roles: [],
+		});
+
+		expect((await loader.authz(COMMUNITY, OUTSIDER)).member).not.toBeNull();
+		expect(await applicationOf(OUTSIDER)).toBeUndefined();
+		expect(await usesOf(INVITE)).toBe(1);
 	});
 
 	it("spends the invitation when the application is approved", async () => {

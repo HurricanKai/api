@@ -746,6 +746,7 @@ export const invitations = sqliteTable(
 		maxUses: integer("max_uses"),
 		createdAt: timestamp("created_at").notNull(),
 		expiresAt: timestamp("expires_at"),
+		skipApproval: flag("skip_approval").notNull().default(false),
 	},
 	(t) => [index("invitations_community_idx").on(t.community)],
 );

@@ -10,7 +10,12 @@ import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { silentAnnouncer } from "./announce.js";
 import type { AppContext } from "./context.js";
-import { createDefaultCommunity, seedDefaultCommunityGrants } from "./default-community.js";
+import {
+	createDefaultCommunity,
+	MISSING_RECHECK_MS,
+	RETRY_AFTER_MS,
+	seedDefaultCommunityGrants,
+} from "./default-community.js";
 import type { ServerFrame } from "./ws/events.js";
 
 vi.mock("./push-delivery.js", () => ({
@@ -28,6 +33,8 @@ let ctx: AppContext;
 let membership: Membership;
 let announced: { did: string; frame: ServerFrame }[];
 let failNextWrite: boolean;
+let clock: number;
+let warnings: string[];
 
 const fakeWriter = (): CommunityWriter => {
 	return {
@@ -113,7 +120,7 @@ const contextWith = (defaultCommunity: string | undefined) => {
 		},
 		database,
 		loader,
-		log: { info: () => {}, warn: () => {} },
+		log: { info: () => {}, warn: (_data: unknown, msg: string) => warnings.push(msg) },
 		identity: {
 			resolveDid: async () => null,
 			resolveVerifiedHandle: async () => null,
@@ -121,13 +128,15 @@ const contextWith = (defaultCommunity: string | undefined) => {
 		},
 	} as unknown as AppContext;
 
-	return createDefaultCommunity(ctx, membership);
+	return createDefaultCommunity(ctx, membership, { now: () => clock });
 };
 
 beforeEach(async () => {
 	database = await openTestDatabase();
 	announced = [];
 	failNextWrite = false;
+	clock = NOW.getTime();
+	warnings = [];
 
 	const spaces = communitySpaces(PLAYGROUND);
 
@@ -200,7 +209,7 @@ describe("createDefaultCommunity", () => {
 		expect(await isMember(LEAVER)).toBe(false);
 	});
 
-	it("retries on the next call after a failed join", async () => {
+	it("retries a failed join only after the retry delay", async () => {
 		const defaultCommunity = contextWith(PLAYGROUND);
 
 		failNextWrite = true;
@@ -210,8 +219,33 @@ describe("createDefaultCommunity", () => {
 
 		await defaultCommunity.ensure(NEWCOMER);
 
+		expect(await isMember(NEWCOMER)).toBe(false);
+
+		clock += RETRY_AFTER_MS;
+
+		await defaultCommunity.ensure(NEWCOMER);
+
 		expect(await isMember(NEWCOMER)).toBe(true);
 		expect(await grants()).toEqual([NEWCOMER]);
+	});
+
+	it("stops trying while the default community doesn't exist", async () => {
+		const MISSING = "did:plc:missingxxxxxxxxxxxxxxxxxxxxx";
+		const defaultCommunity = contextWith(MISSING);
+		const join = vi.spyOn(membership, "join");
+
+		await defaultCommunity.ensure(NEWCOMER);
+		await defaultCommunity.ensure(LEAVER);
+
+		expect(join).toHaveBeenCalledTimes(1);
+		expect(warnings).toEqual(["defaultCommunity.missing"]);
+
+		clock += MISSING_RECHECK_MS;
+
+		await defaultCommunity.ensure(LEAVER);
+
+		expect(join).toHaveBeenCalledTimes(2);
+		expect(warnings).toEqual(["defaultCommunity.missing"]);
 	});
 
 	it("joins once when calls overlap", async () => {

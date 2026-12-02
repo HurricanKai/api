@@ -22,6 +22,7 @@ export type GaugeName =
 	| "drainState"
 	| "writeMode"
 	| "writeQueue"
+	| "processMemory"
 	| "voiceCalls"
 	| "voiceParticipants"
 	| "sfuWorkerCpu"
@@ -75,6 +76,10 @@ const GAUGES: Record<GaugeName, { name: string; description: string }> = {
 		description: "0 when writes reach the main node, 1 while queued, 2 when read-only",
 	},
 	writeQueue: { name: "colibri_write_queue", description: "Writes waiting for the main node" },
+	processMemory: {
+		name: "colibri_process_memory_bytes",
+		description: "Memory the AppView process uses, by kind (rss, heap_used, heap_total, external)",
+	},
 	voiceCalls: { name: "colibri_voice_calls", description: "Calls running on this node" },
 	voiceParticipants: {
 		name: "colibri_voice_participants",

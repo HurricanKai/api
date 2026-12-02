@@ -224,10 +224,18 @@ export class WriteProxy {
 		response.end(answer.body);
 	}
 
-	stop(): void {
-		if (this.probe) clearInterval(this.probe);
+	tookMain(): void {
+		this.stopProbe();
+		this.target = null;
+		this.setMode("normal");
 
-		this.probe = null;
+		if (this.queue.length > 0) {
+			void this.drain();
+		}
+	}
+
+	stop(): void {
+		this.stopProbe();
 
 		for (const held of this.queue.splice(0)) {
 			held.settle(readOnlyAnswer());
@@ -327,7 +335,7 @@ export class WriteProxy {
 			expired += 1;
 		}
 
-		if (expired === 0) {
+		if (expired === 0 || !this.forwarding) {
 			return;
 		}
 
@@ -350,15 +358,18 @@ export class WriteProxy {
 				if (up && this.current === "readOnly") {
 					this.deps.log.info("writes.mainBack");
 					this.setMode("normal");
-
-					if (this.probe) clearInterval(this.probe);
-
-					this.probe = null;
+					this.stopProbe();
 				}
 			});
 		}, this.deps.probeMs ?? PROBE_MS);
 
 		this.probe.unref?.();
+	}
+
+	private stopProbe(): void {
+		if (this.probe) clearInterval(this.probe);
+
+		this.probe = null;
 	}
 
 	private async ping(): Promise<boolean> {

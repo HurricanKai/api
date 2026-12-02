@@ -1,4 +1,5 @@
-import { isValidRecordKey } from "@atproto/syntax";
+import { AtUri, isValidRecordKey } from "@atproto/syntax";
+import { COLLECTIONS, LEGACY_COLLECTIONS } from "@colibri-social/lexicons";
 import { tryParseSpaceRef } from "@colibri-social/space";
 
 type FacetLike = {
@@ -6,6 +7,8 @@ type FacetLike = {
 };
 
 const CHANNEL_FEATURE = "social.colibri.beta.richtext.facet#channel";
+const ROLE_FEATURE = "social.colibri.beta.richtext.facet#role";
+const ROLE_COLLECTIONS: ReadonlySet<string> = new Set([COLLECTIONS.role, LEGACY_COLLECTIONS.role]);
 
 const channelKeyOf = (value: unknown): string | undefined => {
 	if (typeof value !== "string") return undefined;
@@ -14,17 +17,40 @@ const channelKeyOf = (value: unknown): string | undefined => {
 	return tryParseSpaceRef(value)?.skey;
 };
 
-const repairFeature = (feature: unknown): unknown => {
-	const typed = feature as { $type?: string; channel?: unknown };
+export const roleKeyOf = (value: unknown): string | undefined => {
+	if (typeof value !== "string") return undefined;
+	if (!value.startsWith("at://")) return isValidRecordKey(value) ? value : undefined;
 
-	if (typed?.$type !== CHANNEL_FEATURE) return feature;
+	try {
+		const uri = new AtUri(value);
 
-	const key = channelKeyOf(typed.channel);
-
-	return key ? { ...typed, channel: key } : undefined;
+		return ROLE_COLLECTIONS.has(uri.collection) && isValidRecordKey(uri.rkey)
+			? uri.rkey
+			: undefined;
+	} catch {
+		return undefined;
+	}
 };
 
-export const repairChannelFacets = <T extends FacetLike>(
+const repairFeature = (feature: unknown): unknown => {
+	const typed = feature as { $type?: string; channel?: unknown; role?: unknown };
+
+	if (typed?.$type === CHANNEL_FEATURE) {
+		const key = channelKeyOf(typed.channel);
+
+		return key ? { ...typed, channel: key } : undefined;
+	}
+
+	if (typed?.$type === ROLE_FEATURE) {
+		const key = roleKeyOf(typed.role);
+
+		return key ? { ...typed, role: key } : undefined;
+	}
+
+	return feature;
+};
+
+export const repairFacets = <T extends FacetLike>(
 	facets: T[] | null | undefined,
 ): T[] | undefined => {
 	if (!facets) return undefined;

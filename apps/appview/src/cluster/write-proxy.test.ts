@@ -269,6 +269,68 @@ describe("WriteProxy", () => {
 		expect(modes).toEqual(["queued", "readOnly", "normal"]);
 	});
 
+	it("leaves read-only as soon as it takes over, even when its own node doesn't answer", async () => {
+		const port = await freePort();
+		const unreachable = await freePort();
+		let main = false;
+
+		const { write, modes, proxy } = await startSub(`http://127.0.0.1:${port}`, 100, {
+			forwarding: () => !main,
+			ownUrl: `http://127.0.0.1:${unreachable}`,
+		});
+
+		expect((await write("a.b.c", {})).body.error).toBe("ReadOnly");
+
+		main = true;
+		proxy.tookMain();
+
+		expect(proxy.mode).toBe("normal");
+		expect(modes).toEqual(["queued", "readOnly", "normal"]);
+	});
+
+	it("drains held writes to its own node when told it took over", async () => {
+		const port = await freePort();
+		const own = await startMain(ok);
+		let main = false;
+
+		const { write, modes, proxy } = await startSub(`http://127.0.0.1:${port}`, 2_000, {
+			forwarding: () => !main,
+			ownUrl: own.url,
+		});
+
+		const held = write("a.b.c", { n: 1 });
+
+		await vi.waitFor(() => expect(proxy.waiting).toBe(1));
+
+		main = true;
+		proxy.tookMain();
+
+		expect((await held).status).toBe(200);
+		expect(own.seen.map((entry) => entry.url)).toEqual(["/xrpc/a.b.c"]);
+		expect(modes).toEqual(["queued", "normal"]);
+	});
+
+	it("stays writable while it holds main and a held write expires", async () => {
+		const port = await freePort();
+		const unreachable = await freePort();
+		let main = false;
+
+		const { write, modes, proxy } = await startSub(`http://127.0.0.1:${port}`, 200, {
+			forwarding: () => !main,
+			ownUrl: `http://127.0.0.1:${unreachable}`,
+		});
+
+		const held = write("a.b.c", {});
+
+		await vi.waitFor(() => expect(proxy.waiting).toBe(1));
+
+		main = true;
+
+		expect((await held).body.error).toBe("ReadOnly");
+		await vi.waitFor(() => expect(proxy.mode).toBe("normal"));
+		expect(modes).toEqual(["queued", "normal"]);
+	});
+
 	it("follows a former main node to the current one", async () => {
 		const main = await startMain(ok);
 

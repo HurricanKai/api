@@ -206,6 +206,17 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 	observe("writeMode", () => [{ value: WRITE_MODES[ctx.writeProxy?.mode ?? "normal"] }]);
 	observe("writeQueue", () => [{ value: ctx.writeProxy?.waiting ?? 0 }]);
 
+	observe("processMemory", () => {
+		const usage = process.memoryUsage();
+
+		return [
+			{ value: usage.rss, attributes: { kind: "rss" } },
+			{ value: usage.heapUsed, attributes: { kind: "heap_used" } },
+			{ value: usage.heapTotal, attributes: { kind: "heap_total" } },
+			{ value: usage.external, attributes: { kind: "external" } },
+		];
+	});
+
 	const polyfillUsage = createPolyfillUsage(ctx.database);
 
 	observe("polyfillUsers", async () =>

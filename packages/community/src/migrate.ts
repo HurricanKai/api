@@ -223,6 +223,17 @@ export const legacyChannelRkey = (community: string, channel: string | undefined
 	return rkey;
 };
 
+export const legacyRoleRkey = (community: string, role: string | undefined) => {
+	if (!role) return undefined;
+	if (!role.startsWith("at://")) return role;
+
+	const [authority, collection, rkey] = role.slice("at://".length).split("/");
+
+	if (authority !== community || collection !== LEGACY_COLLECTIONS.role) return undefined;
+
+	return rkey;
+};
+
 export const rewriteLegacyFacets = (
 	facets: readonly unknown[] | undefined,
 	community: string,
@@ -257,9 +268,17 @@ export const rewriteLegacyFacets = (
 				const rkey = legacyChannelRkey(community, value.channel as string | undefined);
 				const space = rkey ? channelSpaces.get(rkey) : undefined;
 
-				if (!space) continue;
+				if (!space || !rkey) continue;
 
-				next.channel = space;
+				next.channel = rkey;
+			}
+
+			if (type.endsWith("#role")) {
+				const rkey = legacyRoleRkey(community, value.role as string | undefined);
+
+				if (!rkey) continue;
+
+				next.role = rkey;
 			}
 
 			rewritten.push(next);

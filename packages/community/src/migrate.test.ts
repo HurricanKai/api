@@ -124,7 +124,7 @@ describe("rewriteLegacyFacets", () => {
 	const textSpace = spaceUri(COMMUNITY, SPACE_TYPES.channelText, TEXT);
 	const spaces = new Map([[TEXT, textSpace]]);
 
-	it("moves features onto the beta facet types and remaps channel links", () => {
+	it("moves features onto the beta facet types and reduces channel links to their key", () => {
 		const facets = [
 			{
 				$type: "social.colibri.richtext.facet",
@@ -142,8 +142,39 @@ describe("rewriteLegacyFacets", () => {
 				index: { byteStart: 0, byteEnd: 4 },
 				features: [
 					{ $type: "social.colibri.beta.richtext.facet#bold" },
-					{ $type: "social.colibri.beta.richtext.facet#channel", channel: textSpace },
+					{ $type: "social.colibri.beta.richtext.facet#channel", channel: TEXT },
 				],
+			},
+		]);
+	});
+
+	it("reduces role mentions to the role key and drops roles from elsewhere", () => {
+		const facets = [
+			{
+				index: { byteStart: 0, byteEnd: 6 },
+				features: [
+					{
+						$type: "social.colibri.richtext.facet#role",
+						role: `at://${COMMUNITY}/${LEGACY_COLLECTIONS.role}/3msvu5znlksak`,
+					},
+				],
+			},
+			{
+				index: { byteStart: 7, byteEnd: 12 },
+				features: [
+					{
+						$type: "social.colibri.richtext.facet#role",
+						role: `at://did:plc:elsewherexxxxxxxxxxxxxxxx/${LEGACY_COLLECTIONS.role}/3msvu5znlksak`,
+					},
+				],
+			},
+		];
+
+		expect(rewriteLegacyFacets(facets, COMMUNITY, spaces)).toEqual([
+			{
+				$type: "social.colibri.beta.richtext.facet",
+				index: { byteStart: 0, byteEnd: 6 },
+				features: [{ $type: "social.colibri.beta.richtext.facet#role", role: "3msvu5znlksak" }],
 			},
 		]);
 	});

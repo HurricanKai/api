@@ -277,7 +277,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 			secret,
 			windowMs: config.WRITE_QUEUE_SECONDS * 1_000,
 			mainUrl,
-			ownUrl: address.tailnetUrl,
+			ownUrl: `http://127.0.0.1:${config.CLUSTER_PORT}`,
 			log,
 			onMode: deps.onWriteMode,
 			forwarding: () => !deps.isMain(),
@@ -862,6 +862,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 		},
 		becameMain: async () => {
 			invitedUntil = 0;
+			ctx.writeProxy?.tookMain();
 			await registry.claimMain(ctx.nodeId);
 			void monitoringSync?.sync();
 		},

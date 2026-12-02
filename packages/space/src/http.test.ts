@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { XrpcError } from "./errors.js";
 import { XrpcClient } from "./http.js";
 
 const wait = (ms: number) => {
@@ -103,5 +104,60 @@ describe("XrpcClient.query", () => {
 		expect(captured.signal?.aborted).toBe(false);
 		await wait(100);
 		expect(captured.signal?.aborted).toBe(true);
+	});
+});
+
+describe("XrpcClient.upload", () => {
+	const bytes = new Uint8Array([1, 2, 3]);
+
+	it("sends the raw bytes through the fetch of a fetch auth", async () => {
+		const requests: { url: string; init: RequestInit | undefined }[] = [];
+		const client = clientWith(async () => Response.json({ default: true }));
+
+		const answer = await client.upload("com.atproto.repo.uploadBlob", bytes, "image/webp", {
+			kind: "fetch",
+			fetch: async (input, init) => {
+				requests.push({ url: String(input), init });
+
+				return Response.json({ blob: { size: 3 } });
+			},
+		});
+
+		expect(answer).toEqual({ blob: { size: 3 } });
+		expect(requests).toHaveLength(1);
+		expect(requests[0]?.url).toBe("https://pds.test/xrpc/com.atproto.repo.uploadBlob");
+		expect(requests[0]?.init?.body).toBe(bytes);
+		expect(new Headers(requests[0]?.init?.headers).get("content-type")).toBe("image/webp");
+	});
+
+	it("sends a bearer token", async () => {
+		let headers: Headers | undefined;
+
+		const client = new XrpcClient({
+			service: "https://pds.test",
+			fetch: async (_input, init) => {
+				headers = new Headers(init?.headers);
+
+				return Response.json({ blob: {} });
+			},
+		});
+
+		await client.upload("com.atproto.repo.uploadBlob", bytes, "image/png", {
+			kind: "bearer",
+			token: "token",
+		});
+
+		expect(headers?.get("authorization")).toBe("Bearer token");
+	});
+
+	it("rejects with an XrpcError when the PDS refuses", async () => {
+		const client = clientWith(async () => new Response("", { status: 401 }));
+
+		const failure = await client
+			.upload("com.atproto.repo.uploadBlob", bytes, "image/png")
+			.catch((error: unknown) => error);
+
+		expect(failure).toBeInstanceOf(XrpcError);
+		expect(failure).toMatchObject({ status: 401, code: "AuthRequired" });
 	});
 });

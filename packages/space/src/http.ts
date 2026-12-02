@@ -14,6 +14,10 @@ export type QueryParams = Record<
 	string | number | boolean | undefined | null | Array<string | number>
 >;
 
+type Payload =
+	| { kind: "json"; value: unknown }
+	| { kind: "bytes"; bytes: Uint8Array; mimeType: string };
+
 export type XrpcClientOptions = {
 	service: string;
 	fetch?: typeof globalThis.fetch;
@@ -53,6 +57,13 @@ const parseFailure = async (response: Response, method: string): Promise<XrpcErr
 	} catch {}
 
 	return new XrpcError(response.status, code, message, method);
+};
+
+const bodyOf = (payload: Payload | undefined): RequestInit["body"] => {
+	if (payload?.kind === "json") return JSON.stringify(payload.value);
+	if (payload?.kind === "bytes") return payload.bytes;
+
+	return undefined;
 };
 
 const idleTimeoutError = (method: string) => {
@@ -146,13 +157,21 @@ export class XrpcClient {
 		body: unknown = undefined,
 		auth: Auth = { kind: "none" },
 	): Promise<T> {
-		const response = await this.send(nsid, "POST", {}, body, auth);
+		const payload: Payload | undefined =
+			body === undefined ? undefined : { kind: "json", value: body };
 
-		if (response.status === 204) return undefined as T;
+		return this.readAnswer<T>(await this.send(nsid, "POST", {}, payload, auth));
+	}
 
-		const text = await response.text();
+	async upload<T>(
+		nsid: string,
+		bytes: Uint8Array,
+		mimeType: string,
+		auth: Auth = { kind: "none" },
+	): Promise<T> {
+		const payload: Payload = { kind: "bytes", bytes, mimeType };
 
-		return (text ? JSON.parse(text) : undefined) as T;
+		return this.readAnswer<T>(await this.send(nsid, "POST", {}, payload, auth));
 	}
 
 	async stream(
@@ -191,6 +210,14 @@ export class XrpcClient {
 			statusText: response.statusText,
 			headers: response.headers,
 		});
+	}
+
+	private async readAnswer<T>(response: Response): Promise<T> {
+		if (response.status === 204) return undefined as T;
+
+		const text = await response.text();
+
+		return (text ? JSON.parse(text) : undefined) as T;
 	}
 
 	private urlFor(nsid: string, params: QueryParams): string {
@@ -238,7 +265,7 @@ export class XrpcClient {
 		nsid: string,
 		method: "GET" | "POST",
 		params: QueryParams,
-		body: unknown,
+		payload: Payload | undefined,
 		auth: Auth,
 		extraHeaders: Record<string, string> = {},
 		signal: AbortSignal = AbortSignal.timeout(this.timeoutMs),
@@ -250,14 +277,15 @@ export class XrpcClient {
 
 			setAll(headers, extraHeaders);
 
-			if (body !== undefined) headers.set("content-type", "application/json");
+			if (payload?.kind === "json") headers.set("content-type", "application/json");
+			if (payload?.kind === "bytes") headers.set("content-type", payload.mimeType);
 
 			const fetchImpl = auth.kind === "fetch" ? auth.fetch : this.fetchImpl;
 
 			return fetchImpl(url, {
 				method,
 				headers,
-				body: body === undefined ? undefined : JSON.stringify(body),
+				body: bodyOf(payload),
 				signal,
 			});
 		};

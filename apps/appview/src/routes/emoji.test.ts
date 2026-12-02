@@ -559,6 +559,27 @@ describe("the catalog", () => {
 
 		expect(catalog.emojis.map((entry) => [entry.provider, entry.name])).toEqual([[ITEM_ONLY, "x"]]);
 	});
+
+	it("serves an empty catalog when the PDS no longer has the repo", async () => {
+		const GONE = "did:plc:gone";
+
+		const client = {
+			listPublicRecords: async () => {
+				throw new XrpcError(
+					400,
+					"InvalidRequest",
+					`Could not find repo: ${GONE}`,
+					"com.atproto.repo.listRecords",
+				);
+			},
+		} as unknown as PdsClient;
+
+		await backfillEmoji(ctx, GONE, registry, client);
+
+		const { catalog } = await handleGetCatalog(ctx, GONE, registry);
+
+		expect(catalog.emojis).toEqual([]);
+	});
 });
 
 describe("batch lookup", () => {

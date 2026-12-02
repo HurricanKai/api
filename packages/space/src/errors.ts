@@ -1,3 +1,10 @@
+const REPO_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
+	"RepoNotFound",
+	"RepoDeactivated",
+	"RepoTakendown",
+	"RepoSuspended",
+]);
+
 export class XrpcError extends Error {
 	constructor(
 		readonly status: number,
@@ -33,6 +40,13 @@ export class XrpcError extends Error {
 
 	get isNotFound(): boolean {
 		return this.status === 404 || this.code.endsWith("NotFound");
+	}
+
+	get isRepoUnavailable(): boolean {
+		return (
+			REPO_UNAVAILABLE_CODES.has(this.code) ||
+			(this.status === 400 && this.message.startsWith("Could not find repo"))
+		);
 	}
 }
 

@@ -183,6 +183,10 @@ export const isEmojiTracked = async (ctx: AppContext, owner: string): Promise<bo
 	return row !== undefined;
 };
 
+const isAbsent = (error: unknown): boolean => {
+	return error instanceof XrpcError && (error.isNotFound || error.isRepoUnavailable);
+};
+
 const listOrEmpty = async (
 	pds: PdsClient,
 	owner: string,
@@ -195,7 +199,7 @@ const listOrEmpty = async (
 			...(cursor ? { cursor } : {}),
 		});
 	} catch (error) {
-		if (!(error instanceof XrpcError && error.isNotFound)) throw error;
+		if (!isAbsent(error)) throw error;
 
 		return { records: [], cursor: undefined };
 	}
@@ -303,7 +307,7 @@ export const fetchMissingEmojis = async (
 				key.rkey,
 			);
 		} catch (error) {
-			if (!(error instanceof XrpcError && error.isNotFound)) throw error;
+			if (!isAbsent(error)) throw error;
 
 			absentUntil.set(uri, now + ABSENT_TTL_MS);
 

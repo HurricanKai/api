@@ -133,6 +133,7 @@ const DEFAULT_BACKFILL_BATCH_SIZE = 25;
 const DEFAULT_BACKFILL_REPORT_INTERVAL_MS = 5000;
 const BACKFILL_RETRIES = 8;
 const INVALID_HANDLE = "handle.invalid";
+const INSTALLED_PLATFORM = "external";
 const MAX_THREAD_NAME = 128;
 const ECHO_CAPACITY = 1000;
 const MEMBER_CACHE_CAPACITY = 1000;
@@ -322,6 +323,10 @@ export class Bridge {
 		return this.options.connector.platform;
 	}
 
+	private serves(registration: RegistrationView): boolean {
+		return registration.platform === this.platform || registration.platform === INSTALLED_PLATFORM;
+	}
+
 	async start(): Promise<void> {
 		this.stopped = false;
 		await this.options.connector.start(this.context);
@@ -385,7 +390,7 @@ export class Bridge {
 	private async loadConfiguration(): Promise<void> {
 		const all = await this.options.client.getConfiguration();
 
-		this.registrations = all.filter((registration) => registration.platform === this.platform);
+		this.registrations = all.filter((registration) => this.serves(registration));
 		await this.purgeRevoked(all);
 
 		const relaying = canRelay(this.options.connector);
@@ -407,7 +412,7 @@ export class Bridge {
 					remoteRoom: link.remoteRoom,
 					remoteName: link.remoteName,
 					remoteSpace: registration.remoteSpace,
-					platform: registration.platform,
+					platform: this.platform,
 					mirrorModeration: registration.mirrorModeration ?? false,
 					links: registration.links,
 					...(link.backfill

@@ -1,3 +1,4 @@
+import { MissingPdsError } from "@colibri-social/identity";
 import type { Request, Response, Router } from "express";
 import type { AppContext } from "../context.js";
 import { asyncHandler } from "./async-handler.js";
@@ -40,14 +41,18 @@ export const mountIdentityRoutes = (ctx: AppContext, app: Router): void => {
 		}
 
 		try {
-			const identity = await ctx.identity.resolveDid(did);
+			const identity = await ctx.identity.resolveDid(did).catch((error: unknown) => {
+				if (error instanceof MissingPdsError) return ctx.identity.resolveServiceIdentity(did);
+
+				throw error;
+			});
 
 			res.setHeader("cache-control", CACHE_CONTROL);
 
 			res.json({
 				did,
 				...(identity.handle ? { handle: identity.handle } : {}),
-				...(identity.pds ? { pds: identity.pds } : {}),
+				...("pds" in identity && identity.pds ? { pds: identity.pds } : {}),
 			});
 		} catch {
 			res.status(400).json({ error: "InvalidRequest", message: `unable to resolve ${did}` });

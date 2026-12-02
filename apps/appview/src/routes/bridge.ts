@@ -99,7 +99,7 @@ const pastOrNow = (value: string | undefined): string => {
 
 const handleOf = async (ctx: AppContext, did: string): Promise<string | undefined> => {
 	try {
-		return (await ctx.identity.resolveDid(did)).handle ?? undefined;
+		return (await ctx.identity.resolveServiceIdentity(did)).handle ?? undefined;
 	} catch {
 		return undefined;
 	}

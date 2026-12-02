@@ -378,6 +378,13 @@ describe("configuration", () => {
 
 		expect(subscribed).toEqual([]);
 	});
+
+	it("follows a registration installed by address", async () => {
+		current = [registration({ platform: "external" })];
+		await bridge.refresh();
+
+		expect(subscribed).toEqual([CHANNEL]);
+	});
 });
 
 describe("from the other service into Colibri", () => {

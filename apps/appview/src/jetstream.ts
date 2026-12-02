@@ -6,6 +6,7 @@ import { WebSocket } from "ws";
 import { applyActivityRecord, clearActivityFrom } from "./activity.js";
 import { ACTIVITY_COLLECTIONS, activityProviderFor } from "./activity-providers.js";
 import { memberEvent } from "./announce.js";
+import { type Coalescer, createCoalescer } from "./coalesce.js";
 import type { AppContext } from "./context.js";
 import { applyEmojiChange, isEmojiTracked } from "./emoji.js";
 import { announceEmoji } from "./emoji-library.js";
@@ -24,6 +25,8 @@ const REJECTION_BODY_TIMEOUT_MS = 5_000;
 const HEARTBEAT_MS = 15_000;
 const IDLE_TIMEOUT_MS = 60_000;
 const MAX_IN_FLIGHT = 8;
+const EMOJI_ANNOUNCE_DELAY_MS = 2_000;
+const EMOJI_ANNOUNCE_MAX_WAIT_MS = 15_000;
 
 const EVENT_TYPE_PREFIX = "network.bsky.jetstream.subscribeEvents#";
 const WANTED_KINDS = ["commit", "identity", "account"] as const;
@@ -132,6 +135,7 @@ export type JetstreamOptions = {
 	heartbeatMs?: number;
 	idleTimeoutMs?: number;
 	maxInFlight?: number;
+	emojiAnnounceDelayMs?: number;
 };
 
 export class Jetstream {
@@ -147,6 +151,7 @@ export class Jetstream {
 	private heartbeat: NodeJS.Timeout | null = null;
 	private lastHeardAt = 0;
 	private inFlight = 0;
+	private emojiAnnounces: Coalescer | null = null;
 
 	constructor(
 		private readonly ctx: AppContext,
@@ -161,6 +166,7 @@ export class Jetstream {
 		}
 
 		this.stopped = false;
+		this.emojiAnnounces = this.createEmojiAnnounces();
 
 		this.stopLag = observe("jetstreamLag", () =>
 			this.lastEventAt === null
@@ -182,6 +188,8 @@ export class Jetstream {
 
 		this.reconnectTimer = null;
 		this.stopHeartbeat();
+		this.emojiAnnounces?.stop();
+		this.emojiAnnounces = null;
 		this.socket?.close();
 		this.socket = null;
 		await this.flushCursor();
@@ -531,9 +539,20 @@ export class Jetstream {
 			value: deleted ? null : (payload.record as Record<string, unknown>),
 		});
 
-		const community = await this.ctx.loader.community(did);
+		this.emojiAnnounces?.schedule(did);
+	}
 
-		await announceEmoji(this.ctx, did, community ? "community" : "user");
+	private createEmojiAnnounces(): Coalescer {
+		return createCoalescer({
+			delayMs: this.options.emojiAnnounceDelayMs ?? EMOJI_ANNOUNCE_DELAY_MS,
+			maxWaitMs: EMOJI_ANNOUNCE_MAX_WAIT_MS,
+			run: async (did) => {
+				const community = await this.ctx.loader.community(did);
+
+				await announceEmoji(this.ctx, did, community ? "community" : "user");
+			},
+			onError: (did, error) => this.ctx.log.warn({ did, err: error }, "emoji.announceFailed"),
+		});
 	}
 
 	private async refreshDeclaredAppviews(payload: Payload): Promise<void> {

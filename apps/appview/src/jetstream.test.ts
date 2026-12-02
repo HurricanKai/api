@@ -839,7 +839,7 @@ describe("emoji commits", () => {
 	it("stores an emoji of a tracked repo and tells its owner", async () => {
 		await track();
 
-		const socket = await startAgainstServer();
+		const socket = await startAgainstServer({ emojiAnnounceDelayMs: 20 });
 
 		socket.send(commitFrame(1, ITEM, "create", wave, DID, "wave"));
 
@@ -878,7 +878,7 @@ describe("emoji commits", () => {
 			},
 		]);
 
-		const socket = await startAgainstServer();
+		const socket = await startAgainstServer({ emojiAnnounceDelayMs: 20 });
 
 		socket.send(commitFrame(1, ITEM, "create", wave, DID, "wave"));
 
@@ -898,8 +898,27 @@ describe("emoji commits", () => {
 		expect(follower.library.follows[0]?.emojis.map((emoji) => emoji.name)).toEqual(["wave"]);
 	});
 
+	it("tells the owner once about a burst of emoji commits", async () => {
+		await track();
+
+		const socket = await startAgainstServer({ emojiAnnounceDelayMs: 200 });
+
+		for (let seq = 1; seq <= 25; seq += 1) {
+			socket.send(commitFrame(seq, ITEM, "create", { ...wave, name: `:e${seq}:` }, DID, `e${seq}`));
+		}
+
+		await vi.waitFor(async () => expect(await storedItems()).toHaveLength(25), {
+			timeout: 5_000,
+		});
+
+		await vi.waitFor(() => expect(userFrames).toHaveLength(1), { timeout: 5_000 });
+		await new Promise((resolve) => setTimeout(resolve, 400));
+
+		expect(userFrames.map((entry) => entry.did)).toEqual([DID]);
+	});
+
 	it("ignores emoji of a repo nobody asked for", async () => {
-		const socket = await startAgainstServer();
+		const socket = await startAgainstServer({ emojiAnnounceDelayMs: 20 });
 
 		socket.send(commitFrame(1, ITEM, "create", wave, DID, "wave"));
 		await settle();
@@ -911,7 +930,7 @@ describe("emoji commits", () => {
 	it("drops an emoji when its record is deleted", async () => {
 		await track();
 
-		const socket = await startAgainstServer();
+		const socket = await startAgainstServer({ emojiAnnounceDelayMs: 20 });
 
 		socket.send(commitFrame(1, ITEM, "create", wave, DID, "wave"));
 

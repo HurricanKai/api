@@ -1,5 +1,20 @@
 # @colibri-social/admin
 
+## 0.5.14
+
+### Patch Changes
+
+- Updated dependencies [d8f512b]
+- Updated dependencies [b1d071c]
+- Updated dependencies [8a75c8c]
+- Updated dependencies [489f892]
+- Updated dependencies [db287c1]
+- Updated dependencies [d8f512b]
+  - @colibri-social/appview@2.49.0
+  - @colibri-social/community@2.21.9
+  - @colibri-social/appview-db@0.29.1
+  - @colibri-social/blobs@0.5.4
+
 ## 0.5.13
 
 ### Patch Changes

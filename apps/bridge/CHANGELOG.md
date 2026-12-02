@@ -1,5 +1,13 @@
 # @colibri-social/bridge
 
+## 0.1.45
+
+### Patch Changes
+
+- Updated dependencies [7960075]
+  - @colibri-social/bridge-core@0.6.0
+  - @colibri-social/bridge-discord@0.4.10
+
 ## 0.1.44
 
 ### Patch Changes

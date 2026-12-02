@@ -1,5 +1,15 @@
 # @colibri-social/lexicons
 
+## 2.49.0
+
+### Minor Changes
+
+- 489f892: Add `autoplayGifs` to `social.colibri.beta.actor.defs#clientPreferences`, whether GIFs in chat play on their own
+
+### Patch Changes
+
+- b1d071c: Signing in to a Space host account started from the desktop or mobile app returns to the app when the sign-in ends.
+
 ## 2.48.0
 
 ### Minor Changes

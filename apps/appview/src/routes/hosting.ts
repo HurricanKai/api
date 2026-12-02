@@ -28,6 +28,8 @@ export type HostSignInFailure =
 	| "failed";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const APP_RETURN_PROTOCOLS = new Set(["social.colibri:", "social.colibri.spaces:"]);
+const APP_RETURN_PATH = "/host";
 
 const communityNotFound = () => {
 	return new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
@@ -62,6 +64,23 @@ const resolveAccount = async (ctx: AppContext, identifier: string): Promise<stri
 	}
 };
 
+export const appReturnLink = (value: string | undefined): string | undefined => {
+	if (!value) return undefined;
+
+	let url: URL;
+
+	try {
+		url = new URL(value);
+	} catch {
+		return undefined;
+	}
+
+	if (!APP_RETURN_PROTOCOLS.has(url.protocol)) return undefined;
+	if (url.pathname !== APP_RETURN_PATH || url.host) return undefined;
+
+	return `${url.protocol}${APP_RETURN_PATH}`;
+};
+
 export const handleAuthorizeHost = async (
 	ctx: AppContext,
 	caller: string,
@@ -72,6 +91,7 @@ export const handleAuthorizeHost = async (
 		name?: string;
 		description?: string;
 		requiresApprovalToJoin?: boolean;
+		returnTo?: string;
 	},
 ): Promise<social.colibri.beta.community.authorizeHost.$OutputBody> => {
 	const hostOAuth = ctx.hostOAuth;
@@ -115,6 +135,16 @@ export const handleAuthorizeHost = async (
 
 	const id = randomUUID();
 	const now = new Date().toISOString();
+	const returnTo = appReturnLink(input.returnTo);
+
+	const details =
+		input.intent === "adopt"
+			? {
+					name: input.name?.trim(),
+					description: input.description,
+					requiresApprovalToJoin: input.requiresApprovalToJoin,
+				}
+			: {};
 
 	await ctx.database.db.insert(ctx.database.tables.hostAuthorizations).values({
 		id,
@@ -123,11 +153,10 @@ export const handleAuthorizeHost = async (
 		identifier: input.identifier.trim(),
 		community: expected,
 		input:
-			input.intent === "adopt"
+			input.intent === "adopt" || returnTo
 				? {
-						name: input.name?.trim(),
-						description: input.description,
-						requiresApprovalToJoin: input.requiresApprovalToJoin,
+						...details,
+						...(returnTo ? { returnTo } : {}),
 					}
 				: null,
 		status: "pending",
@@ -337,12 +366,30 @@ p{margin:0;color:#a1a1a1}
 </html>`;
 };
 
+const storedReturnLink = async (
+	ctx: AppContext,
+	id: string | undefined,
+): Promise<string | undefined> => {
+	if (!id) return undefined;
+
+	const table = ctx.database.tables.hostAuthorizations;
+
+	const [row] = await ctx.database.db
+		.select({ input: table.input })
+		.from(table)
+		.where(eq(table.id, id))
+		.limit(1);
+
+	return appReturnLink(row?.input?.returnTo);
+};
+
 const returnTo = (
 	ctx: AppContext,
 	res: Response,
 	outcome: { id?: string; failure?: HostSignInFailure },
+	appLink?: string,
 ): void => {
-	const target = ctx.config.HOST_OAUTH_RETURN_URL;
+	const target = appLink ?? ctx.config.HOST_OAUTH_RETURN_URL;
 
 	if (target) {
 		const url = new URL(target);
@@ -414,7 +461,12 @@ export const mountHostOAuthRoutes = (ctx: AppContext, app: Router): void => {
 				if (request) await settle(ctx, request, { status: "failed", failure });
 				if (failure === "failed") ctx.log.warn({ err: error }, "hostSignIn.callbackRejected");
 
-				returnTo(ctx, res, { id: request ?? undefined, failure });
+				returnTo(
+					ctx,
+					res,
+					{ id: request ?? undefined, failure },
+					await storedReturnLink(ctx, request ?? undefined),
+				);
 
 				return;
 			}
@@ -426,7 +478,7 @@ export const mountHostOAuthRoutes = (ctx: AppContext, app: Router): void => {
 				return { id: signIn.request, failure: "failed" as const };
 			});
 
-			returnTo(ctx, res, outcome);
+			returnTo(ctx, res, outcome, await storedReturnLink(ctx, outcome.id));
 		}),
 	);
 };

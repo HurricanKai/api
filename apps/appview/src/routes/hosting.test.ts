@@ -4,9 +4,11 @@ import {
 	type CredentialRecord,
 	type HandOverResult,
 } from "@colibri-social/community";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AppContext } from "../context.js";
 import {
+	appReturnLink,
 	finishSignIn,
 	handleAuthorizeHost,
 	handleGetHostAuthorization,
@@ -29,6 +31,18 @@ let communities: Set<string>;
 let revoked: string[];
 let storedOAuth: Array<{ community: string; connectedBy: string; pdsEndpoint: string }>;
 let known: Set<string>;
+
+const storedInput = async (request: string) => {
+	const table = database.tables.hostAuthorizations;
+
+	const [row] = await database.db
+		.select({ input: table.input })
+		.from(table)
+		.where(eq(table.id, request))
+		.limit(1);
+
+	return row?.input ?? null;
+};
 
 const errorOf = async (run: () => Promise<unknown>) => {
 	return run().then(
@@ -192,6 +206,62 @@ describe("authorizeHost", () => {
 		});
 
 		expect(authorized).toEqual([{ identifier: COMMUNITY, request: result.request }]);
+	});
+
+	it("remembers the app link to return to", async () => {
+		const adopt = await handleAuthorizeHost(ctx, OWNER, {
+			identifier: "nightowls.example.com",
+			intent: "adopt",
+			name: "Night Owls",
+			returnTo: "social.colibri.spaces:/host",
+		});
+
+		const reconnect = await handleAuthorizeHost(ctx, OWNER, {
+			identifier: COMMUNITY,
+			intent: "reconnect",
+			community: COMMUNITY,
+			returnTo: "social.colibri:/host",
+		});
+
+		expect(await storedInput(adopt.request)).toEqual({
+			name: "Night Owls",
+			returnTo: "social.colibri.spaces:/host",
+		});
+
+		expect(await storedInput(reconnect.request)).toEqual({
+			returnTo: "social.colibri:/host",
+		});
+	});
+
+	it("ignores a return link outside the app", async () => {
+		const { request } = await handleAuthorizeHost(ctx, OWNER, {
+			identifier: COMMUNITY,
+			intent: "reconnect",
+			community: COMMUNITY,
+			returnTo: "https://evil.example.com/host",
+		});
+
+		expect(await storedInput(request)).toBeNull();
+	});
+});
+
+describe("appReturnLink", () => {
+	it("accepts the host return link of both app schemes", () => {
+		expect(appReturnLink("social.colibri:/host")).toBe("social.colibri:/host");
+		expect(appReturnLink("social.colibri.spaces:/host")).toBe("social.colibri.spaces:/host");
+	});
+
+	it("drops query parameters the client sent", () => {
+		expect(appReturnLink("social.colibri:/host?hostStatus=done")).toBe("social.colibri:/host");
+	});
+
+	it("refuses other schemes, hosts and paths", () => {
+		expect(appReturnLink("https://colibri.social/host")).toBeUndefined();
+		expect(appReturnLink("javascript:/host")).toBeUndefined();
+		expect(appReturnLink("social.colibri://evil/host")).toBeUndefined();
+		expect(appReturnLink("social.colibri:/invite/abc")).toBeUndefined();
+		expect(appReturnLink("not a url")).toBeUndefined();
+		expect(appReturnLink(undefined)).toBeUndefined();
 	});
 });
 

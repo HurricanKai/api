@@ -62,6 +62,7 @@ export type HostAuthorizationInput = {
 	name?: string;
 	description?: string;
 	requiresApprovalToJoin?: boolean;
+	returnTo?: string;
 };
 
 export type BridgeBackfillRequest = { since?: string; requestedAt: string };
